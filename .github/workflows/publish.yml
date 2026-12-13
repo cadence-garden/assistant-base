@@ -47,4 +47,20 @@ jobs:
           fi
       - run: npm test
       - run: node scripts/rehash.cjs --check
+      # A dependent never goes out before the exact @cadence-garden versions it pins
+      # can be downloaded from the registry (npm can list a version before it serves it).
+      - name: Wait until pinned Cadence dependencies are downloadable
+        run: |
+          for spec in $(node -p "Object.entries(require('./package.json').dependencies||{}).filter(([n])=>n.startsWith('@cadence-garden/')).map(([n,v])=>n+'@'+v).join(' ')"); do
+            name="${spec%@*}"; version="${spec##*@}"
+            url="https://registry.npmjs.org/$name/-/${name#*/}-$version.tgz"
+            code=000
+            for i in $(seq 1 60); do
+              code=$(curl -s -o /dev/null -w '%{http_code}' "$url")
+              [ "$code" = 200 ] && break
+              sleep 10
+            done
+            if [ "$code" != 200 ]; then echo "$spec is not downloadable after 10 minutes: $url"; exit 1; fi
+            echo "$spec is downloadable"
+          done
       - run: npm publish --provenance --access public
