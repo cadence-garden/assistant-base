@@ -18,9 +18,7 @@ base.verify();            // installed files match the manifest
 base.roles();             // ['base-assistant']
 ```
 
-Authoring tools for new assistants are not part of this package. Some links in the
-shipped documents point at private Cadence repositories and return 404; they are
-provenance only.
+Authoring tools for new assistants are not part of this package.
 
 ## Public interface and compatibility
 
