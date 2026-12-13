@@ -25,7 +25,7 @@ jobs:
           registry-url: https://registry.npmjs.org
       # Trusted publishing needs npm 11.5.1 or later; the version is pinned exactly.
       - run: npm install -g npm@11.21.3
-      - name: The release tag matches the package version
+      - name: The release or manual-run tag matches the package version
         env:
           TAG: ${{ github.event.release.tag_name }}
           EVENT: ${{ github.event_name }}
@@ -33,6 +33,10 @@ jobs:
           version=$(node -p "require('./package.json').version")
           if [ "$EVENT" = release ] && [ "$TAG" != "v$version" ]; then
             echo "Release tag $TAG does not match package version $version"; exit 1
+          fi
+          # A manual run publishes only from the matching version tag, never from a branch.
+          if [ "$EVENT" != release ] && [ "$GITHUB_REF" != "refs/tags/v$version" ]; then
+            echo "Manual publish must run on tag v$version, not $GITHUB_REF"; exit 1
           fi
       - name: Install third-party dependencies at their exact pins
         run: |
