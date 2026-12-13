@@ -1,0 +1,24 @@
+{
+  "version": 1,
+  "core": [
+    "agents/documentation-maintainer/core.md"
+  ],
+  "modules": [
+    {
+      "id": "documentation-maintainer.docs-role-maintain",
+      "triggers": [
+        "docs-role-maintain",
+        "documentation.review.requested"
+      ],
+      "resources": [
+        "agents/documentation-maintainer/modules/docs-role-maintain.md"
+      ],
+      "requires": []
+    }
+  ],
+  "budget": {
+    "maxCoreBytes": 3072,
+    "maxCoreResources": 1,
+    "maxModuleBytes": 4096
+  }
+}

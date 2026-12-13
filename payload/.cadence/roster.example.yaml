@@ -1,0 +1,20 @@
+# Process-declared role selection. No roles or lifecycle phases are enabled here.
+schema:
+  layer: technical_config
+  version: "2.0.0"
+  pattern_doc: role-configuration-pattern
+profile:
+  id: agent-roster
+  name: Selected project roles
+  version: "2.0.0"
+  description: Explicit responsibilities and configuration readiness for the selected process.
+  last_updated: null
+workflow_phases: [] # Optional process declarations; event-driven work can omit phases.
+implementation_status:
+  allowed: [] # Values are declared by the selected process, not fixed foundation policy.
+role_classification:
+  allowed: []
+roles: [] # Add only human-confirmed role identities and their actual configuration.
+documentation:
+  instances_root: docs/instances/agents/
+  validate_script: null

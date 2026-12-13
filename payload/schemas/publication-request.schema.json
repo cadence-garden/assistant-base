@@ -1,0 +1,75 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "cadence-publication-request-v1",
+  "title": "Publication request",
+  "description": "Prepared by any assistant and sent to Publisher. The requester owns what and in what shape; Publisher owns how to write to the target. See docs/process/publication-contract.md.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "request_id", "requester", "authority_ref", "intent", "target", "content", "media", "format"],
+  "properties": {
+    "schema": {"const": "cadence-publication-request-v1"},
+    "request_id": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"},
+    "requester": {
+      "type": "object", "additionalProperties": false, "required": ["role", "run_id"],
+      "properties": {"role": {"type": "string", "minLength": 1}, "run_id": {"type": "string", "minLength": 1}}
+    },
+    "authority_ref": {"type": "string", "minLength": 1},
+    "intent": {
+      "type": "object", "additionalProperties": false, "required": ["action"],
+      "properties": {
+        "action": {"enum": ["create", "update", "comment", "send", "draft", "upload", "remove", "status", "link", "push", "review", "merge", "release"]},
+        "item_type": {"type": "string"},
+        "subject_ref": {"type": "string", "description": "The existing item, thread or document the action applies to"}
+      }
+    },
+    "target": {
+      "type": "object", "additionalProperties": false,
+      "description": "Exactly one of binding (a known binding id) or describe (the destination in plain words when no binding is known).",
+      "properties": {
+        "binding": {"type": "string", "pattern": "^[a-z0-9][a-z0-9._-]*$"},
+        "describe": {"type": "string", "minLength": 1}
+      },
+      "oneOf": [{"required": ["binding"]}, {"required": ["describe"]}]
+    },
+    "title": {"type": "string"},
+    "content": {"$ref": "#/$defs/file"},
+    "media": {
+      "type": "array",
+      "items": {
+        "allOf": [{"$ref": "#/$defs/file"}],
+        "required": ["id", "path", "sha256", "content_type"],
+        "properties": {"id": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$"}, "alt": {"type": "string"}}
+      }
+    },
+    "format": {
+      "type": "object", "additionalProperties": false,
+      "description": "Exactly one format source: template_ref (a resolvable template), inline (the format rules as text) or template_payload (a template file travelling with the request, with its template_sha256).",
+      "oneOf": [
+        {"required": ["template_ref"]},
+        {"required": ["inline"]},
+        {"required": ["template_payload", "template_sha256"]}
+      ],
+      "properties": {
+        "template_ref": {"type": "string", "minLength": 1},
+        "inline": {"type": "string", "minLength": 1, "description": "The format rules for this item as text, when no template is referenced"},
+        "template_payload": {"type": "string", "minLength": 1, "description": "Path of a template file attached to the request, relative to the request file"},
+        "template_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+        "required_sections": {"type": "array", "items": {"type": "string", "minLength": 1}},
+        "required_fields": {"type": "array", "items": {"type": "string", "minLength": 1}},
+        "allowed_labels": {"type": "array", "items": {"type": "string"}}
+      }
+    },
+    "labels": {"type": "array", "items": {"type": "string"}},
+    "fields": {"type": "object", "additionalProperties": {"type": ["string", "number", "boolean"]}}
+  },
+  "$defs": {
+    "file": {
+      "type": "object", "required": ["path", "sha256", "content_type"],
+      "properties": {
+        "path": {"type": "string", "minLength": 1},
+        "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+        "content_type": {"type": "string", "minLength": 1}
+      }
+    }
+  }
+}

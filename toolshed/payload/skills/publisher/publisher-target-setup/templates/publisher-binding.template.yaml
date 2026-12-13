@@ -1,0 +1,32 @@
+# Garden Publisher binding: .cadence/publisher/bindings/<id>.yaml
+# Schema cadence-publisher-binding-v1 (assistant-base schemas/publisher-binding.schema.json).
+# References only: never a token, password, key, cookie or other credential. Authorization stays in the
+# user's own tools and sessions. Package updates and migrations never overwrite this folder.
+schema: cadence-publisher-binding-v1
+id: "<stable-slug>"
+target:
+  kind: "<what it is, free text>"
+  destination: "<where: URL, path, address or provider reference>"
+  description: "<one line for people>"
+  fields: {}            # provider identifiers the target needs (board, field and option ids, folder ids)
+method:
+  interface: "<cli|api|mcp|browser>"
+  tool: "<the CLI program, API base, MCP server or site>"
+  operations:           # intent action -> exact operation (command template, endpoint or tool name)
+    create: "<operation>"
+  verify: "<the read that proves a write landed>"
+  provider_actions: false   # true when the target resolves to the tracker provider-action vocabulary
+format:
+  markup: "<markdown|html|plain|...>"
+  media: "<inline-upload|attachment|link|unsupported>"
+  limits: {}
+status: "<verified|carried|unverified>"
+learned_from: "<requester|gardener|user|migration>"
+authorization:
+  holder: user
+  how: "<the user's own signed-in tool or connected server>"
+evidence:               # verified: remote_ref + readback_sha256; carried: source
+  - at: "<ISO time>"
+    request_id: "<request id>"
+    remote_ref: "<remote id or URL>"
+    readback_sha256: "<64 hex>"

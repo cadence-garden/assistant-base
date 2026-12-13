@@ -1,0 +1,52 @@
+# Optional provider-neutral tracker integration. No tracker is required by Assistant Base.
+schema:
+  layer: platform
+  id: tracker
+  version: "2.0.0"
+  description: Process-declared logical bindings to a supported provider.
+tracker:
+  provider:
+    allowed: [github]
+    description: Supplied adapter; other providers require implementation and verification.
+  deployment:
+    required_fields:
+      - tracker.provider
+      - tracker.organization
+      - tracker.repository
+      - tracker.account
+      - tracker.default_branch
+      - provider_actions
+    optional_fields:
+      - deployment.profile
+      - deployment.implementation_repos
+      - consumer_conventions
+      - create_pr
+      - documentation
+      - lists
+      - work_item_types
+      - statuses
+      - labels
+      - milestones
+      - tracker.project
+      - tracker.project.fields.iteration
+      - tracker.project.fields.estimate
+    conditional_requirements:
+      lists: Only named-queue operations require their selected queue binding.
+      work_item_types: Only type-dependent operations require their selected type binding.
+      statuses: Only state-dependent operations require their selected state/transition bindings.
+      labels: Only label-dependent operations require allowed labels and applicable gate bindings.
+      milestones: Only milestone-dependent operations require milestone configuration.
+      iteration: Only a process explicitly using iterations requires a calendar/field binding.
+      estimate: Only a process explicitly using estimates requires its declared unit/scale/eligibility.
+    work_item_type_binding: >
+      Each configured type uses exactly one project_type field option or type_label.
+      Type names and meanings belong to the selected process, not this schema.
+operations:
+  actions_contract: docs/process/provider-actions.md
+  bound_by: provider_actions
+  unbound_action: unavailable
+integrations:
+  section: tracker
+  legacy_aliases: []
+generated_from: .cadence/deployments/examples/github-tracker.example.yaml
+generation_record: null

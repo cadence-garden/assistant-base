@@ -1,0 +1,23 @@
+# Optional organization/multi-project registry. Omit projects.yaml when no multi-project routing is selected.
+schema_version: 1
+default_project: null  # Explicit user choice only; never learned from one task.
+projects: {}
+# project-id:
+#   name: "{project name}"
+#   state: draft  # draft | configured; confirmed links alone do not establish readiness
+#   context: docs/projects/project-id/context.md
+#   config_root: .cadence/projects/project-id
+#   enabled_roles: []
+#   default_backlog: null
+#   backlogs:
+#     backlog-id:
+#       repository_url: null  # issue source; does not identify a board
+#       board_url: null
+#       deployment: null  # basename in .cadence/deployments; account/actions verified separately
+#   routes: []  # Confirmed {backlog, flow, repository} mappings; not learned defaults.
+#   repositories:
+#     repository-id:
+#       url: "{canonical repository URL}"
+#       checkout: null
+#       base_branch: null
+#       verification_profile: null

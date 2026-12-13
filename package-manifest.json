@@ -1,0 +1,1217 @@
+{
+  "schemaVersion": 2,
+  "name": "@cadence-garden/assistant-base",
+  "version": "0.1.6",
+  "entrypoints": {
+    "agent": "AGENTS.md",
+    "roles": "agents-library/library.schema.yaml"
+  },
+  "contextualConduct": {
+    "version": 1,
+    "core": [
+      "instructions/assistant-core.md"
+    ],
+    "modules": [
+      {
+        "id": "execution",
+        "triggers": [
+          "skill.execute",
+          "flow.execute",
+          "role.activate"
+        ],
+        "resources": [
+          "instructions/execution-context.md",
+          "instructions/runtime-compatibility.md"
+        ],
+        "requires": [
+          "bindings",
+          "recording",
+          "compute"
+        ]
+      },
+      {
+        "id": "compute",
+        "triggers": [
+          "compute.select"
+        ],
+        "resources": [
+          "instructions/compute-budget.md"
+        ],
+        "requires": []
+      },
+      {
+        "id": "delegation",
+        "triggers": [
+          "agent.delegate"
+        ],
+        "resources": [
+          "instructions/parallel-agents.md"
+        ],
+        "requires": [
+          "execution",
+          "execution-boundary",
+          "delegate-results"
+        ]
+      },
+      {
+        "id": "execution-boundary",
+        "triggers": [
+          "execution.boundary"
+        ],
+        "resources": [
+          "docs/process/assistant-execution.md"
+        ],
+        "requires": []
+      },
+      {
+        "id": "role-compatibility",
+        "triggers": [
+          "role.compatibility"
+        ],
+        "resources": [
+          "docs/process/role-compatibility.md"
+        ],
+        "requires": [
+          "execution-boundary"
+        ]
+      },
+      {
+        "id": "verification",
+        "triggers": [
+          "completion.claim",
+          "result.accept"
+        ],
+        "resources": [
+          "instructions/verification-before-completion.md"
+        ],
+        "requires": []
+      },
+      {
+        "id": "questions",
+        "triggers": [
+          "human.ask",
+          "input.missing"
+        ],
+        "resources": [
+          "instructions/human-questions.md"
+        ],
+        "requires": []
+      },
+      {
+        "id": "working-loop",
+        "triggers": [
+          "attempt.fail",
+          "feedback.receive",
+          "plan.write"
+        ],
+        "resources": [
+          "instructions/working-loop.md"
+        ],
+        "requires": []
+      },
+      {
+        "id": "delegate-results",
+        "triggers": [
+          "delegate.result",
+          "review.loop"
+        ],
+        "resources": [
+          "instructions/delegation-status.md"
+        ],
+        "requires": []
+      },
+      {
+        "id": "bindings",
+        "triggers": [
+          "project.select",
+          "deployment.select",
+          "bootstrap.verify"
+        ],
+        "resources": [
+          "instructions/deployment-bindings.md"
+        ],
+        "requires": []
+      },
+      {
+        "id": "storage",
+        "triggers": [
+          "artifact.write"
+        ],
+        "resources": [
+          "instructions/project-storage.md"
+        ],
+        "requires": []
+      },
+      {
+        "id": "publication",
+        "triggers": [
+          "artifact.publish",
+          "external-artifact.draft"
+        ],
+        "resources": [
+          "instructions/publication-artifacts.md"
+        ],
+        "requires": [
+          "documents",
+          "storage"
+        ]
+      },
+      {
+        "id": "documents",
+        "triggers": [
+          "document.author"
+        ],
+        "resources": [
+          "docs/process/document-presentation.md"
+        ],
+        "requires": [
+          "document-style",
+          "document-rendering"
+        ]
+      },
+      {
+        "id": "document-rendering",
+        "triggers": [
+          "document.publish"
+        ],
+        "resources": [
+          "docs/process/document-rendering.md"
+        ],
+        "requires": []
+      },
+      {
+        "id": "document-style",
+        "triggers": [
+          "document.style"
+        ],
+        "resources": [
+          "docs/process/internal-project-style.json"
+        ],
+        "requires": []
+      },
+      {
+        "id": "runtime",
+        "triggers": [
+          "runtime.integrate"
+        ],
+        "resources": [
+          "instructions/runtime-compatibility.md"
+        ],
+        "requires": []
+      },
+      {
+        "id": "correction",
+        "triggers": [
+          "behavior.correct"
+        ],
+        "resources": [
+          "instructions/explicit-user-direction.md"
+        ],
+        "requires": []
+      },
+      {
+        "id": "tracker",
+        "triggers": [
+          "tracker.read",
+          "tracker.write"
+        ],
+        "resources": [
+          "instructions/tracker-default-assignee.md",
+          "instructions/tracker-issue-scope.md",
+          "instructions/tracker-item-types.md"
+        ],
+        "requires": [
+          "bindings",
+          "tracker-attention"
+        ]
+      },
+      {
+        "id": "tracker-attention",
+        "triggers": [
+          "tracker.attention"
+        ],
+        "resources": [
+          "instructions/tracker-needs-attention.md"
+        ],
+        "requires": []
+      },
+      {
+        "id": "references",
+        "triggers": [
+          "reference.use"
+        ],
+        "resources": [
+          "docs/process/role-references.md"
+        ],
+        "requires": []
+      },
+      {
+        "id": "references-library",
+        "triggers": [
+          "reference.library"
+        ],
+        "resources": [
+          "docs/process/role-references-library.md"
+        ],
+        "requires": [
+          "references"
+        ]
+      },
+      {
+        "id": "references-learning",
+        "triggers": [
+          "reference.learn"
+        ],
+        "resources": [
+          "docs/process/role-references-learning.md"
+        ],
+        "requires": [
+          "references"
+        ]
+      },
+      {
+        "id": "recording",
+        "triggers": [
+          "run.record"
+        ],
+        "resources": [
+          "instructions/skill-execution-log.md"
+        ],
+        "requires": []
+      },
+      {
+        "id": "trace-receipts",
+        "triggers": [
+          "trace.receipt"
+        ],
+        "resources": [
+          "docs/platform/execution-receipts.md"
+        ],
+        "requires": []
+      }
+    ],
+    "budget": {
+      "maxCoreBytes": 4096,
+      "maxCoreResources": 1,
+      "maxModuleBytes": 4096
+    }
+  },
+  "baseline": [
+    "instructions/assistant-core.md",
+    "instructions/core.md",
+    "agents-library/docs/agent-conduct.md"
+  ],
+  "ordinaryContext": [
+    "instructions/agent-conduct.md",
+    "instructions/compute-budget.md",
+    "instructions/deployment-bindings.md",
+    "instructions/execution-context.md",
+    "instructions/explicit-user-direction.md",
+    "instructions/parallel-agents.md",
+    "instructions/project-storage.md",
+    "instructions/publication-artifacts.md",
+    "instructions/runtime-compatibility.md",
+    "instructions/skill-execution-log.md",
+    "instructions/tracker-default-assignee.md",
+    "instructions/tracker-issue-scope.md",
+    "instructions/tracker-item-types.md",
+    "instructions/tracker-needs-attention.md",
+    "instructions/delegation-status.md",
+    "instructions/human-questions.md",
+    "instructions/verification-before-completion.md",
+    "instructions/working-loop.md"
+  ],
+  "roles": [
+    {
+      "id": "base-assistant",
+      "entry": "agents/base-assistant/core.md",
+      "domain": "assistant",
+      "context": [],
+      "delegation": [],
+      "abstract": true,
+      "contextMap": "agents/base-assistant/context-map.json",
+      "internal": true
+    }
+  ],
+  "roleExtensions": [],
+  "capabilities": [
+    {
+      "id": "plant",
+      "description": "Configure or reconcile the selected consumer workspace through its installed Gardener setup entry.",
+      "actor": null,
+      "entry": "skills/bootstrap/plant/SKILL.md",
+      "status": null,
+      "public": false,
+      "context": [
+        "docs/tasks/process-policy.md"
+      ],
+      "prerequisites": [
+        "selected project and process policy",
+        "configured capability prerequisites",
+        "actual runtime/provider access"
+      ],
+      "actorBinding": null
+    },
+    {
+      "id": "plant-debug",
+      "description": "Run /plant while recording onboarding problems, unclear bindings and missing tools in an ignored friction log. Use when configuring a project to improve the onboarding workflow.",
+      "actor": "host",
+      "entry": "skills/bootstrap/plant-debug/SKILL.md",
+      "status": "active",
+      "public": true,
+      "context": [
+        "docs/tasks/process-policy.md"
+      ],
+      "prerequisites": [
+        "selected project and process policy",
+        "configured capability prerequisites",
+        "actual runtime/provider access"
+      ],
+      "actorBinding": "host"
+    }
+  ],
+  "capabilityExtensions": [],
+  "discoveryLinks": [],
+  "files": [
+    {
+      "path": ".cadence/adapters/examples/project-adapters.example.json",
+      "owner": "@cadence-garden/assistant-base",
+      "sha256": "fd05d153bff6b2b5c08500b31b78c1520d2bab36010bcc036bfab250602b18cf"
+    },
+    {
+      "path": ".cadence/projects.example.yaml",
+      "owner": "@cadence-garden/assistant-base",
+      "sha256": "6ea4de196a700a9437a9edaf150b3c14c1243dcd517ceed4659ab13dcc022a71"
+    },
+    {
+      "path": ".cadence/roles/README.md",
+      "owner": "@cadence-garden/assistant-base",
+      "sha256": "9ea3079d507ce9831e242d67ab11b2c461c876a65601bdb221400c2d7f0c5eef"
+    },
+    {
+      "path": ".cadence/roles/library.yaml",
+      "owner": "@cadence-garden/assistant-base",
+      "sha256": "fb5c57fcd5600cf29349143f5bc7a45ce2ac95fbef8c5559bba660ff876c98ea"
+    },
+    {
+      "path": ".cadence/roles/references.example.yaml",
+      "owner": "@cadence-garden/assistant-base",
+      "sha256": "33e401764940768570d305d0c0cfdab9c00fda8bde169fd571dbce036ee20ae3"
+    },
+    {
+      "path": ".cadence/roster.example.yaml",
+      "owner": "@cadence-garden/assistant-base",
+      "sha256": "7b97099304c290465d3b46d483324ee2a2c63dceb713c655133d87d94f20d386"
+    },
+    {
+      "path": "AGENTS.md",
+      "owner": "@cadence-garden/assistant-base",
+      "sha256": "c8542685e5ae5988c4451934fdb9d0168d915798309bf141a5a81448fd2c4cfe"
+    },
+    {
+      "path": "TERRAFORMING.md",
+      "owner": "@cadence-garden/assistant-base",
+      "sha256": "0f513e81a0b8330dc5867603597dec73d9e72a0f8bdf1e4c58b70b0d74842c78"
+    },
+    {
+      "path": "agents-library/README.md",
+      "owner": "@cadence-garden/assistant-base",
+      "sha256": "14522c7a1e924d955ef49937e131f76b80d19c7de2906609b599344adf84d419"
+    },
+    {
+      "path": "agents-library/docs/agent-conduct.md",
+      "owner": "@cadence-garden/assistant-base",
+      "sha256": "4cb3ac120e4ac7bfc2612137102ab28d0413e86d5b9f6a2b9727add721289004"
+    },
+    {
+      "path": "agents-library/docs/role-configuration-pattern.md",
+      "owner": "@cadence-garden/assistant-base",
+      "sha256": "ee7a9920b9f47ef9350a8c94f15985858642c682a8699e9445028313b6314892"
+    },
+    {
+      "path": "agents-library/library.schema.yaml",
+      "owner": "@cadence-garden/assistant-base",
+      "sha256": "932ba6ca533705e281a8de4757810e545a13ae69bd4a1684eb70bc6f45db9b7f"
+    },
+    {
+      "path": "agents/base-assistant/context-map.json",
+      "owner": "@cadence-garden/assistant-base",
+      "sha256": "3e6a45363547ed793435aa619e795869e2d4975bb38c9e121895ab89f0c4d18c"
+    },
+    {
+      "path": "agents/base-assistant/core.md",
+      "owner": "@cadence-garden/assistant-base",
+      "sha256": "f8ab2ed671df4e5820b59d6d62976c4547e2f5e55d3b98afb08aa50816420ad5"
+    },
+    {
+      "path": "agents/base-assistant/modules/cards-and-callbacks.md",
+      "owner": "@cadence-garden/assistant-base",
+      "sha256": "4f26474eff09190f48194203c5f3b5fbfeef5de4bee94c32848f4d6716cc27e5"
+    },
+    {
+      "path": "agents/base-assistant/modules/compute.md",
+      "owner": "@cadence-garden/assistant-base",
+      "sha256": "40365c856b854d62258968eca718e61479cf08a0aad02073191e56be2bb309f3"
+    },
+    {
+      "path": "agents/base-assistant/modules/senior-mindset.md",
+      "owner": "@cadence-garden/assistant-base",
+      "sha256": "ad52a00cd7458571c3718af0673688c60d91610968e855d529a445ac1a7e27d7"
+    },
+    {
+      "path": "agents/base-assistant/modules/startup-and-rollout.md",
+      "owner": "@cadence-garden/assistant-base",
+      "sha256": "0fc542b5ef7ccf854d83cfa1803a5df11af5d0ce5c5609185b249cb5c1efaa87"
+    },
+    {
+      "path": "agents/base-assistant/modules/temporary-work.md",
+      "owner": "@cadence-garden/assistant-base",
+      "sha256": "b03436d01fbcf6bb05b179f200e856677a50c81590a7e72b10de0d08cae448c6"
+    },
+    {
+      "path": "cadence-patterns/concepts/assistant.md",
+      "owner": "@cadence-garden/assistant-base",
+      "sha256": "13e37c53cdf22e1aa28e32e2a141b8f12eb90216b8c13d747277c274ea3d7d3d"
+    },
+    {
+      "path": "cadence-patterns/concepts/callback-ticket.md",
+      "owner": "@cadence-garden/assistant-base",
+      "sha256": "ab704f590cfd7d9b6c2d0c9e83d796316f87670bd7d101be92986f52ea1d9bb5"
+    },
+    {
+      "path": "cadence-patterns/concepts/card.md",
+      "owner": "@cadence-garden/assistant-base",
+      "sha256": "f09b29566299fd25e7c0ed2fe48f2fe9ec59a6c695bb4ca78200fd8df19a83e3"
+    },
+    {
+      "path": "cadence-patterns/concepts/core-behavior.md",
+      "owner": "@cadence-garden/assistant-base",
+      "sha256": "4098c324c8808c96364630d155acce431cc0eb538526924d11c308e62bada2b1"
+    },
+    {
+      "path": "cadence-patterns/concepts/entry-point.md",
+      "owner": "@cadence-garden/assistant-base",
+      "sha256": "dc20930177a7ad387b2ca44a8618d85612933314a943a6ed3650907e9a94b9ad"
+    },
+    {
+      "path": "cadence-patterns/concepts/flow.md",
+      "owner": "@cadence-garden/assistant-base",
+      "sha256": "56a8fc13c917c9e66a5977be18c73e0464d3633c76d796fc488bf0902472261d"
+    },
+    {
+      "path": "cadence-patterns/concepts/gardener.md",
+      "owner": "@cadence-garden/assistant-base",
+      "sha256": "4b7f003a7ed827fc19988a27970c660778ff34bb8b7e896229f7a165be08cfce"
+    },
+    {
+      "path": "cadence-patterns/concepts/layer.md",
+      "owner": "@cadence-garden/assistant-base",
+      "sha256": "34455a2a3bbc67fb22ce95608855c3f4f30c6b46d625755bc7238ab8f1fd2e0b"
+    },
+    {
+      "path": "cadence-patterns/concepts/publisher.md",
+      "owner": "@cadence-garden/assistant-base",
+      "sha256": "4e7b3f8d0ce1532967f9f66fb635af5490f45468f7668cd9073286e88886183e"
+    },
+    {
+      "path": "cadence-patterns/concepts/queue.md",
+      "owner": "@cadence-garden/assistant-base",
+      "sha256": "0fd2029b05e23bf285312434198e623204a3d126b203289740c772ace4b79f34"
+    },
+    {
+      "path": "cadence-patterns/concepts/skill.md",
+      "owner": "@cadence-garden/assistant-base",
+      "sha256": "b5884f373778994f61fb8a5f967dd433294bf5893549aa2feec65f640b5b1906"
+    },
+    {
+      "path": "cadence-patterns/docs/assistant-lifecycle.md",
+      "owner": "@cadence-garden/assistant-base",
+      "sha256": "c481facc39c08d0eb0d69d8c85f49cdada4ac600ae7f0737c18d28a4de921d1d"
+    },
+    {
+      "path": "cadence-patterns/docs/request-lifecycle.md",
+      "owner": "@cadence-garden/assistant-base",
+      "sha256": "2d69fd53e08fe1b769a566bae38f66685a923ec78f1b9d112970e6d7c0ce6aeb"
+    },
+    {
+      "path": "cadence-patterns/patterns/01-single-entry-through-owner.md",
+      "owner": "@cadence-garden/assistant-base",
+      "sha256": "592cd02367cf2aceb9a904c1f4bb97c9b03642825adc4efe7dd29032cf0b2045"
+    },
+    {
+      "path": "cadence-patterns/patterns/02-skill-card.md",
+      "owner": "@cadence-garden/assistant-base",
+      "sha256": "1b38d0fb7381fa8b752ab33b64365dfcd2425fd5f6c123dcf4dd6167223b2d83"
+    },
+    {
+      "path": "cadence-patterns/patterns/03-callback-as-continuation.md",
+      "owner": "@cadence-garden/assistant-base",
+      "sha256": "6b1245b3171e8141309f3e45a30e9d8f0f2a30eabc1a6b749eda43f297365be8"
+    },
+    {
+      "path": "cadence-patterns/patterns/04-skill-does-only-its-job.md",
+      "owner": "@cadence-garden/assistant-base",
+      "sha256": "e730d57bb91a0cda890c60b61fa1e80cce716becbe225c92946b89ace43b1e61"
+    },
+    {
+      "path": "cadence-patterns/patterns/05-describes-only-itself.md",
+      "owner": "@cadence-garden/assistant-base",
+      "sha256": "cad7d992d762b86ceceb6eb57a82ab93ca6799323104e262298243f188a63c4c"
+    },
+    {
+      "path": "cadence-patterns/patterns/06-exemplars-and-top-down.md",
+      "owner": "@cadence-garden/assistant-base",
+      "sha256": "88f49e304b7ef71f4fddac9a9252eb7c20e0be1dc8d391ec9f5c256ce7424e02"
+    },
+    {
+      "path": "cadence-patterns/patterns/07-move-together.md",
+      "owner": "@cadence-garden/assistant-base",
+      "sha256": "ce7a913326afa78d1a13f30381253c5241ada75a33e68f9dd072af487598ee0a"
+    },
+    {
+      "path": "cadence-patterns/patterns/09-nested-delegation.md",
+      "owner": "@cadence-garden/assistant-base",
+      "sha256": "34507dd854d01310c3dec9967ae24c17bb49b708d24343ec1cb90a896ebe480c"
+    },
+    {
+      "path": "cadence-patterns/patterns/11-reasonable-sufficiency.md",
+      "owner": "@cadence-garden/assistant-base",
+      "sha256": "8fb4450a4024ea0c464928bd882f6b0864ffac56a903b33945c068bd1c2dfa7e"
+    },
+    {
+      "path": "cadence-patterns/patterns/12-conflicts-resolve-toward-the-core.md",
+      "owner": "@cadence-garden/assistant-base",
+      "sha256": "1cfc25d550825232e9f3687a3e27e72ea8a5ef7b3937b63d8960ce1d97d46054"
+    },
+    {
+      "path": "cadence-patterns/patterns/13-write-through-the-publisher.md",
+      "owner": "@cadence-garden/assistant-base",
+      "sha256": "2db1e24156b8b1cf7e4432b61bc5ded53b5d3cfbf594cde1c06c185905d0b732"
+    },
+    {
+      "path": "cadence-patterns/patterns/14-two-audiences.md",
+      "owner": "@cadence-garden/assistant-base",
+      "sha256": "619ad8aa50e73e445713cbcac57dfa9add51783f7a58d059ebb266dd2df9f82e"
+    },
+    {
+      "path": "cadence-patterns/patterns/15-rule-provenance.md",
+      "owner": "@cadence-garden/assistant-base",
+      "sha256": "e1a138ca70d8dd5be87d4c5dda9eac5c5430ac81b3c98c5c85a55684e4bfd6a2"
+    },
+    {
+      "path": "cadence-patterns/patterns/16-state-outside-the-conversation.md",
+      "owner": "@cadence-garden/assistant-base",
+      "sha256": "c5690a01156de965872805a0991b7a2990642535e2b694c25c95fa5d09f78080"
+    },
+    {
+      "path": "cadence-patterns/patterns/17-declared-authority.md",
+      "owner": "@cadence-garden/assistant-base",
+      "sha256": "9b57885a10a28e1f1d4a9db57448d75051287de7b880ee9364eb56b3aac74d51"
+    },
+    {
+      "path": "cadence-patterns/patterns/18-intent-first.md",
+      "owner": "@cadence-garden/assistant-base",
+      "sha256": "bf03862cecced95028a3358c72d5748c5b1d89ad621cdd835a14e606943eefd2"
+    },
+    {
+      "path": "cadence-patterns/patterns/19-ask-only-what-the-human-holds.md",
+      "owner": "@cadence-garden/assistant-base",
+      "sha256": "80319d6b02766e04e03f76428ae32eb074fd746abbacf9057aaf427b619d1c50"
+    },
+    {
+      "path": "cadence-patterns/patterns/20-question-climbs-the-owner-chain.md",
+      "owner": "@cadence-garden/assistant-base",
+      "sha256": "4dcc9efdbae6658fb34868e8e35e37454cba7b65aad09ab5d1835be41eb58d85"
+    },
+    {
+      "path": "cadence-patterns/templates/assistant.md",
+      "owner": "@cadence-garden/assistant-base",
+      "sha256": "cdf175fb5bb7c3d57f92371ed45680c1fa74ec089807df0460e631170f359c07"
+    },
+    {
+      "path": "cadence-patterns/templates/callback-ticket.md",
+      "owner": "@cadence-garden/assistant-base",
+      "sha256": "7ab7da7aa4522f2af470fdd74042d5d1120cdd7293b6bb1710215d056db46e5e"
+    },
+    {
+      "path": "cadence-patterns/templates/flow.md",
+      "owner": "@cadence-garden/assistant-base",
+      "sha256": "dc79c55906325036d930cf15be5c5716acdc7a1d750a42f95f93926ce679f334"
+    },
+    {
+      "path": "cadence-patterns/templates/question-card.md",
+      "owner": "@cadence-garden/assistant-base",
+      "sha256": "4ce51288417979ebde801fbb9587ad9f4b024b19ee490e47514e500a1901d6da"
+    },
+    {
+      "path": "cadence-patterns/templates/request-card.md",
+      "owner": "@cadence-garden/assistant-base",
+      "sha256": "952957f2f26cf332c7ecc08b95b9b52a7f8a24c399fb9fc640c17e1f9b102341"
+    },
+    {
+      "path": "cadence-patterns/templates/skill-card.md",
+      "owner": "@cadence-garden/assistant-base",
+      "sha256": "f8ea9851a3e229d183839af3d45106cec08976553bb90868d3b03e683b11bfa8"
+    },
+    {
+      "path": "cards/intent-card.md",
+      "owner": "@cadence-garden/assistant-base",
+      "sha256": "8cee3ead6924357e7c613fb30a157957b4cc8d37c578bc17fe78e5e4d969de70"
+    },
+    {
+      "path": "cards/question-card.md",
+      "owner": "@cadence-garden/assistant-base",
+      "sha256": "66fda6be71b639b548f466fd8fea6c93d049428d3073ae0b8724f2ae08401fbd"
+    },
+    {
+      "path": "docs/gardener-entry.md",
+      "owner": "@cadence-garden/assistant-base",
+      "sha256": "21d42b055fcda555a3c6ced31842225886560c6517b326b5184eadce8dd4ce3c"
+    },
+    {
+      "path": "docs/instances/templates/agent-context.template.md",
+      "owner": "@cadence-garden/assistant-base",
+      "sha256": "1f24b006b5d31ba78fb31ec042a7f646dff04b9fcf1650598718ca8cd21299c0"
+    },
+    {
+      "path": "docs/instances/templates/agent-index.template.md",
+      "owner": "@cadence-garden/assistant-base",
+      "sha256": "2c85f134c503afe65c05c95d89691668602ec5aea94e71381988c28b001267cf"
+    },
+    {
+      "path": "docs/instances/templates/agentic-retro.template.md",
+      "owner": "@cadence-garden/assistant-base",
+      "sha256": "b9358caf497bb5c40eb742edd1d0cf81fee41f511589298b90c0d4007b83e7a8"
+    },
+    {
+      "path": "docs/instances/templates/repository-knowledge/area.template.md",
+      "owner": "@cadence-garden/assistant-base",
+      "sha256": "fc11d40696faae1f40a1558a6b9e50ef771d74e804aba59b5d9163bc835a5171"
+    },
+    {
+      "path": "docs/instances/templates/repository-knowledge/index.template.md",
+      "owner": "@cadence-garden/assistant-base",
+      "sha256": "2c76c23b47e6b61855a147bcda4c4d1b8bad667569ed52124b9e3b442a2b78ab"
+    },
+    {
+      "path": "docs/instances/templates/repository-knowledge/proposal.template.md",
+      "owner": "@cadence-garden/assistant-base",
+      "sha256": "c081cbebf68a547a862941906cabe072fc8ccee11d04f7d51df40eb42affa97c"
+    },
+    {
+      "path": "docs/instances/templates/requirements-registry.template.md",
+      "owner": "@cadence-garden/assistant-base",
+      "sha256": "235aa5d74cad1b059eb8baab58fa08e04ed5ccc93f422171d049284bbc5254f3"
+    },
+    {
+      "path": "docs/platform/execution-receipts.md",
+      "owner": "@cadence-garden/assistant-base",
+      "sha256": "979c7810a63dc85593fad13c50d4bdec88d1a131005dcae67c57fd4412bc24a8"
+    },
+    {
+      "path": "docs/platform/project-adapters.md",
+      "owner": "@cadence-garden/assistant-base",
+      "sha256": "a55820623f33b05518e0339a61941908d67785a5caa5ebb2869df4ef45826f3f"
+    },
+    {
+      "path": "docs/platform/project-views.md",
+      "owner": "@cadence-garden/assistant-base",
+      "sha256": "ba7808343b9962033d94217d90c9806ee4160a8471e5fcc7e241165609248305"
+    },
+    {
+      "path": "docs/process/agentic-retro.md",
+      "owner": "@cadence-garden/assistant-base",
+      "sha256": "1edea66ccf91455c85db83479d70b9bde1df97e9d7f912eabc7b196c39764f17"
+    },
+    {
+      "path": "docs/process/assistant-execution.md",
+      "owner": "@cadence-garden/assistant-base",
+      "sha256": "8692619cec72371481330f9d1cbb58ec1f017f5ee32f8018318f463957069d17"
+    },
+    {
+      "path": "docs/process/comment-voice.md",
+      "owner": "@cadence-garden/assistant-base",
+      "sha256": "8949a952b199221253c4a6c861ef466b7071b70755dbf008f0f5a040ff64a7c9"
+    },
+    {
+      "path": "docs/process/compute-classes.md",
+      "owner": "@cadence-garden/assistant-base",
+      "sha256": "18cee601bbea21a68deb54569eb7e91f4d53fe14d2471b84cdbccccebd43a206"
+    },
+    {
+      "path": "docs/process/context-efficient-authoring.md",
+      "owner": "@cadence-garden/assistant-base",
+      "sha256": "8eb084222a667a9b49aecb2af1f3ea1380540dddb0610e94dadd2738030645ef"
+    },
+    {
+      "path": "docs/process/contextual-conduct.md",
+      "owner": "@cadence-garden/assistant-base",
+      "sha256": "e582f60ecabdec1005ed2a4399c1b161aa2ca8a2f94fc03cc3aabc4851d1d836"
+    },
+    {
+      "path": "docs/process/core-definition.md",
+      "owner": "@cadence-garden/assistant-base",
+      "sha256": "bb7a6e61a2d71070cedc7c67d3278451d083e8b0d457299bd0cf187eaa01be8a"
+    },
+    {
+      "path": "docs/process/deployment-bindings.md",
+      "owner": "@cadence-garden/assistant-base",
+      "sha256": "bb1ceb01949f0028eae6e6a60c4ae21702d51673dbb725c6a907ba79daa3fcb3"
+    },
+    {
+      "path": "docs/process/document-presentation-evidence.md",
+      "owner": "@cadence-garden/assistant-base",
+      "sha256": "04ff73215a7feabe1a90cdfb909949ff95cae0ee39ffb336e49b1dc321b4161b"
+    },
+    {
+      "path": "docs/process/document-presentation.md",
+      "owner": "@cadence-garden/assistant-base",
+      "sha256": "836d1b922a656aa521243eaebe1dc605b49ee3953cc7c672bff2735437521363"
+    },
+    {
+      "path": "docs/process/document-rendering.md",
+      "owner": "@cadence-garden/assistant-base",
+      "sha256": "aa8eb946765ec7503896c6bceac102e4b5cf03a3589a75bcf733624342eea49b"
+    },
+    {
+      "path": "docs/process/document-write-batches.md",
+      "owner": "@cadence-garden/assistant-base",
+      "sha256": "729d38d21b849ce74ac2ec05d82cd821aa5d335e53684e6854fc056db64cee5c"
+    },
+    {
+      "path": "docs/process/flow-development.md",
+      "owner": "@cadence-garden/assistant-base",
+      "sha256": "3b82c508e90656a54fad7e1413953bbb2c31e7b45042c033f3bd67771d815c0b"
+    },
+    {
+      "path": "docs/process/flow-schema.md",
+      "owner": "@cadence-garden/assistant-base",
+      "sha256": "5a8a7ea478a53cc41c0cf2d41ac1bec296196d7065c14f7ea9f98984f414d82c"
+    },
+    {
+      "path": "docs/process/internal-project-style.json",
+      "owner": "@cadence-garden/assistant-base",
+      "sha256": "e4e2aba8934bef84ff3a7c61dc761c4d1bd37a4b3d815128e8562bf8ece52791"
+    },
+    {
+      "path": "docs/process/issue-pr-linkage.md",
+      "owner": "@cadence-garden/assistant-base",
+      "sha256": "2ba4557535f75fd438be670f638c6f17bb031744a3a04273e5341955924eb769"
+    },
+    {
+      "path": "docs/process/issue-taxonomy.md",
+      "owner": "@cadence-garden/assistant-base",
+      "sha256": "fac8489a8c6b6e16d7209b7b74ec5ea472a6387814a6580a5aad2dee0f97f2bd"
+    },
+    {
+      "path": "docs/process/project-context.md",
+      "owner": "@cadence-garden/assistant-base",
+      "sha256": "087d7afafe229173d721194da92e3de4c38d60d3b3185e1735d302a98bafc11a"
+    },
+    {
+      "path": "docs/process/provider-actions.md",
+      "owner": "@cadence-garden/assistant-base",
+      "sha256": "4d24fe565cb618d17c2240931dbc5d031c31f9923cbef0261243319385d81c0f"
+    },
+    {
+      "path": "docs/process/publication-contract.md",
+      "owner": "@cadence-garden/assistant-base",
+      "sha256": "fee7904b351825e91e2d847a6f13461b0e65f2b951b1b39ce83a935681ec1637"
+    },
+    {
+      "path": "docs/process/publication-defaults.md",
+      "owner": "@cadence-garden/assistant-base",
+      "sha256": "ab0dba22d79962249773924858c7a4453e40ba00a2df6e1ceaf9d7f4ea7ca505"
+    },
+    {
+      "path": "docs/process/publication-templates.md",
+      "owner": "@cadence-garden/assistant-base",
+      "sha256": "116bf536b424b87aa1e5a208a8418834a915155645f2ce6272b3d146a76bcfc9"
+    },
+    {
+      "path": "docs/process/role-compatibility.md",
+      "owner": "@cadence-garden/assistant-base",
+      "sha256": "6f05d6bb7188e52bdeec8b6f6fde42ca4a4f8f4d8368709549518ffe1002be42"
+    },
+    {
+      "path": "docs/process/role-references-learning.md",
+      "owner": "@cadence-garden/assistant-base",
+      "sha256": "232f1651fc98d87b62ac9f9647ad12db24222eaabe5fadd9d5398a6020d613e5"
+    },
+    {
+      "path": "docs/process/role-references-library.md",
+      "owner": "@cadence-garden/assistant-base",
+      "sha256": "b456c2356f11ae00f9036286bfb5e25df8b994d244688bd46795c92da17ee81d"
+    },
+    {
+      "path": "docs/process/role-references.md",
+      "owner": "@cadence-garden/assistant-base",
+      "sha256": "8dce110b57d0809d6144ca3cf33d6b00c2848677a01f4e7a300835e9af8c3934"
+    },
+    {
+      "path": "docs/process/skill-execution-log.md",
+      "owner": "@cadence-garden/assistant-base",
+      "sha256": "4b28d2cd7b2bdeccdb2aabb4803c7ea8d023bc5a91aa341e4db34c64b9d0f8f6"
+    },
+    {
+      "path": "docs/process/skill-naming.md",
+      "owner": "@cadence-garden/assistant-base",
+      "sha256": "8011f88d76bfa87ad8ee7441bddeb16135b33758932b06c531f701de98bb3589"
+    },
+    {
+      "path": "docs/process/skills-architecture.md",
+      "owner": "@cadence-garden/assistant-base",
+      "sha256": "c76a14650b0c78303a3b733923fc154b141d202cac99f5b7d76d7032c0874582"
+    },
+    {
+      "path": "docs/process/standards/agent-communication.md",
+      "owner": "@cadence-garden/assistant-base",
+      "sha256": "d5b121c3e166656a118592acffd703fc7777fd19f41dbaed08d85872f892f4c4"
+    },
+    {
+      "path": "docs/process/standards/issue-standard.md",
+      "owner": "@cadence-garden/assistant-base",
+      "sha256": "0714aa40c8630dcf775d4e82d625d59f8f9764c6134425ad15fbf71c30d1e3b8"
+    },
+    {
+      "path": "docs/process/standards/issue-template.md",
+      "owner": "@cadence-garden/assistant-base",
+      "sha256": "b346396f76d8e73f522a8c76573f4d88a7361a779ae0d57985bb87c3ce5eb634"
+    },
+    {
+      "path": "docs/process/templates/pull-request.md",
+      "owner": "@cadence-garden/assistant-base",
+      "sha256": "d54d510929d0faffbbe7bb2e431a9fcb895646c54e84770cc50008852806e75e"
+    },
+    {
+      "path": "docs/process/templates/task.md",
+      "owner": "@cadence-garden/assistant-base",
+      "sha256": "32ab7d02188dfcaf42e98afc5ea4d3fce643cde83939b4b0169712ad1cac2306"
+    },
+    {
+      "path": "docs/tasks/process-policy.md",
+      "owner": "@cadence-garden/assistant-base",
+      "sha256": "ce866d794c88fde24416c12f1f38791f50b8074f61c67b1d87b9009a55998cec"
+    },
+    {
+      "path": "instructions/agent-conduct.md",
+      "owner": "@cadence-garden/assistant-base",
+      "sha256": "9706f7683baba5c56555d3c75e772c9ee3e3dd56fadfd1baaa4eb18594bc6581"
+    },
+    {
+      "path": "instructions/assistant-core.md",
+      "owner": "@cadence-garden/assistant-base",
+      "sha256": "c4da3c0c16fb4e63e21d4aab9421d7438850db796f52bb31d65c5c86a825c326"
+    },
+    {
+      "path": "instructions/compute-budget.md",
+      "owner": "@cadence-garden/assistant-base",
+      "sha256": "503579cbbe99ee3645e3b48c7e0bc3fdb50bbce756016b1288a5aa33af5481b8"
+    },
+    {
+      "path": "instructions/core.md",
+      "owner": "@cadence-garden/assistant-base",
+      "sha256": "713a854a475e5687c14eb759ca5a9e21f331a7075ef9c90731312bb5054297f7"
+    },
+    {
+      "path": "instructions/delegation-status.md",
+      "owner": "@cadence-garden/assistant-base",
+      "sha256": "23c93142d47e983a65b8806888de0a028026499c7a7c245911c5a1dd74c0f386"
+    },
+    {
+      "path": "instructions/deployment-bindings.md",
+      "owner": "@cadence-garden/assistant-base",
+      "sha256": "b7ce652cc73baec0173136631f139819c264626307b3fd67bd4fc18b79cf1b59"
+    },
+    {
+      "path": "instructions/execution-context.md",
+      "owner": "@cadence-garden/assistant-base",
+      "sha256": "72785b22202a778503864639f886592d7de09ee2499156bba227990f586b08e8"
+    },
+    {
+      "path": "instructions/explicit-user-direction.md",
+      "owner": "@cadence-garden/assistant-base",
+      "sha256": "e729a2324f910b896afc50bc042aedd692551b1a5d6d3c670835d1bbc422cf42"
+    },
+    {
+      "path": "instructions/human-questions.md",
+      "owner": "@cadence-garden/assistant-base",
+      "sha256": "9baf26770deb5769be107a885771bb30d5e67cadd6626822be93c333ea0bec00"
+    },
+    {
+      "path": "instructions/parallel-agents.md",
+      "owner": "@cadence-garden/assistant-base",
+      "sha256": "7513e85482b800625f4982d97db509334c1da0edd61cc5d58be275eb499f3a39"
+    },
+    {
+      "path": "instructions/project-storage.md",
+      "owner": "@cadence-garden/assistant-base",
+      "sha256": "4dfc29d5d400866d7ebf63828abfd1f77db2af517f94b99d453f526a2c1f6568"
+    },
+    {
+      "path": "instructions/publication-artifacts.md",
+      "owner": "@cadence-garden/assistant-base",
+      "sha256": "1bc7d43ab596695eeca39330e6c34832cc36cd06fd299d95b77e633cfe82c1f0"
+    },
+    {
+      "path": "instructions/runtime-compatibility.md",
+      "owner": "@cadence-garden/assistant-base",
+      "sha256": "6830413de18ab9aaf67de06f9376869da7ca46bc9926ac3684fb77c2f2fc1af7"
+    },
+    {
+      "path": "instructions/skill-execution-log.md",
+      "owner": "@cadence-garden/assistant-base",
+      "sha256": "f4008e1001c9fc74eba2f6fd7c63cf2be0bf495ceb6713123d4f967c9fe25d08"
+    },
+    {
+      "path": "instructions/tracker-default-assignee.md",
+      "owner": "@cadence-garden/assistant-base",
+      "sha256": "d698d736fb3d287f21cb1fd3f341284fe23ee226f15b952b6bbe48fc51398a2f"
+    },
+    {
+      "path": "instructions/tracker-issue-scope.md",
+      "owner": "@cadence-garden/assistant-base",
+      "sha256": "688da9c964d3b3ce4f7cf85d436fb8b1739d190961ac08bf0188fcc8b27d0a6e"
+    },
+    {
+      "path": "instructions/tracker-item-types.md",
+      "owner": "@cadence-garden/assistant-base",
+      "sha256": "0f63d5d1d112c81c024254147ebb96fcb80af0fe56ef6f9e9c9090947091d1e5"
+    },
+    {
+      "path": "instructions/tracker-needs-attention.md",
+      "owner": "@cadence-garden/assistant-base",
+      "sha256": "fa2e3e2bc0cc8701940c6d870de1c4aa69bdd1aaec3c94f8ddffa9fe88fa1e64"
+    },
+    {
+      "path": "instructions/verification-before-completion.md",
+      "owner": "@cadence-garden/assistant-base",
+      "sha256": "5bb678fffb449ca48021fdaef9b3471998c67c5c231f47da3aea60f7c5487a53"
+    },
+    {
+      "path": "instructions/working-loop.md",
+      "owner": "@cadence-garden/assistant-base",
+      "sha256": "fdea6dc9d8162f456b7a5636ae2084f20878a35cd0c715ca73d3e0eaa39882d2"
+    },
+    {
+      "path": "schemas/contextual-conduct.schema.json",
+      "owner": "@cadence-garden/assistant-base",
+      "sha256": "27a8c0b3498b3ca3c78362dae5614476c3ef60584cfa04473b17688bd83ca50c"
+    },
+    {
+      "path": "schemas/publication-request.schema.json",
+      "owner": "@cadence-garden/assistant-base",
+      "sha256": "a955fdf7c4b08cd15e2ddbde5d239799d5515ec76c7a439761662f835dd7b302"
+    },
+    {
+      "path": "schemas/publisher-binding.schema.json",
+      "owner": "@cadence-garden/assistant-base",
+      "sha256": "2972a891f49b77000fb5bba0b14604db50964f6e333cf17eb7861ae73e0c11c6"
+    },
+    {
+      "path": "schemas/tracker.schema.yaml",
+      "owner": "@cadence-garden/assistant-base",
+      "sha256": "912df3a4a2b6fa03609f45a4958c480d5255043d128379f2336ab2621a42e9d0"
+    },
+    {
+      "path": "scripts/inspect-runtime-settings.py",
+      "owner": "@cadence-garden/assistant-base",
+      "sha256": "855c02227116fce7ee8f5478707b57ab0dfe51980760802f719099ecacec1aa1"
+    },
+    {
+      "path": "scripts/lib/bounded-io.cjs",
+      "owner": "@cadence-garden/assistant-base",
+      "sha256": "e6e3abe81e686dcc11096e83998ccdda5c17d81c6cedc4d3b508d518abdf5652"
+    },
+    {
+      "path": "scripts/lib/delivery-dependency-contract.cjs",
+      "owner": "@cadence-garden/assistant-base",
+      "sha256": "9300452c6698e6f963018056caca3afd198ea1227ec5851476032a67d0946611"
+    },
+    {
+      "path": "scripts/lib/dispatch-policy.cjs",
+      "owner": "@cadence-garden/assistant-base",
+      "sha256": "ad4ba2a11d7e81ea4063fa4d343cd7a7307b93253d36ad05caf23b06cfbd8477"
+    },
+    {
+      "path": "scripts/lib/document-write-batches.cjs",
+      "owner": "@cadence-garden/assistant-base",
+      "sha256": "931ae9ea91e6bc111a24b10e344914732fc4b4f2c5dc1786cefd0a9c46312b50"
+    },
+    {
+      "path": "scripts/lib/github-field-preset.cjs",
+      "owner": "@cadence-garden/assistant-base",
+      "sha256": "38d25d182cd9bb8c7b6aff9898080dd149ee078998e5c153194c92667ff655a6"
+    },
+    {
+      "path": "scripts/lib/github-label-preset.cjs",
+      "owner": "@cadence-garden/assistant-base",
+      "sha256": "40f6965676354149ad30febbb561c9a9302bc05088111334b88427f67ddfc12b"
+    },
+    {
+      "path": "scripts/lib/github-view-replacement.cjs",
+      "owner": "@cadence-garden/assistant-base",
+      "sha256": "46afd8347fc8b6f77fd36ddec8286c37f2837e89aafb611b2e383f65d2d7d4a2"
+    },
+    {
+      "path": "scripts/lib/meeting-document-adapter.cjs",
+      "owner": "@cadence-garden/assistant-base",
+      "sha256": "d3135b2cd0f3694770f2c9145676355e0fa985c6ab31836b3f0dc8e87477ace0"
+    },
+    {
+      "path": "scripts/lib/meeting-notes-contract.cjs",
+      "owner": "@cadence-garden/assistant-base",
+      "sha256": "9d0c98c58cd6e223d3d15bff8c9bdc70565d5272856a4b2629922d748a6a69ec"
+    },
+    {
+      "path": "scripts/lib/meeting-preparation-contract.cjs",
+      "owner": "@cadence-garden/assistant-base",
+      "sha256": "81d677fa359b6b70ffb9aa1e9b3c3993ed8dcb40b199123965075a8f2d2cfa9e"
+    },
+    {
+      "path": "scripts/lib/meeting-research-contract.cjs",
+      "owner": "@cadence-garden/assistant-base",
+      "sha256": "4bd1b2f70c3179b1d8067aa6a9b157e6af0e6060d1088ec6dee38fd44f0f9c69"
+    },
+    {
+      "path": "scripts/lib/meeting-research-runner.cjs",
+      "owner": "@cadence-garden/assistant-base",
+      "sha256": "84ac5400273f83e03d0819b69fe297ef15b52f70c533b2115498f93bf04209ee"
+    },
+    {
+      "path": "scripts/lib/meeting-transcript-import.cjs",
+      "owner": "@cadence-garden/assistant-base",
+      "sha256": "3756db61e2855265370964df260157cc915dd38151294b81066c582d8a357c65"
+    },
+    {
+      "path": "scripts/lib/project-adapter-contract.cjs",
+      "owner": "@cadence-garden/assistant-base",
+      "sha256": "d56d91d35ef24a36759fb8717c86b6e77b8a539d7649b4a76e93c640ba87dd63"
+    },
+    {
+      "path": "scripts/lib/project-documentation-contract.cjs",
+      "owner": "@cadence-garden/assistant-base",
+      "sha256": "72296788b2becbea8ed0ba728abde2abaa12da470426f786cc1aef2fad6f911d"
+    },
+    {
+      "path": "scripts/lib/project-iteration-contract.cjs",
+      "owner": "@cadence-garden/assistant-base",
+      "sha256": "847f0c675a7f1b4886854559183f57b8d6a0b7afa4ac3f5bbe5deb106b1ada33"
+    },
+    {
+      "path": "scripts/lib/project-view-contract.cjs",
+      "owner": "@cadence-garden/assistant-base",
+      "sha256": "37bc9f5fbe31d7a11d46a11e9c872c460f7509733c8616e849483ff5d9b9ea3b"
+    },
+    {
+      "path": "scripts/lib/publisher-document-batches.cjs",
+      "owner": "@cadence-garden/assistant-base",
+      "sha256": "f7d64600178c8ed7d3211154274beff993a1f98e856648e93e4c41d650922832"
+    },
+    {
+      "path": "scripts/lib/publisher-document.cjs",
+      "owner": "@cadence-garden/assistant-base",
+      "sha256": "fad2158969005598bef23842e32e9375f0ab6022459b5b18f22f1881f87b9bb5"
+    },
+    {
+      "path": "scripts/lib/retro-checkpoint.cjs",
+      "owner": "@cadence-garden/assistant-base",
+      "sha256": "3cc33e81a990f326dff31a2ec0622d1a86828bedef6b21f3cebaa81ac97e46f9"
+    },
+    {
+      "path": "scripts/lib/source-reader.cjs",
+      "owner": "@cadence-garden/assistant-base",
+      "sha256": "6b58b377d5e9f3a2fc2bba04fb61d58127698c748a141ce32f8cd4d0efcb57e0"
+    },
+    {
+      "path": "scripts/lib/spike-investigation-contract.cjs",
+      "owner": "@cadence-garden/assistant-base",
+      "sha256": "c29f58b2bdf6d6fd5ae4369eacffda6718d1850dfff2688a8d3b0112ae17a400"
+    },
+    {
+      "path": "scripts/lib/spike-promotion-contract.cjs",
+      "owner": "@cadence-garden/assistant-base",
+      "sha256": "1d5b8ca3678a98ae2b89a0b51712aa824708b3cb5607adaa071af29557b91234"
+    },
+    {
+      "path": "scripts/lib/text-profile.cjs",
+      "owner": "@cadence-garden/assistant-base",
+      "sha256": "38a5361124191334b778f30cd8474fdb00b3788917c22522dac5d6a2aadd39b8"
+    },
+    {
+      "path": "scripts/project-context.py",
+      "owner": "@cadence-garden/assistant-base",
+      "sha256": "262035d76103b009f97d8e4491004597f0eb855073ecc9a264a037ae4f6ff879"
+    },
+    {
+      "path": "scripts/validate-publication-contract.py",
+      "owner": "@cadence-garden/assistant-base",
+      "sha256": "4c471a939798799e3bcebe84a8203dda4c70ddccdb8125f30f4365273165aaf6"
+    },
+    {
+      "path": "scripts/validate-publication-package.py",
+      "owner": "@cadence-garden/assistant-base",
+      "sha256": "f861c19bda36de139d4836d80c966e614062f79b24871b6038194bc8b7136cf7"
+    },
+    {
+      "path": "skills/bootstrap/plant-debug/SKILL.md",
+      "owner": "@cadence-garden/assistant-base",
+      "sha256": "a41fb91a6900e610352519229635cd41ae6a56e54b948b0796bc7c03ba657980"
+    },
+    {
+      "path": "skills/bootstrap/plant/SKILL.md",
+      "owner": "@cadence-garden/assistant-base",
+      "sha256": "7f25c5a35fee49f61b02f59cb5ae07cb5f84cf53626533ead7355215320c2202"
+    },
+    {
+      "path": "skills/operations/maintain-role-docs/SKILL.md",
+      "owner": "@cadence-garden/assistant-base",
+      "sha256": "37b2fc2233d55a8bd45f49e72e9fd40a0168bf861d140aa99cb82f76e42b578a"
+    },
+    {
+      "path": "terraforming/first-run.md",
+      "owner": "@cadence-garden/assistant-base",
+      "sha256": "bb09950bd9de1f36c53d1b9dd9b2437ce885f584d5e3c162c32591a8f01fb6c1"
+    },
+    {
+      "path": "terraforming/maintenance.md",
+      "owner": "@cadence-garden/assistant-base",
+      "sha256": "1fa634ac1821d8d3f8e067464559ee95bfdaf27351000cc38caca6220586ba24"
+    },
+    {
+      "path": "terraforming/project-fields.md",
+      "owner": "@cadence-garden/assistant-base",
+      "sha256": "0cec8ea4b90f4308f88dce020db7d9511ce21581755b088af62a7c0266036561"
+    },
+    {
+      "path": "terraforming/project-layer.md",
+      "owner": "@cadence-garden/assistant-base",
+      "sha256": "d76efeebdad14f018ff020cafa23775f631e1b2c411e009d6ce995afd26b30da"
+    },
+    {
+      "path": "terraforming/reconciliation.md",
+      "owner": "@cadence-garden/assistant-base",
+      "sha256": "7dad1bed1af044ec18de3adf10f46a04e4766309b3efa8cbe477ea00bd863842"
+    },
+    {
+      "path": "terraforming/roles/index.md",
+      "owner": "@cadence-garden/assistant-base",
+      "sha256": "5dc0837980d01bda3d850f0dca02064b8f2dbf2acf81f234106ab38f2469a4d4"
+    },
+    {
+      "path": "terraforming/runtime-setup.md",
+      "owner": "@cadence-garden/assistant-base",
+      "sha256": "ede3fb21e9c1fbb500e27d3f1a9b2b37eda0e8914b45a651de6b0b7c8a1ca146"
+    },
+    {
+      "path": "terraforming/shared-rules.md",
+      "owner": "@cadence-garden/assistant-base",
+      "sha256": "3914b37d046fde88e10d41dc0a35fa03f598a19951c35abcb6bb4f70c084934d"
+    },
+    {
+      "path": "terraforming/verification.md",
+      "owner": "@cadence-garden/assistant-base",
+      "sha256": "391099fab63a18b43fdbbcadd0ad74066907c3fc9fdae7b36e98125df7fe2ad1"
+    }
+  ]
+}

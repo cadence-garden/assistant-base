@@ -1,0 +1,57 @@
+{
+  "version": 1,
+  "core": [
+    "agents/instance-crud/core.md"
+  ],
+  "modules": [
+    {
+      "id": "instance-crud.crud-comment",
+      "triggers": [
+        "crud-comment",
+        "publisher.comment.requested"
+      ],
+      "resources": [
+        "agents/instance-crud/modules/crud-comment.md"
+      ],
+      "requires": []
+    },
+    {
+      "id": "instance-crud.crud-instance",
+      "triggers": [
+        "crud-instance",
+        "publisher.crud.requested"
+      ],
+      "resources": [
+        "agents/instance-crud/modules/crud-instance.md"
+      ],
+      "requires": []
+    },
+    {
+      "id": "instance-crud.crud-item-field",
+      "triggers": [
+        "crud-item-field",
+        "publisher.item-field.requested"
+      ],
+      "resources": [
+        "agents/instance-crud/modules/crud-item-field.md"
+      ],
+      "requires": []
+    },
+    {
+      "id": "instance-crud.crud-pull-request",
+      "triggers": [
+        "crud-pull-request",
+        "publisher.pull-request.requested"
+      ],
+      "resources": [
+        "agents/instance-crud/modules/crud-pull-request.md"
+      ],
+      "requires": []
+    }
+  ],
+  "budget": {
+    "maxCoreBytes": 4096,
+    "maxCoreResources": 1,
+    "maxModuleBytes": 4096
+  }
+}

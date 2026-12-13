@@ -1,0 +1,27 @@
+# Shared references shelf — format example for .cadence/roles/references.yaml.
+# Every entry below is a placeholder: replace it with a real reference or delete it.
+# References several roles consult, each with when to use it. Project content only;
+# no secrets. Learned entries start as status: proposed with their source; a person
+# confirms them. Format and rules: docs/process/role-references.md
+kind: references-shelf
+schema_version: 1
+references:
+  - id: component-library
+    title: Component library (for example Storybook)
+    location: https://components.example.com
+    access: browser
+    use_when:
+      - a rendering, layout or visual-state bug
+      - a question about a component's states, props or intended behavior
+    notes: ""
+    status: proposed
+    source: example placeholder; replace with a real reference or delete
+  - id: api-specification
+    title: Public API specification
+    location: docs/api/openapi.yaml
+    access: file
+    use_when:
+      - a request or response does not match what the client expects
+    notes: ""
+    status: proposed
+    source: example placeholder; replace with a real reference or delete

@@ -1,0 +1,33 @@
+# Publication result (publication-execute / publication-draft).
+# Results and checkpoints are observations, not authority to edit or rehash the package.
+schema_version: 1
+package_id: null
+package_sha256: null
+caller_run_id: null
+assignment_id: null
+profile: null # publisher | publisher-drafting
+status: null # completed | partial | blocked
+egress: null # egress_check.py result unchanged: {status: clear, receipt, terms_list} or the blocked
+# result {status, term_ids, locations, signal: {level: red, to: coordinator, reason}}; never a term
+runtime:
+  requested_model: null
+  requested_effort: null
+  actual_model: null # unknown until observed
+  actual_effort: null
+operations: []
+# {id, action, target, status: verified|failed|uncertain|not-started,
+#  guard_observations, attempts, resolved_arguments_hash, remote_id, outputs,
+#  verification, checkpoint_time}
+# outputs may expose declared id/url/head_sha/body_sha256/content_sha256 references.
+# item.update fields and item.set_status add field_results:
+#  [{field, result: written|already-matching|skipped-absent|failed|uncertain, readback_value}]
+# change.ready_for_review adds ready_for_review:
+#  {pr_url, head_sha, state, is_draft, result: ready|unchanged|blocked, reason}
+#  unchanged = already ready at the expected head, verified without a write.
+# evidence verification records the observed reviewer-facing load, not URL presence alone.
+development: null # development-ship only: {request_id, pr_url, head_sha, test_plan_link, evidence_links, gaps}
+draft: null # {path, sha256, template_sha256, source_hashes, acceptance_observations}; local only
+guard_mismatches: []
+unresolved: []
+last_verified_operation: null
+next_step: null

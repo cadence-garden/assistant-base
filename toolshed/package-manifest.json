@@ -1,0 +1,687 @@
+{
+  "schemaVersion": 2,
+  "name": "@cadence-garden/assistant-base/toolshed",
+  "version": "0.1.6",
+  "entrypoints": {},
+  "contextualConduct": {
+    "version": 1,
+    "core": [],
+    "modules": [
+      {
+        "id": "documentation-maintainer.docs-role-maintain",
+        "triggers": [
+          "docs-role-maintain",
+          "documentation.review.requested"
+        ],
+        "resources": [
+          "agents/documentation-maintainer/modules/docs-role-maintain.md"
+        ],
+        "requires": []
+      },
+      {
+        "id": "evidence-judge.evidence-judgment",
+        "triggers": [
+          "evidence-judge.judgment.requested"
+        ],
+        "resources": [
+          "agents/evidence-judge/modules/evidence-judgment.md"
+        ],
+        "requires": []
+      },
+      {
+        "id": "instance-crud.crud-comment",
+        "triggers": [
+          "crud-comment",
+          "publisher.comment.requested"
+        ],
+        "resources": [
+          "agents/instance-crud/modules/crud-comment.md"
+        ],
+        "requires": []
+      },
+      {
+        "id": "instance-crud.crud-instance",
+        "triggers": [
+          "crud-instance",
+          "publisher.crud.requested"
+        ],
+        "resources": [
+          "agents/instance-crud/modules/crud-instance.md"
+        ],
+        "requires": []
+      },
+      {
+        "id": "instance-crud.crud-item-field",
+        "triggers": [
+          "crud-item-field",
+          "publisher.item-field.requested"
+        ],
+        "resources": [
+          "agents/instance-crud/modules/crud-item-field.md"
+        ],
+        "requires": []
+      },
+      {
+        "id": "instance-crud.crud-pull-request",
+        "triggers": [
+          "crud-pull-request",
+          "publisher.pull-request.requested"
+        ],
+        "resources": [
+          "agents/instance-crud/modules/crud-pull-request.md"
+        ],
+        "requires": []
+      },
+      {
+        "id": "publisher.document-persist",
+        "triggers": [
+          "document-persist",
+          "publisher.document.persist.requested"
+        ],
+        "resources": [
+          "agents/publisher/modules/document-persist.md"
+        ],
+        "requires": []
+      },
+      {
+        "id": "publisher.publication-draft",
+        "triggers": [
+          "publication-draft",
+          "publisher.draft.requested"
+        ],
+        "resources": [
+          "agents/publisher/modules/publication-draft.md"
+        ],
+        "requires": []
+      },
+      {
+        "id": "publisher.publication-execute",
+        "triggers": [
+          "publication-execute",
+          "publisher.publish.requested",
+          "pr-ready-for-review"
+        ],
+        "resources": [
+          "agents/publisher/modules/publication-execute.md"
+        ],
+        "requires": []
+      },
+      {
+        "id": "publisher.publisher-target-setup",
+        "triggers": [
+          "publisher-target-setup",
+          "publisher.binding.refresh.requested",
+          "publisher.path.learn.requested"
+        ],
+        "resources": [
+          "agents/publisher/modules/publisher-target-setup.md"
+        ],
+        "requires": []
+      },
+      {
+        "id": "source-reader.source-read",
+        "triggers": [
+          "source-read",
+          "source-reader.read.requested"
+        ],
+        "resources": [
+          "agents/source-reader/modules/source-read.md"
+        ],
+        "requires": []
+      }
+    ]
+  },
+  "baseline": [],
+  "ordinaryContext": [],
+  "roles": [
+    {
+      "id": "documentation-maintainer",
+      "entry": "agents/documentation-maintainer/core.md",
+      "domain": "operations",
+      "context": [],
+      "delegation": [],
+      "interface": [
+        "agents/documentation-maintainer/interface.md"
+      ],
+      "extends": {
+        "id": "base-assistant",
+        "revision": "sha256:ac1da916338811ae8293352c7dfd416ec396820d67826f9c389e1b1bc05b31a8",
+        "patterns": "installed"
+      },
+      "contextual": {
+        "when": {
+          "capabilityIds": [
+            "docs-role-maintain",
+            "documentation.review.requested"
+          ]
+        },
+        "entry": "agents/documentation-maintainer/core.md",
+        "context": [],
+        "delegation": [],
+        "interface": [
+          "agents/documentation-maintainer/interface.md"
+        ],
+        "contextMap": "agents/documentation-maintainer/context-map.json"
+      }
+    },
+    {
+      "id": "evidence-judge",
+      "entry": "agents/evidence-judge/core.md",
+      "domain": "engineering",
+      "context": [],
+      "delegation": [],
+      "interface": [
+        "agents/evidence-judge/interface.md"
+      ],
+      "extends": {
+        "id": "base-assistant",
+        "revision": "sha256:ac1da916338811ae8293352c7dfd416ec396820d67826f9c389e1b1bc05b31a8",
+        "patterns": "installed"
+      },
+      "contextual": {
+        "when": {
+          "capabilityIds": [
+            "evidence-judge.judgment.requested"
+          ]
+        },
+        "entry": "agents/evidence-judge/core.md",
+        "context": [],
+        "delegation": [],
+        "interface": [
+          "agents/evidence-judge/interface.md"
+        ],
+        "contextMap": "agents/evidence-judge/context-map.json"
+      }
+    },
+    {
+      "id": "instance-crud",
+      "entry": "agents/instance-crud/core.md",
+      "domain": "operations",
+      "context": [],
+      "delegation": [],
+      "interface": [
+        "agents/instance-crud/interface.md"
+      ],
+      "extends": {
+        "id": "base-assistant",
+        "revision": "sha256:ac1da916338811ae8293352c7dfd416ec396820d67826f9c389e1b1bc05b31a8",
+        "patterns": "installed"
+      },
+      "contextual": {
+        "when": {
+          "capabilityIds": [
+            "crud-comment",
+            "publisher.comment.requested",
+            "crud-instance",
+            "publisher.crud.requested",
+            "crud-item-field",
+            "publisher.item-field.requested",
+            "crud-pull-request",
+            "publisher.pull-request.requested"
+          ]
+        },
+        "entry": "agents/instance-crud/core.md",
+        "context": [],
+        "delegation": [],
+        "interface": [
+          "agents/instance-crud/interface.md"
+        ],
+        "contextMap": "agents/instance-crud/context-map.json"
+      }
+    },
+    {
+      "id": "publisher",
+      "entry": "agents/publisher/core.md",
+      "domain": "operations",
+      "context": [],
+      "delegation": [],
+      "interface": [
+        "agents/publisher/interface.md"
+      ],
+      "extends": {
+        "id": "base-assistant",
+        "revision": "sha256:ac1da916338811ae8293352c7dfd416ec396820d67826f9c389e1b1bc05b31a8",
+        "patterns": "installed"
+      },
+      "contextual": {
+        "when": {
+          "capabilityIds": [
+            "document-persist",
+            "publisher.document.persist.requested",
+            "publication-draft",
+            "publisher.draft.requested",
+            "publication-execute",
+            "publisher.publish.requested",
+            "pr-ready-for-review",
+            "publisher-target-setup",
+            "publisher.binding.refresh.requested",
+            "publisher.path.learn.requested"
+          ]
+        },
+        "entry": "agents/publisher/core.md",
+        "context": [],
+        "delegation": [],
+        "interface": [
+          "agents/publisher/interface.md"
+        ],
+        "contextMap": "agents/publisher/context-map.json"
+      }
+    },
+    {
+      "id": "source-reader",
+      "entry": "agents/source-reader/core.md",
+      "domain": "operations",
+      "context": [],
+      "delegation": [],
+      "interface": [
+        "agents/source-reader/interface.md"
+      ],
+      "extends": {
+        "id": "base-assistant",
+        "revision": "sha256:ac1da916338811ae8293352c7dfd416ec396820d67826f9c389e1b1bc05b31a8",
+        "patterns": "installed"
+      },
+      "contextual": {
+        "when": {
+          "capabilityIds": [
+            "source-read",
+            "source-reader.read.requested"
+          ]
+        },
+        "entry": "agents/source-reader/core.md",
+        "context": [],
+        "delegation": [],
+        "interface": [
+          "agents/source-reader/interface.md"
+        ],
+        "contextMap": "agents/source-reader/context-map.json"
+      }
+    }
+  ],
+  "roleExtensions": [],
+  "capabilities": [
+    {
+      "id": "crud-comment",
+      "description": "Create, update, delete or verify one comment on an item or pull request from exact caller-accepted bytes, deduplicated by a hidden marker and proven by exact read-back; selected for any single comment publication.",
+      "actor": "instance-crud",
+      "status": "planned",
+      "public": false,
+      "entry": "skills/crud/crud-comment/SKILL.md",
+      "context": [],
+      "prerequisites": []
+    },
+    {
+      "id": "crud-instance",
+      "description": "Base operator that performs one exact caller-accepted create, read, update or delete on any resource of the target tool and proves it by read-back; selected for any write that no aligned specialized CRUD Skill covers.",
+      "actor": "instance-crud",
+      "status": "planned",
+      "public": false,
+      "entry": "skills/crud/crud-instance/SKILL.md",
+      "context": [],
+      "prerequisites": []
+    },
+    {
+      "id": "crud-item-field",
+      "description": "Set one or more board fields of one item from exact caller-accepted values with current-value guards and settle read-back; selected for any board field write.",
+      "actor": "instance-crud",
+      "status": "planned",
+      "public": false,
+      "entry": "skills/crud/crud-item-field/SKILL.md",
+      "context": [],
+      "prerequisites": []
+    },
+    {
+      "id": "crud-pull-request",
+      "description": "Create (as draft), update or read one pull request, or submit one hosted review on it under a reviewer identity distinct from the author, from an exact caller-accepted payload verified by read-back; selected for any single pull request write or review.",
+      "actor": "instance-crud",
+      "status": "planned",
+      "public": false,
+      "entry": "skills/crud/crud-pull-request/SKILL.md",
+      "context": [],
+      "prerequisites": []
+    },
+    {
+      "id": "document-persist",
+      "description": "Save one exact caller-accepted document at its configured identity with a revision guard, durable receipts and verified read-back; selected when a caller hands Publisher an accepted document (context document-persistence).",
+      "actor": "publisher",
+      "status": "active",
+      "public": false,
+      "entry": "skills/publisher/document-persist/SKILL.md",
+      "context": [],
+      "prerequisites": [
+        "single-resource steps route through the Instance CRUD capabilities (crud-instance, crud-comment; status planned): their runtime dispatch is unverified until they are active"
+      ]
+    },
+    {
+      "id": "publication-draft",
+      "description": "Draft local publication text from a caller-supplied template and verified sources for the caller to accept or revise, with no external writes; selected only when a caller explicitly assigns a draft package to Publisher.",
+      "actor": "publisher",
+      "status": "planned",
+      "public": false,
+      "entry": "skills/publisher/publication-draft/SKILL.md",
+      "context": [],
+      "prerequisites": []
+    },
+    {
+      "id": "publication-execute",
+      "description": "Publish one requester-prepared publication (content, media at placement markers, format rules, target or intent) through the garden's verified binding for that target, or execute the exact operations of one immutable tracker publication package, with guards, dedupe, verified read-back and a write-trail entry; selected for every publication any Assistant needs (any action that creates, changes, sends or removes content outside its workspace, through any interface), because Publisher is the sole writer.",
+      "actor": "publisher",
+      "status": "active",
+      "public": false,
+      "entry": "skills/publisher/publication-execute/SKILL.md",
+      "context": [],
+      "prerequisites": [
+        "single-resource steps route through the Instance CRUD capabilities (crud-instance, crud-comment; status planned): their runtime dispatch is unverified until they are active"
+      ]
+    },
+    {
+      "id": "publisher-target-setup",
+      "description": "Learn how to publish to a target and keep the garden's Publisher bindings (`.cadence/publisher/bindings/`) and the consuming plant's target binding current; selected at first use, on a binding gap or failure, on a stale register row, when a caller reports a tool or convention change, or to learn a new target (reason `learn`) from the requester or the Gardener first and from the user only when no assistant knows.",
+      "actor": "publisher",
+      "status": "planned",
+      "public": false,
+      "entry": "skills/publisher/publisher-target-setup/SKILL.md",
+      "context": [],
+      "prerequisites": []
+    },
+    {
+      "id": "source-read",
+      "description": "Acquire one exact, caller-selected and authorized source slice with its provenance and completeness evidence, without interpreting or changing it; selected when a caller Assistant needs a new bounded source read (for example a transcript, issue set, document or message thread).",
+      "actor": "source-reader",
+      "status": "planned",
+      "public": false,
+      "entry": "skills/source-reader/source-read/SKILL.md",
+      "context": [],
+      "prerequisites": []
+    }
+  ],
+  "capabilityExtensions": [],
+  "discoveryLinks": [],
+  "files": [
+    {
+      "path": "agents/documentation-maintainer/context-map.json",
+      "owner": "@cadence-garden/assistant-base/toolshed",
+      "sha256": "2e6bf3715ab7dd0250f8ba2855e39f3d819bb158caa6cf7dbec5be245d2bbc42"
+    },
+    {
+      "path": "agents/documentation-maintainer/core.md",
+      "owner": "@cadence-garden/assistant-base/toolshed",
+      "sha256": "12a9963cfddf01fb2635909a13a51f164c432358b83604b492995559cd84f535"
+    },
+    {
+      "path": "agents/documentation-maintainer/interface.md",
+      "owner": "@cadence-garden/assistant-base/toolshed",
+      "sha256": "779aa4ba0ef1d9ddb1a103f8067b60342d68a9008b87cd594f0fdcd0e035f7d0"
+    },
+    {
+      "path": "agents/documentation-maintainer/modules/docs-role-maintain.md",
+      "owner": "@cadence-garden/assistant-base/toolshed",
+      "sha256": "708c8626efcdea551be31b2c3f7e7f5daec985cd7ceb49195e7248aefd1dd513"
+    },
+    {
+      "path": "agents/evidence-judge/context-map.json",
+      "owner": "@cadence-garden/assistant-base/toolshed",
+      "sha256": "82f0292a07983e529b13ce852c7df9f2d0b7bb4d5a0f6fb4fa3f938af66090de"
+    },
+    {
+      "path": "agents/evidence-judge/core.md",
+      "owner": "@cadence-garden/assistant-base/toolshed",
+      "sha256": "e8c06a2b92dad40ec8bbd4e4b1b6515396eff19e33dfd52134a1c606f81e8fbc"
+    },
+    {
+      "path": "agents/evidence-judge/interface.md",
+      "owner": "@cadence-garden/assistant-base/toolshed",
+      "sha256": "ab3097498ef1dadacbc8d849929c0731e95b504c554b134d1a1f1eb28e44bbd9"
+    },
+    {
+      "path": "agents/evidence-judge/modules/evidence-judgment.md",
+      "owner": "@cadence-garden/assistant-base/toolshed",
+      "sha256": "89016504f257fc891edafcb517e393bbcd9a6a423968dbde459fbc126a354372"
+    },
+    {
+      "path": "agents/instance-crud/context-map.json",
+      "owner": "@cadence-garden/assistant-base/toolshed",
+      "sha256": "f9f3a587acbcde99479b5f345fb443f68e89bb152f4a5b4b398ce51a506d64d1"
+    },
+    {
+      "path": "agents/instance-crud/core.md",
+      "owner": "@cadence-garden/assistant-base/toolshed",
+      "sha256": "1a7f38850c3ddc5abf9cbd3a803d68d2206b21d36bd0c41174fb4dc4d1cab94a"
+    },
+    {
+      "path": "agents/instance-crud/interface.md",
+      "owner": "@cadence-garden/assistant-base/toolshed",
+      "sha256": "5f17505b3be55df231eea00d8339d1f5a757b027193258a49af908fe9e992c26"
+    },
+    {
+      "path": "agents/instance-crud/modules/crud-comment.md",
+      "owner": "@cadence-garden/assistant-base/toolshed",
+      "sha256": "7553ae04d1f79506312dab412a59cccddf21e1911e868acfc7bd4c3d95ca99f4"
+    },
+    {
+      "path": "agents/instance-crud/modules/crud-instance.md",
+      "owner": "@cadence-garden/assistant-base/toolshed",
+      "sha256": "7c5ab5d57a90018f367fc1074d8986e0f3a5105c92450b0309afa9014d1f535c"
+    },
+    {
+      "path": "agents/instance-crud/modules/crud-item-field.md",
+      "owner": "@cadence-garden/assistant-base/toolshed",
+      "sha256": "f2d0cf65728bdffaa0e2790139015ad7671249c174fd81c60a4022f48314e4c1"
+    },
+    {
+      "path": "agents/instance-crud/modules/crud-pull-request.md",
+      "owner": "@cadence-garden/assistant-base/toolshed",
+      "sha256": "423b68943f77015c0741ffa3e09abb83486f777800f4e53ce5ca21e8a2aa65ff"
+    },
+    {
+      "path": "agents/publisher/context-map.json",
+      "owner": "@cadence-garden/assistant-base/toolshed",
+      "sha256": "46822b00041ca8642c528704c88887863374492664b06c2cda4777777f1790b7"
+    },
+    {
+      "path": "agents/publisher/core.md",
+      "owner": "@cadence-garden/assistant-base/toolshed",
+      "sha256": "891d8f3deb22e039bc405a73cbf5446e3359cd9e00b35b3e6d82aedfc7fedcd4"
+    },
+    {
+      "path": "agents/publisher/interface.md",
+      "owner": "@cadence-garden/assistant-base/toolshed",
+      "sha256": "e77f8c20044bb613cd25981ca5f5b865e203a76aec8e2edab7ad00212e0fcc1d"
+    },
+    {
+      "path": "agents/publisher/modules/document-persist.md",
+      "owner": "@cadence-garden/assistant-base/toolshed",
+      "sha256": "07a20481f63b43719a2c3a756ae725f65085c236fd518fd77693952f01ef91c7"
+    },
+    {
+      "path": "agents/publisher/modules/publication-draft.md",
+      "owner": "@cadence-garden/assistant-base/toolshed",
+      "sha256": "509188cf9cab9318560c29ca149b0cf5a26467c58fc8ca9ad61fa8b9c7af9491"
+    },
+    {
+      "path": "agents/publisher/modules/publication-execute.md",
+      "owner": "@cadence-garden/assistant-base/toolshed",
+      "sha256": "c2d873ca5fdb8746aae790d4cbed33d37b0daf7de5366a1585419036a7e16e25"
+    },
+    {
+      "path": "agents/publisher/modules/publisher-target-setup.md",
+      "owner": "@cadence-garden/assistant-base/toolshed",
+      "sha256": "aad0e0dac1dce27b3c79217fd86ed5129825385897d04474a0ebaa114adbccfc"
+    },
+    {
+      "path": "agents/source-reader/context-map.json",
+      "owner": "@cadence-garden/assistant-base/toolshed",
+      "sha256": "6c4e88ce23f6f4ff544d8af1017f729d5ef32dce2e669b5c152ccc167a17ac05"
+    },
+    {
+      "path": "agents/source-reader/core.md",
+      "owner": "@cadence-garden/assistant-base/toolshed",
+      "sha256": "3d8e5e17e7824ad5a898e723023ec6cda3f4732de693f66a1888f931ba134181"
+    },
+    {
+      "path": "agents/source-reader/interface.md",
+      "owner": "@cadence-garden/assistant-base/toolshed",
+      "sha256": "9b5f8bf59dea931e3f0272f7b8234898bc7329b5fa65b8788dd93375bd284287"
+    },
+    {
+      "path": "agents/source-reader/modules/source-read.md",
+      "owner": "@cadence-garden/assistant-base/toolshed",
+      "sha256": "7c073038984374abc77818ce9ae5a752f51d2b9e2911e9e1a1c8c978bd640899"
+    },
+    {
+      "path": "docs/toolshed/docs-role-maintain-contract.md",
+      "owner": "@cadence-garden/assistant-base/toolshed",
+      "sha256": "5eade79a356aa436fbd100053656b5013e51d301990abb04d0b76e6a19118d73"
+    },
+    {
+      "path": "docs/toolshed/entry.md",
+      "owner": "@cadence-garden/assistant-base/toolshed",
+      "sha256": "4c7b5f2176dd3eeb30530026d6c83f1141d9077f45ba94b13282bce292c478e2"
+    },
+    {
+      "path": "skills/crud/crud-comment/SKILL.md",
+      "owner": "@cadence-garden/assistant-base/toolshed",
+      "sha256": "39f435637d0fcfc2537808db0015b9e02da3731a324cc483b77334c927bc6280"
+    },
+    {
+      "path": "skills/crud/crud-comment/ticket.md",
+      "owner": "@cadence-garden/assistant-base/toolshed",
+      "sha256": "cc19827015b16dc277993f627b7139c700506af5e0437384415a3f053e1548aa"
+    },
+    {
+      "path": "skills/crud/crud-instance/SKILL.md",
+      "owner": "@cadence-garden/assistant-base/toolshed",
+      "sha256": "06e81325499639f766751ad87cf7edbbc2df6eb8774197b1c8aa75bf171410c1"
+    },
+    {
+      "path": "skills/crud/crud-instance/ticket.md",
+      "owner": "@cadence-garden/assistant-base/toolshed",
+      "sha256": "a1f0ea4bd669889795c7c967e53000ab23b304c5743b406471dc2742947cf96f"
+    },
+    {
+      "path": "skills/crud/crud-item-field/SKILL.md",
+      "owner": "@cadence-garden/assistant-base/toolshed",
+      "sha256": "8078fe0662077fcae2e51d0a3d612c99c84a35a902e155dec2f8daba0764acc7"
+    },
+    {
+      "path": "skills/crud/crud-item-field/ticket.md",
+      "owner": "@cadence-garden/assistant-base/toolshed",
+      "sha256": "dc897b82d8e48afa9d17a130a66dc3c5c1cf5a8f07074de6522ecfe9d0e22826"
+    },
+    {
+      "path": "skills/crud/crud-pull-request/SKILL.md",
+      "owner": "@cadence-garden/assistant-base/toolshed",
+      "sha256": "3991a1c93fe99ce6e929e4ba2f1ab73cb1592a787a5bde5ed7c6800322882f80"
+    },
+    {
+      "path": "skills/crud/crud-pull-request/ticket.md",
+      "owner": "@cadence-garden/assistant-base/toolshed",
+      "sha256": "b2a75e4efb64d9340669d68872acec34b00f8f538313a80599a674a631700257"
+    },
+    {
+      "path": "skills/publisher/document-persist/SKILL.md",
+      "owner": "@cadence-garden/assistant-base/toolshed",
+      "sha256": "ee9d27af694fe1324725bf2a783ee8284922d05f648c138ab3b121f40ec5f430"
+    },
+    {
+      "path": "skills/publisher/document-persist/references/document-contract.md",
+      "owner": "@cadence-garden/assistant-base/toolshed",
+      "sha256": "60285d6b7b1def8e5db40ae6c4391e9e172f7cf140ed3b5a90e4d7d5819f1e51"
+    },
+    {
+      "path": "skills/publisher/document-persist/ticket.md",
+      "owner": "@cadence-garden/assistant-base/toolshed",
+      "sha256": "dc611de0e468c1c46f012b58b60721fac9416289bde6e41670a9105a8495e130"
+    },
+    {
+      "path": "skills/publisher/publication-draft/SKILL.md",
+      "owner": "@cadence-garden/assistant-base/toolshed",
+      "sha256": "1b80c08372f463a8aab1d90855031d79f1eb6de808e430586bc9d10fbb02cce0"
+    },
+    {
+      "path": "skills/publisher/publication-draft/ticket.md",
+      "owner": "@cadence-garden/assistant-base/toolshed",
+      "sha256": "ad4688194da5815b0d0f2643a1d4647dbab28db140e69cc0d1d82bc93fcd6a02"
+    },
+    {
+      "path": "skills/publisher/publication-execute/SKILL.md",
+      "owner": "@cadence-garden/assistant-base/toolshed",
+      "sha256": "18a15893b92b1155ff0e388b1e03143f685f203c584cb477618aff3c29518608"
+    },
+    {
+      "path": "skills/publisher/publication-execute/references/development-ship.md",
+      "owner": "@cadence-garden/assistant-base/toolshed",
+      "sha256": "31a09f25c2318a67f8cdc610ad6a5d936a3ac5950a7cbcca0f70fd1af3e58a15"
+    },
+    {
+      "path": "skills/publisher/publication-execute/references/package-contract.md",
+      "owner": "@cadence-garden/assistant-base/toolshed",
+      "sha256": "f24fb96335cb19b28e497fe30b499e08ac9e6f0e0339eaef38a0a3f1da127184"
+    },
+    {
+      "path": "skills/publisher/publication-execute/references/write-paths.md",
+      "owner": "@cadence-garden/assistant-base/toolshed",
+      "sha256": "14a9fc953301d7592c5d91c17dfce59aba45bd547657b36b51cb155e61f8c836"
+    },
+    {
+      "path": "skills/publisher/publication-execute/references/write-trail.md",
+      "owner": "@cadence-garden/assistant-base/toolshed",
+      "sha256": "184937fc63e805de43700b2e9806bab3f201516be1ec6c81a66ebf95701d232f"
+    },
+    {
+      "path": "skills/publisher/publication-execute/scripts/egress_check.py",
+      "owner": "@cadence-garden/assistant-base/toolshed",
+      "sha256": "df8ab58b40201b0e4fc73313f2115ab095e2f526fad21b7dab8d8761e4120b86"
+    },
+    {
+      "path": "skills/publisher/publication-execute/templates/package.template.yaml",
+      "owner": "@cadence-garden/assistant-base/toolshed",
+      "sha256": "773d335e1c620006152afca7f54cefb0eb05678d5af6cd2b76ea4568b5d296c9"
+    },
+    {
+      "path": "skills/publisher/publication-execute/templates/private-terms.example.yaml",
+      "owner": "@cadence-garden/assistant-base/toolshed",
+      "sha256": "eb22276e7c9bf8962b37fe9a0bfe703b9d8d6a2202121ae3ba5c867d344c6ace"
+    },
+    {
+      "path": "skills/publisher/publication-execute/templates/result.template.yaml",
+      "owner": "@cadence-garden/assistant-base/toolshed",
+      "sha256": "e8c37b3ef9e38b308fc9fe572e207b6e6ebeeea73629839b551cbf16701147ec"
+    },
+    {
+      "path": "skills/publisher/publication-execute/ticket.md",
+      "owner": "@cadence-garden/assistant-base/toolshed",
+      "sha256": "9faeb36422a7573a2b627d5015954b9b361725a3eae2dfc2863b58ee1db75106"
+    },
+    {
+      "path": "skills/publisher/publisher-target-setup/SKILL.md",
+      "owner": "@cadence-garden/assistant-base/toolshed",
+      "sha256": "465d2a077a22b4cae5d82474a3796e1409bffe6c84b0a7a31052c0dd94b89c7a"
+    },
+    {
+      "path": "skills/publisher/publisher-target-setup/templates/publisher-binding.template.yaml",
+      "owner": "@cadence-garden/assistant-base/toolshed",
+      "sha256": "88f1a275d6abf2359e1f5ba5ac91c9034b77875d9f39f79b07f214300e055ba1"
+    },
+    {
+      "path": "skills/publisher/publisher-target-setup/templates/target-binding.template.yaml",
+      "owner": "@cadence-garden/assistant-base/toolshed",
+      "sha256": "9acf3aee741973bb4abe7b35d8ec976f34e373e704baff243a9bce2bafcdf3af"
+    },
+    {
+      "path": "skills/publisher/publisher-target-setup/ticket.md",
+      "owner": "@cadence-garden/assistant-base/toolshed",
+      "sha256": "ebf1b587befe1d22ba77cd3085e772c801413d9e77798ca47eebf5f206d5dc4c"
+    },
+    {
+      "path": "skills/source-reader/source-read/SKILL.md",
+      "owner": "@cadence-garden/assistant-base/toolshed",
+      "sha256": "0675bef473adbf211501351e3e8d50755d201bcf05ebbae545ee26229e33f0c0"
+    },
+    {
+      "path": "skills/source-reader/source-read/ticket.md",
+      "owner": "@cadence-garden/assistant-base/toolshed",
+      "sha256": "67929135138c356325ebe95a39ba9a6e95a53987d980238ffae287723e415940"
+    }
+  ]
+}

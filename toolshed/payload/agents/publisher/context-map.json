@@ -1,0 +1,59 @@
+{
+  "version": 1,
+  "core": [
+    "agents/publisher/core.md"
+  ],
+  "modules": [
+    {
+      "id": "publisher.document-persist",
+      "triggers": [
+        "document-persist",
+        "publisher.document.persist.requested"
+      ],
+      "resources": [
+        "agents/publisher/modules/document-persist.md"
+      ],
+      "requires": []
+    },
+    {
+      "id": "publisher.publication-draft",
+      "triggers": [
+        "publication-draft",
+        "publisher.draft.requested"
+      ],
+      "resources": [
+        "agents/publisher/modules/publication-draft.md"
+      ],
+      "requires": []
+    },
+    {
+      "id": "publisher.publication-execute",
+      "triggers": [
+        "publication-execute",
+        "publisher.publish.requested",
+        "pr-ready-for-review"
+      ],
+      "resources": [
+        "agents/publisher/modules/publication-execute.md"
+      ],
+      "requires": []
+    },
+    {
+      "id": "publisher.publisher-target-setup",
+      "triggers": [
+        "publisher-target-setup",
+        "publisher.binding.refresh.requested",
+        "publisher.path.learn.requested"
+      ],
+      "resources": [
+        "agents/publisher/modules/publisher-target-setup.md"
+      ],
+      "requires": []
+    }
+  ],
+  "budget": {
+    "maxCoreBytes": 4096,
+    "maxCoreResources": 1,
+    "maxModuleBytes": 4096
+  }
+}

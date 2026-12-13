@@ -1,0 +1,10 @@
+# Agents library schema — portable role index
+# Version: 1.0.0
+
+schema:
+  id: agents-library
+  version: "1.0.0"
+  layout: "{domain}/{role_id}.md"
+
+# Author is an authored role (agents/author/), not a library abstract.
+roles: []

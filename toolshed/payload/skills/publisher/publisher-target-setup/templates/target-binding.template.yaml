@@ -1,0 +1,64 @@
+# Target binding shape maintained by publisher-target-setup.
+# The consuming plant supplies the binding at installation; this shape lists what Publisher
+# Skills read from it. Nulls are unresolved, never defaults. Never store credentials.
+schema_version: 1
+binding:
+  identity: null # where the consuming plant keeps the binding Doc
+  revision: null # saved revision after the last read-back
+  recorded_at: null
+  owner: null # consuming plant's configuration owner
+  next_verification: null
+  staleness_days: 7 # a register row older than this at use, or any API error in its class, is stale
+publisher:
+  enabled: false
+  callers: [] # Assistant ids allowed to use Publisher in this plant
+  artifacts_root: null # ignored, untracked directory for packages, ledgers and receipts
+  limits: {max_retries: 1} # 0..3; ambiguous outcomes reconcile before any retry
+  sole_writer: true # every Assistant writes only through Publisher; callers keep no provider write path
+  write_trail: null # <artifacts_root>/publisher/write-trail.jsonl unless the plant names another ignored path
+  selected_runtimes: [] # explicit host choice; empty keeps Publisher disabled
+  runtimes: {} # <runtime>: {default: {model, effort}, drafting: {model, effort}}; null inherits standard/low
+  document_dispatch_policy: null # {apiVersion: 1, allowedCallers, allowedSites} reference for document-persist
+deployment:
+  provider: null # for example github
+  account: null # author identity used for writes
+  tracker_repository: null
+  target_repositories: []
+  attachment_hosts: [] # credential-free HTTPS hosts
+  reviewer_identity: null # optional, distinct from account; without it review.submit returns not_configured
+  boards: [] # {key, project_id, title}; supplied by the Gardener from the garden's knowledge
+  releases: {repository: null, prerelease_tag: next} # release.create target; pre-releases publish under `next`
+tools: [] # inventory actually exposed to the executing agent
+# - interface: connector|cli|api|browser
+#   name: null
+#   access: null # required scopes or login, never the secret itself
+#   observed_limitations: []
+mappings: [] # abstract operation -> tool
+# - operation: change.create # every write action of the package contract (item.*, comment.*, change.* including change.ready_for_review, branch.push,
+#                             # evidence.upload, taxonomy.ensure_labels, board.add_item, release.create), with its reads
+#   source: requester|gardener|user # learn records who supplied the path
+#   preferred: {interface: null, call: null}
+#   fallback: {interface: null, call: null}
+#   verification: null # read used to confirm the effect
+register: [] # capability register
+# - interface: null
+#   operation: null
+#   environment: null
+#   checked_at: null
+#   verification_source: null # real-run receipt (comment id, field write id); none = unverified
+#   status: verified|unverified|unavailable
+#   limitation: null
+#   owner: null
+#   next_verification: null
+conventions:
+  board_fields: [] # {name, type, options}; Status is written only through item.set_status
+  views: []
+  hierarchy_rules_ref: null
+  work_item_structure_ref: null
+  issue_types: []
+  system_rules_ref: null
+  labels: []
+  issue_templates_ref: null
+  pr_templates_ref: null
+  environment_rules: []
+gaps: []

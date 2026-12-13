@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "scope": "internal project documentation",
+  "excludes": ["government submissions", "external recipient templates"],
+  "tokens": {
+    "decision": {"labels": ["DECIDE", "DECISION"], "foreground": "#185B3C", "background": "#E1F2E6"},
+    "question": {"labels": ["DISCUSS", "QUESTION"], "foreground": "#754500", "background": "#FFF0CB"},
+    "action": {"labels": ["ACTION", "INFORM"], "foreground": "#1A4F82", "background": "#E6F1FA"},
+    "risk": {"labels": ["RISK"], "foreground": "#9A2424", "background": "#FCE5E5"},
+    "summary": {"foreground": "#202629", "background": "#F1F3F4"},
+    "source": {"foreground": "#545C63"},
+    "review": {"foreground": "#55277B", "background": "#F6F1FA"}
+  },
+  "reviewOptions": [
+    "Awaiting decision", "Auto-approved", "Approved", "Discuss in meeting",
+    "On hold", "Skip", "Done (PO Assistant)", "Failed (PO Assistant)"
+  ],
+  "layouts": {
+    "agenda": ["meeting focus", "verified carry-overs", "decisions and discussion prompts", "information", "coverage and gaps"],
+    "notes": ["dated outcome", "topic entries", "sources", "follow-up and evidence"],
+    "guide": ["purpose", "task headings", "steps or examples", "verification"],
+    "decisionRecord": ["decision and scope", "rationale", "consequences", "sources"]
+  },
+  "renderers": {
+    "googleDocs": "Use heading styles, compact linked source lines, summary shading and native dropdowns on reviewable actions.",
+    "confluence": "Map headings to page headings, summaries to panels, categories to visible status labels and sources to links. Use a verified editable workflow control if available; otherwise show a status label and the editable decision location.",
+    "markdown": "Use headings, a quoted summary, bold category and disposition labels, and descriptive links. Record changes to disposition in the owning record."
+  }
+}

@@ -1,0 +1,71 @@
+# Publication package (publication-execute,
+# draft mode: publication-draft).
+# Filled packages and payloads belong in ignored, untracked project artifacts.
+# Nulls are unresolved, never execution defaults. Rules: ../references/package-contract.md
+schema_version: 1
+package_id: null
+package_sha256: null # SHA-256 of canonical JSON excluding this field; the caller also passes it separately on the card
+mode: null # execute | draft
+profile: null # publisher | publisher-drafting
+caller:
+  role: null
+  context: prepared-publication # development-ship | caller-declared drafting context; omitted = prepared-publication
+  run_id: null
+  assignment_id: null
+  authorization_ref: null # authorization already held by the caller
+  readiness_ref: null # caller's accepted domain checks and content decision
+  permitted_actions: [] # exact action names for this interval; empty for draft
+bindings:
+  deployment: {path: null, sha256: null} # frozen snapshot of the consuming plant's target binding
+  provider: null
+  account: null
+  tracker_repository: null # full resolved repository identity
+  target_repository: null # full resolved change/branch/evidence repository identity
+  target_binding: null # if the target repository differs: {path, sha256, key}; never a per-operation override
+  actions: [] # action names mapped in the deployment snapshot; no commands in the package
+  attachment_hosts: [] # provider-authorized HTTPS hosts; no credentials in URLs
+targets: {} # key: {scope: tracker|target, kind: item|change|branch, repository, id, selector: {}}
+artifact_root: null # absolute ignored root; package, payloads and outputs stay within it
+payloads: {} # key: {path, sha256, content_type, slots: {literal_token: {from_operation, field}}}
+policy:
+  evidence: null # none | attachments; caller decides required evidence
+  branch_media: null # forbid | allowlisted; caller checks the complete diff
+  allowed_media_paths: []
+  body_format_ref: null # accepted template/format; Publisher does not choose one
+  acceptance_refs: [] # caller's verified evidence/media/format checks
+lease: null # execute: {path, owner, grant_id, target_keys: [], expires_at}; caller holds the serialization lock
+outputs:
+  checkpoint: null
+  result: null
+limits:
+  max_retries: null # 0..3; only after read-back establishes a safe retry
+operations: []
+# Ordered execute operations:
+# - id: stable-within-request
+#   action: change.update
+#   target: target-key
+#   target_id: null # exact id or {from_operation: earlier-id, field: id}; null only for create/push
+#   arguments: {body_payload: payload-key}
+#   depends_on: [] # verified earlier operation IDs
+#   guards:
+#     - action: change.get
+#       target: target-key
+#       target_id: exact-id
+#       arguments: {}
+#       expect: {state: open, head_sha: exact-sha, body_sha256: exact-body-hash}
+#   dedupe:
+#     key: stable-request-and-operation-key
+#     reads: [] # nonempty bound reads, same shape as guards
+#   verify: [] # nonempty bound reads; evidence.upload requires evidence.get
+# item.update arguments: {title_payload?, body_payload?, fields?: {configured-key: exact-value}}; never status.
+# item.set_status arguments: {status: configured-option, transition_ref: caller-validation-ref}.
+# change.ready_for_review arguments: {expected_head_sha: exact-sha}; target_id: exact PR number;
+#   guards: env.check_auth + change.get expect {state: open, merged: false, head_sha: exact-sha};
+#   verify: change.get expect {is_draft: false, head_sha: exact-sha, state: open}.
+# Reads may compare {rendered_payload_sha256: payload-key} after slot substitution.
+# Feedback guards include complete-pagination fingerprints supplied by the caller.
+# evidence.get arguments: {url: {from_operation, field: url}, mode: attachment|embedded}.
+# Output references: {from_operation: earlier-id, field: id|url|head_sha|body_sha256|content_sha256}.
+draft: null
+# Draft only: {template_payload: key, source_payloads: [key], output_path: absolute-path,
+#              acceptance_criteria: [caller-supplied-criterion]}

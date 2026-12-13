@@ -1,0 +1,30 @@
+# Garden private-terms list: .cadence/publisher/private-terms.yaml
+# Kept only in the garden's protected Publisher folder; package updates and migrations never
+# overwrite it, and it is never published, copied into a request or quoted in any result.
+# The package ships this empty example only. Add the garden's own terms locally.
+#
+# Read by scripts/egress_check.py before every publication. Supported syntax is this small YAML
+# subset (or the same structure as a JSON object); anything else makes the list invalid, and an
+# invalid list blocks every publication (terms_list_invalid) until it is fixed.
+#
+# Each entry:
+#   id              required; letters, digits, '.', '_' or '-'; reported instead of the term, so it
+#                   must not contain or describe the term (an id that matches its own term is invalid)
+#   term            required; the private text. Quote it ("..." or '...') when it holds ': ', '#'
+#                   after a space, or starts with a symbol
+#   regex           optional, default false; true treats term as a Python regular expression
+#   case_sensitive  optional, default false (matching is case-insensitive by default)
+#
+# Matching runs on Unicode NFKC text with collapsed whitespace, with and without zero-width and other
+# format characters, and casefolded unless case_sensitive is true.
+#
+# Entry shape, commented out (never put a real term in this template):
+#   - id: example-1
+#     term: "replace-me"
+#   - id: example-2
+#     term: '\breplace-me-[0-9]+\b'
+#     regex: true
+#     case_sensitive: true
+
+schema: cadence-private-terms-v1
+terms: []

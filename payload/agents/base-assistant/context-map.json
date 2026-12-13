@@ -1,0 +1,141 @@
+{
+  "version": 1,
+  "core": [
+    "agents/base-assistant/core.md"
+  ],
+  "modules": [
+    {
+      "id": "base-assistant.startup",
+      "triggers": [
+        "role.start",
+        "release.adopt"
+      ],
+      "resources": [
+        "agents/base-assistant/modules/startup-and-rollout.md"
+      ],
+      "requires": []
+    },
+    {
+      "id": "base-assistant.cards",
+      "triggers": [
+        "request.receive",
+        "skill.call",
+        "question.send",
+        "callback.deliver",
+        "callback.recover"
+      ],
+      "resources": [
+        "agents/base-assistant/modules/cards-and-callbacks.md"
+      ],
+      "requires": []
+    },
+    {
+      "id": "base-assistant.compute",
+      "triggers": [
+        "compute.resolve"
+      ],
+      "resources": [
+        "agents/base-assistant/modules/compute.md"
+      ],
+      "requires": []
+    },
+    {
+      "id": "base-assistant.temporary",
+      "triggers": [
+        "temporary.prepare"
+      ],
+      "resources": [
+        "agents/base-assistant/modules/temporary-work.md"
+      ],
+      "requires": [
+        "base-assistant.compute"
+      ]
+    },
+    {
+      "id": "base-assistant.senior",
+      "triggers": [
+        "question.answer",
+        "question.escalate",
+        "decision.take"
+      ],
+      "resources": [
+        "agents/base-assistant/modules/senior-mindset.md"
+      ],
+      "requires": [
+        "base-assistant.cards"
+      ],
+      "when": {
+        "roleTrait": "mindset:senior"
+      }
+    }
+  ],
+  "budget": {
+    "maxCoreBytes": 3072,
+    "maxCoreResources": 1,
+    "maxModuleBytes": 4096
+  },
+  "layer": {
+    "id": "base-assistant",
+    "invocation": {
+      "always": [
+        "role.start"
+      ],
+      "capability": [
+        "request.receive"
+      ]
+    },
+    "definition": {
+      "source": "cadence-garden/assistant-base",
+      "url": "https://github.com/cadence-garden/assistant-base",
+      "updatedAt": "2026-12-13T00:00:00Z",
+      "revision": "sha256:ac1da916338811ae8293352c7dfd416ec396820d67826f9c389e1b1bc05b31a8"
+    },
+    "priorRevisions": [],
+    "sections": [
+      {
+        "section": "Standing rules for every Assistant · Documentation · Using linked instructions",
+        "resource": "agents/base-assistant/core.md"
+      },
+      {
+        "section": "Derived-role startup contract · GitHub rule refresh",
+        "module": "base-assistant.startup"
+      },
+      {
+        "section": "How a question returns to its caller · Callback queue",
+        "module": "base-assistant.cards"
+      },
+      {
+        "section": "Model, effort and escalation",
+        "module": "base-assistant.compute"
+      },
+      {
+        "section": "Temporary role execution",
+        "module": "base-assistant.temporary"
+      },
+      {
+        "section": "Senior assistant mindset (opt-in, mindset: senior)",
+        "module": "base-assistant.senior"
+      },
+      {
+        "section": "Section-to-module triggers and source revisions",
+        "resource": "agents/base-assistant/context-map.json"
+      }
+    ],
+    "patterns": [
+      {
+        "layer": "public",
+        "owner": "@cadence-garden/assistant-base",
+        "version": "0.1.6",
+        "sources": [
+          "cadence-garden/assistant-base"
+        ],
+        "resources": [
+          "cadence-patterns/concepts/assistant.md",
+          "cadence-patterns/templates/assistant.md",
+          "cadence-patterns/patterns/19-ask-only-what-the-human-holds.md",
+          "cadence-patterns/patterns/20-question-climbs-the-owner-chain.md"
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "core": [
+    "agents/evidence-judge/core.md"
+  ],
+  "modules": [
+    {
+      "id": "evidence-judge.evidence-judgment",
+      "triggers": [
+        "evidence-judge.judgment.requested"
+      ],
+      "resources": [
+        "agents/evidence-judge/modules/evidence-judgment.md"
+      ],
+      "requires": []
+    }
+  ],
+  "budget": {
+    "maxCoreBytes": 3584,
+    "maxCoreResources": 1,
+    "maxModuleBytes": 4096
+  }
+}

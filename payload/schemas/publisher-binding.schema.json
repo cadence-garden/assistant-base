@@ -1,0 +1,56 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "cadence-publisher-binding-v1",
+  "title": "Publisher binding",
+  "description": "A garden-owned record of how Publisher writes to one target. References only: no credentials. Stored in .cadence/publisher/bindings/<id>.yaml. See docs/process/publication-contract.md.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "id", "target", "method", "format", "status", "learned_from", "evidence"],
+  "properties": {
+    "schema": {"const": "cadence-publisher-binding-v1"},
+    "id": {"type": "string", "pattern": "^[a-z0-9][a-z0-9._-]*$"},
+    "target": {
+      "type": "object", "additionalProperties": false, "required": ["kind", "destination"],
+      "properties": {
+        "kind": {"type": "string", "minLength": 1, "description": "Free text, e.g. tracker, document, message, file; never a closed list"},
+        "destination": {"type": "string", "minLength": 1, "description": "Where: a URL, path, address or provider reference"},
+        "description": {"type": "string"},
+        "fields": {"type": "object", "description": "Provider identifiers the target needs (board, field and option ids, folder ids)"}
+      }
+    },
+    "method": {
+      "type": "object", "additionalProperties": false, "required": ["interface", "operations", "verify"],
+      "properties": {
+        "interface": {"enum": ["cli", "api", "mcp", "browser"]},
+        "tool": {"type": "string", "description": "The CLI program, API base, MCP server or site the operations use"},
+        "operations": {"type": "object", "minProperties": 1, "additionalProperties": {"type": "string", "minLength": 1},
+          "propertyNames": {"pattern": "^[a-z]+(\\.[a-z]+(_[a-z]+)*)?$"},
+          "description": "Intent action (create) or provider action (item.create, board.add_item, taxonomy.ensure_labels) -> exact operation (command template, endpoint or MCP tool name)"},
+        "verify": {"type": "string", "minLength": 1, "description": "The read that proves a write landed"},
+        "provider_actions": {"type": "boolean", "description": "true when the target resolves to the tracker provider-action vocabulary"}
+      }
+    },
+    "format": {
+      "type": "object", "additionalProperties": false, "required": ["markup", "media"],
+      "properties": {
+        "markup": {"type": "string", "minLength": 1},
+        "media": {"enum": ["inline-upload", "attachment", "link", "unsupported"]},
+        "limits": {"type": "object"}
+      }
+    },
+    "status": {"enum": ["verified", "carried", "unverified"]},
+    "learned_from": {"enum": ["requester", "gardener", "user", "migration"]},
+    "authorization": {"type": "object", "additionalProperties": false,
+      "properties": {"holder": {"type": "string"}, "how": {"type": "string"}}},
+    "evidence": {
+      "type": "array",
+      "items": {
+        "type": "object", "required": ["at"],
+        "properties": {
+          "at": {"type": "string"}, "request_id": {"type": "string"}, "remote_ref": {"type": "string"},
+          "readback_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"}, "source": {"type": "string"}
+        }
+      }
+    }
+  }
+}

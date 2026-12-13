@@ -1,0 +1,41 @@
+{
+  "name": "@cadence-garden/assistant-base",
+  "version": "0.1.6",
+  "description": "Shared runtime for Cadence assistants: role loader, Base Assistant, general assistant conduct and shared tool roles.",
+  "license": "Apache-2.0",
+  "engines": {
+    "node": ">=22"
+  },
+  "author": "Cadence",
+  "homepage": "https://github.com/cadence-garden",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/cadence-garden/assistant-base.git"
+  },
+  "main": "index.cjs",
+  "exports": {
+    ".": "./index.cjs",
+    "./resources": "./lib/resources.cjs",
+    "./build": "./lib/build-package.cjs",
+    "./toolshed": "./toolshed/index.cjs",
+    "./package.json": "./package.json",
+    "./manifest": "./package-manifest.json"
+  },
+  "bin": {
+    "cadence-assistant-base": "bin/cadence-assistant-base.cjs"
+  },
+  "files": [
+    "index.cjs",
+    "lib/",
+    "bin/",
+    "payload/",
+    "toolshed/",
+    "package-manifest.json",
+    "LICENSE",
+    "NOTICE"
+  ],
+  "scripts": {
+    "build": "node scripts/rehash.cjs",
+    "test": "node --test \"tests/*.test.cjs\""
+  }
+}

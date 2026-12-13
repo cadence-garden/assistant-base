@@ -1,0 +1,4 @@
+# Pointer to portable agents library (same repo)
+library:
+  root: agents-library
+  version: "1.0.0"

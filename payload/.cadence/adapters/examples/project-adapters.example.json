@@ -1,0 +1,24 @@
+{
+  "apiVersion": 1,
+  "setup": {
+    "adapterId": null,
+    "scope": {"project": null, "provider": null, "account": null, "repository": null, "board": null},
+    "requirements": [],
+    "decisions": {},
+    "policyRef": null,
+    "receiptDestination": null
+  },
+  "meetingDocuments": {
+    "mode": "unresolved",
+    "sourceRoutes": [],
+    "binding": {
+      "apiVersion": 1,
+      "adapterId": null,
+      "representation": null,
+      "destination": null,
+      "policyRef": null,
+      "docTypeBinding": null,
+      "labels": []
+    }
+  }
+}

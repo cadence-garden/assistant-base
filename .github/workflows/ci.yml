@@ -1,0 +1,52 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+      - name: Install third-party dependencies at their exact pins
+        run: |
+          deps=$(node -p "Object.entries(require('./package.json').dependencies||{}).filter(([n])=>!n.startsWith('@cadence-garden/')).map(([n,v])=>n+'@'+v).join(' ')")
+          if [ -n "$deps" ]; then
+            npm install --prefix "$RUNNER_TEMP/deps" --no-package-lock --no-audit --no-fund --ignore-scripts $deps
+            mkdir -p node_modules && cp -R "$RUNNER_TEMP/deps/node_modules/." node_modules/
+          fi
+      - run: npm test
+
+  composition:
+    # Needs the four public repos; runs once they are public.
+    if: ${{ !github.event.repository.private }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with: {repository: cadence-garden/assistant-base, path: src/assistant-base, persist-credentials: false}
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with: {repository: cadence-garden/gardener, path: src/gardener, persist-credentials: false}
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with: {repository: cadence-garden/scrum-core, path: src/scrum-core, persist-credentials: false}
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with: {repository: cadence-garden/agentic-scrum, path: src/agentic-scrum, persist-credentials: false}
+      - name: Pack all four from source
+        run: |
+          mkdir -p tarballs
+          for p in assistant-base gardener scrum-core agentic-scrum; do (cd src/$p && npm pack --ignore-scripts --pack-destination ../../tarballs); done
+      - name: Install a fresh garden with no registry token
+        run: |
+          mkdir garden && cd garden
+          node -e "const fs=require('fs');const t=fs.readdirSync('../tarballs');const f=n=>'file:../tarballs/'+t.find(x=>x.startsWith('cadence-garden-'+n+'-'));fs.writeFileSync('package.json',JSON.stringify({name:'garden',private:true,dependencies:{'@cadence-garden/gardener':f('gardener'),'@cadence-garden/agentic-scrum':f('agentic-scrum')},overrides:{'@cadence-garden/assistant-base':f('assistant-base'),'@cadence-garden/scrum-core':f('scrum-core'),'@cadence-garden/gardener':f('gardener')}}))"
+          npm install --no-audit --no-fund
+      - run: node src/agentic-scrum/scripts/compose-check.cjs garden

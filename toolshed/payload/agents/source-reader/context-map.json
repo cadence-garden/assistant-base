@@ -1,0 +1,24 @@
+{
+  "version": 1,
+  "core": [
+    "agents/source-reader/core.md"
+  ],
+  "modules": [
+    {
+      "id": "source-reader.source-read",
+      "triggers": [
+        "source-read",
+        "source-reader.read.requested"
+      ],
+      "resources": [
+        "agents/source-reader/modules/source-read.md"
+      ],
+      "requires": []
+    }
+  ],
+  "budget": {
+    "maxCoreBytes": 3072,
+    "maxCoreResources": 1,
+    "maxModuleBytes": 4096
+  }
+}
