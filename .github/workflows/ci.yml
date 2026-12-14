@@ -73,6 +73,12 @@ jobs:
           node -e "const fs=require('fs');const t=fs.readdirSync('../tarballs');const f=n=>'file:../tarballs/'+t.find(x=>x.startsWith('cadence-garden-'+n+'-'));fs.writeFileSync('package.json',JSON.stringify({name:'garden',private:true,dependencies:{'@cadence-garden/gardener':f('gardener'),'@cadence-garden/agentic-scrum':f('agentic-scrum')},overrides:{'@cadence-garden/assistant-base':f('assistant-base'),'@cadence-garden/scrum-core':f('scrum-core'),'@cadence-garden/gardener':f('gardener')}}))"
           npm install --no-audit --no-fund
       - run: node src/agentic-scrum/scripts/compose-check.cjs garden
+      - name: Gardener tests with the packed Assistant Base (no skips)
+        run: |
+          cd src/gardener
+          deps=$(node -p "Object.entries(require('./package.json').dependencies||{}).filter(([n])=>!n.startsWith('@cadence-garden/')).map(([n,v])=>n+'@'+v).join(' ')")
+          npm install --no-save --no-package-lock --no-audit --no-fund --ignore-scripts $deps ../../tarballs/$(cd ../../tarballs && ls cadence-garden-assistant-base-*.tgz)
+          CADENCE_REQUIRE_BASE=1 npm test
       - name: Gardener-only garden talks and routes plant work to add
         run: |
           mkdir garden-only && cd garden-only
