@@ -73,3 +73,13 @@ jobs:
           node -e "const fs=require('fs');const t=fs.readdirSync('../tarballs');const f=n=>'file:../tarballs/'+t.find(x=>x.startsWith('cadence-garden-'+n+'-'));fs.writeFileSync('package.json',JSON.stringify({name:'garden',private:true,dependencies:{'@cadence-garden/gardener':f('gardener'),'@cadence-garden/agentic-scrum':f('agentic-scrum')},overrides:{'@cadence-garden/assistant-base':f('assistant-base'),'@cadence-garden/scrum-core':f('scrum-core'),'@cadence-garden/gardener':f('gardener')}}))"
           npm install --no-audit --no-fund
       - run: node src/agentic-scrum/scripts/compose-check.cjs garden
+      - name: Gardener-only garden talks and routes plant work to add
+        run: |
+          mkdir garden-only && cd garden-only
+          node -e "const fs=require('fs');const t=fs.readdirSync('../tarballs');const f=n=>'file:../tarballs/'+t.find(x=>x.startsWith('cadence-garden-'+n+'-'));fs.writeFileSync('package.json',JSON.stringify({name:'garden-only',private:true,dependencies:{'@cadence-garden/gardener':f('gardener')},overrides:{'@cadence-garden/assistant-base':f('assistant-base')}}))"
+          npm install --no-audit --no-fund
+          printf '# Garden\n\nThis project is a garden.\n' > AGENTS.md
+          npx cadence-gardener doctor > ../only-doctor.json
+          npx cadence-gardener conduct --profile contextual --contexts extension.add > ../only-conduct.json
+          npx cadence-gardener role product-owner > ../only-role.json || true
+          node -e "const d=require('../only-doctor.json'),c=require('../only-conduct.json'),r=require('../only-role.json');if(!d.ok)throw Error('doctor: '+JSON.stringify(d.problems));if(!c.ok||c.gardenerOnly?.route!=='cadence-gardener add <extension>'||!c.gardenerContext.selected.includes('gardener.setup'))throw Error('conduct: '+JSON.stringify(c).slice(0,400));if(r.ok||!/cadence-gardener add agentic-scrum/.test(r.error))throw Error('role: '+JSON.stringify(r));console.log('gardener-only garden ok')"
