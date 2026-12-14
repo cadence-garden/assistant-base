@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "name": "@cadence-garden/assistant-base",
-  "version": "0.1.8",
+  "version": "0.1.9",
   "entrypoints": {
     "agent": "AGENTS.md",
     "roles": "agents-library/library.schema.yaml"
@@ -436,7 +436,7 @@
     {
       "path": "agents/base-assistant/context-map.json",
       "owner": "@cadence-garden/assistant-base",
-      "sha256": "db4870ebb692d48083219705e959a01adfd70f596f04c5fd23eedd850084967f"
+      "sha256": "4aedccb88294e517a9ed1ea162e38edec7c7bf78111e78ccb54d51cd82ac94f6"
     },
     {
       "path": "agents/base-assistant/core.md",
