@@ -33,6 +33,12 @@ Each caller keeps its own ticket, return address and receipt. A request yields
 exactly one terminal callback correlated by its Request ID; blocked and
 missing-field results carry the same ID.
 
+## Channel
+
+Talk to other assistants only with cards (Request card, filled Callback, question card).
+Attach the Callback to every Request that needs a reply; return the filled Callback.
+A delegate asks only its parent; only the top assistant asks the person.
+
 ## Return route
 
 Carry the original request. A question travels as the question escalation card, not as a terminal status: fill the nearest owner's question card, keep the own request open, continue independent work. Each hop keeps `request_id` and `correlation_id` unchanged and adds a linked hop record. Answers return down the recorded `chain[]`; the asker resumes once. Results still return as callbacks along the recorded caller chain; each recipient checks the result once; the originating role checks its own OUT. Preserve iteration count and fallback on escalation. `bindings.unresolved_owner` receives a question only when no owner chain resolves.

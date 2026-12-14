@@ -1,0 +1,42 @@
+#!/usr/bin/env node
+'use strict';
+// Hook · Rules card (UserPromptSubmit; SessionStart startup|compact). Context only; never blocks.
+// A delegate gets its communication rules in front of it at every turn, including a turn that a
+// message from another session starts (UserPromptSubmit fires for it) and after compaction.
+// Config (.cadence/hooks/config.json, optional): rulesCard.lines — project lines appended to the
+// card (for example a commit identity). The card stays at most 10 lines.
+const {run, delegateOf, addContext, log, config, parentName} = require('./hook-lib.cjs');
+const HOOK = 'rules-card';
+const MAX_LINES = 10;
+
+function card(d, extra = []) {
+  const lines = [
+    `Delegate rules (role=${d.role}, parent=${d.parent || 'your parent assistant'}):`,
+    `- Talk only to ${parentName(d)}, and only with cards: a Request card, a filled Callback or a question card, sent with SendMessage.`,
+    '- Read the handoff and its sources before asking anything.',
+    '- Every question carries sources_checked: <what you read>.',
+    '- Work you hand on goes down as a Request card, with the Callback attached when a reply is required.',
+    '- External writes go only through the Publisher.',
+    '- Never end a turn "waiting" unless something real is running; otherwise finish or return the filled Callback.',
+  ];
+  return [...lines, ...extra.map(l => `- ${String(l).replace(/^[-\s]+/, '')}`)].slice(0, MAX_LINES).join('\n');
+}
+
+function decide(input, delegate, cfg = {}) {
+  if (!delegate) return {decision: 'pass', reason: 'top assistant'};
+  return {decision: 'inject', reason: `${input.hook_event_name}${input.source ? ':' + input.source : ''}`,
+    text: card(delegate, ((cfg.rulesCard || {}).lines) || [])};
+}
+
+// Only injections and errors are logged; the top assistant leaves no trace here.
+function main() {
+  run(HOOK, input => {
+    const d = decide(input, delegateOf(input), config());
+    if (d.decision !== 'inject') return;
+    log(HOOK, input, d.decision, d.reason, {event: input.hook_event_name});
+    addContext(input.hook_event_name, d.text);
+  });
+}
+if (require.main === module) main();
+
+module.exports = {main, decide, card, MAX_LINES};

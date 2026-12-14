@@ -1,0 +1,105 @@
+'use strict';
+// Communication-contract hooks: detection, decisions, script protocol, fail-open, no upward references.
+const test = require('node:test');
+const assert = require('node:assert');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const {spawnSync} = require('node:child_process');
+const HOOKS = path.join(__dirname, '..', 'hooks');
+const lib = require('../hooks/hook-lib.cjs');
+const parent = require('../hooks/parent-channel.cjs');
+const ticket = require('../hooks/ticket-channel.cjs');
+const rules = require('../hooks/rules-card.cjs');
+
+const D = {role: 'reviewer', parent: 'local_p1', source: 'marker'};
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'base-hooks-'));
+const env = {CLAUDE_PROJECT_DIR: tmp};
+const transcript = entries => {
+  const p = path.join(tmp, `t-${Math.random().toString(36).slice(2)}.jsonl`);
+  fs.writeFileSync(p, entries.map(e => JSON.stringify(e)).join('\n') + '\n');
+  return p;
+};
+const user = (text, extra = {}) => ({type: 'user', message: {role: 'user', content: text}, ...extra});
+
+test('marker: plain, behind host wrappers, not mid-text', () => {
+  assert.deepStrictEqual(lib.markerOf('Cadence delegate: role=a parent=b\nwork'), {role: 'a', parent: 'b'});
+  assert.deepStrictEqual(lib.markerOf('<system-reminder>\nx\n</system-reminder>\nBackground (from the session that started this one):\nctx\n\nTask:\nCadence delegate: role=r parent=p\nwork'), {role: 'r', parent: 'p'});
+  assert.strictEqual(lib.markerOf('quote: Cadence delegate: role=a parent=b'), null);
+  assert.strictEqual(lib.markerOf('hello\nCadence delegate: role=a parent=b'), null);
+});
+
+test('delegateOf: transcript, first prompt, remembered state, environment', () => {
+  const t = transcript([{type: 'queue-operation'}, user('peer', {isMeta: true, origin: {kind: 'peer'}}), user([{type: 'text', text: 'Cadence delegate: role=x parent=y'}]), user('later')]);
+  assert.deepStrictEqual(lib.delegateOf({transcript_path: t}, env), {role: 'x', parent: 'y', source: 'marker'});
+  // first UserPromptSubmit without a stored transcript; then a later call with no transcript at all
+  assert.strictEqual(lib.delegateOf({session_id: 's9', hook_event_name: 'UserPromptSubmit', prompt: 'Cadence delegate: role=q parent=w'}, env).role, 'q');
+  assert.strictEqual(lib.delegateOf({session_id: 's9', hook_event_name: 'PreToolUse'}, env).parent, 'w');
+  assert.strictEqual(lib.delegateOf({transcript_path: transcript([user('hi')])}, env), null);
+  assert.deepStrictEqual(lib.delegateOf({}, {...env, CADENCE_DELEGATE: '1', CADENCE_ROLE: 'qa', CADENCE_PARENT: 'p'}), {role: 'qa', parent: 'p', source: 'env'});
+  assert.strictEqual(lib.delegateOf({}, {...env, CADENCE_ROLE: 'qa'}), null);
+});
+
+test('parent channel', () => {
+  assert.strictEqual(parent.decide({tool_name: 'AskUserQuestion'}, null).decision, 'pass');
+  const a = parent.decide({tool_name: 'AskUserQuestion'}, D);
+  assert.strictEqual(a.decision, 'redirect'); assert.match(a.message, /your parent local_p1 as a Request card/);
+  assert.match(parent.decide({tool_name: 'AskUserQuestion'}, {role: 'r', parent: null}).message, /your parent assistant/);
+  const w = 'mcp__ccd_turn__wrap_up';
+  assert.strictEqual(parent.decide({tool_name: w, tool_input: {recap: 'ok'}}, D).decision, 'allow');
+  assert.match(parent.decide({tool_name: w, tool_input: {recap: 'r', ask: 'Merge?', actions: [{label: 'Yes'}]}}, D).reason, /ask,actions/);
+  assert.strictEqual(parent.decide({tool_name: w, tool_input: {recap: 'r', actions: []}}, D).decision, 'allow');
+  assert.strictEqual(parent.decide({tool_name: 'X'}, D, {parentChannel: {askTools: ['X']}}).decision, 'redirect');
+});
+
+const REQ = (request, extra = '', reply = 'No') => `## Request card\n| Field | Value |\n|---|---|\n| From → to | a → b |\n| Request | ${request} |\n| Reply required | ${reply} |\n${extra}`;
+test('ticket channel', () => {
+  const send = (message, d = D, cfg) => ticket.decide({tool_name: 'SendMessage', tool_input: {to: 'x', message}}, d, cfg);
+  assert.strictEqual(send('just a note').decision, 'redirect');
+  assert.strictEqual(send('just a note', null).decision, 'redirect', 'scope all covers the top assistant');
+  assert.strictEqual(send('just a note', null, {ticketChannel: {scope: 'delegates'}}).decision, 'pass');
+  assert.strictEqual(send(REQ('Draft the plan.')).decision, 'allow');
+  assert.match(send(REQ('Draft the plan.', '', 'Yes, the plan')).reason, /no Callback is attached/);
+  assert.strictEqual(send(REQ('Draft the plan.', '| Callback | resume planner with the plan |', 'Yes')).decision, 'allow');
+  assert.strictEqual(send(REQ('Draft the plan.', '\n## Callback: resume `planner`\n**Return to:** planner', 'Yes')).decision, 'allow');
+  assert.match(send(REQ('Which class for item 4?')).reason, /sources_checked/);
+  assert.strictEqual(send(REQ('Which class for item 4?', 'sources_checked: handoff, file a')).decision, 'allow');
+  assert.match(send('## Request card\n| Request | x |').reason, /From → to, Reply required/);
+  assert.strictEqual(send('# Callback: resume `p`\n**Result:** done').decision, 'allow');
+  assert.strictEqual(send('# Callback: resume\nResult: `<you fill: x>`').decision, 'redirect');
+  assert.strictEqual(send(JSON.stringify({request_id: 'q1', question: 'Which?', sources_checked: [{source: 'handoff', state: 'read', finding: 'silent'}]})).decision, 'allow');
+  assert.match(send(JSON.stringify({request_id: 'q1', question: 'Which?', sources_checked: []})).reason, /sources_checked/);
+  assert.strictEqual(ticket.decide({tool_name: 'SendMessage', tool_input: {to: 'x', notify_when_idle: true}}, D).decision, 'allow');
+});
+
+test('rules card', () => {
+  assert.strictEqual(rules.decide({hook_event_name: 'UserPromptSubmit'}, null).decision, 'pass');
+  const r = rules.decide({hook_event_name: 'SessionStart', source: 'compact'}, D, {rulesCard: {lines: ['Commits: identity X, no trailers.', 'a', 'b', 'c', 'd']}});
+  assert.strictEqual(r.reason, 'SessionStart:compact');
+  assert.ok(r.text.split('\n').length <= rules.MAX_LINES);
+  for (const k of ['cards', 'sources_checked', 'Callback', 'Publisher', 'waiting', 'identity X']) assert.match(r.text, new RegExp(k));
+});
+
+test('scripts: hook protocol, log line, fail open', () => {
+  const project = fs.mkdtempSync(path.join(os.tmpdir(), 'base-project-'));
+  const t = transcript([user('Cadence delegate: role=a parent=b')]);
+  const runHook = (file, input, extra = {}) => spawnSync(process.execPath, [path.join(HOOKS, file)], {input: typeof input === 'string' ? input : JSON.stringify(input), encoding: 'utf8', env: {...process.env, CLAUDE_PROJECT_DIR: project, ...extra}});
+  const r = runHook('parent-channel.cjs', {session_id: 'S', transcript_path: t, hook_event_name: 'PreToolUse', tool_name: 'AskUserQuestion'});
+  assert.strictEqual(r.status, 0);
+  assert.strictEqual(JSON.parse(r.stdout).hookSpecificOutput.permissionDecision, 'deny');
+  const e = runHook('parent-channel.cjs', {session_id: 'S', tool_name: 'AskUserQuestion'}, {CADENCE_HOOK_FORCE_ERROR: 'parent-channel'});
+  assert.strictEqual(e.status, 0); assert.strictEqual(e.stdout, '');
+  assert.strictEqual(runHook('ticket-channel.cjs', 'not json').status, 0);
+  const c = runHook('rules-card.cjs', {session_id: 'S2', hook_event_name: 'UserPromptSubmit', prompt: 'Cadence delegate: role=a parent=b\nwork'});
+  assert.match(JSON.parse(c.stdout).hookSpecificOutput.additionalContext, /Delegate rules \(role=a, parent=b\)/);
+  const lines = fs.readFileSync(path.join(project, '.cadence', 'hooks', 'events.jsonl'), 'utf8').trim().split('\n').map(JSON.parse);
+  assert.deepStrictEqual(lines.slice(0, 2).map(l => [l.hook, l.session, l.decision]), [['parent-channel', 'S', 'redirect'], ['parent-channel', 'S', 'error-open']]);
+  for (const l of lines) assert.ok(l.time && l.hook && 'reason' in l);
+});
+
+test('hook set manifest names existing scripts; no upward references', () => {
+  const set = JSON.parse(fs.readFileSync(path.join(HOOKS, 'hooks.json'), 'utf8'));
+  assert.strictEqual(set.set, 'assistant-base');
+  for (const h of set.hooks) assert.ok(fs.existsSync(path.join(__dirname, '..', h.script)), h.script);
+  for (const f of fs.readdirSync(HOOKS)) assert.doesNotMatch(fs.readFileSync(path.join(HOOKS, f), 'utf8'), /gardener|scrum/i, f);
+});

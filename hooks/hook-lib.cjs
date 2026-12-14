@@ -1,0 +1,117 @@
+'use strict';
+// Shared runtime for the communication-contract hooks (Claude Code hook protocol). Dependency-free.
+// Redirect, don't wall: a hook tells the model the correct route and never drops work. Every hook
+// fails open on its own error and logs it. Each firing is one line in
+// <project>/.cadence/hooks/events.jsonl: time, hook, session, decision, reason.
+//
+// Delegate detection, in order:
+//   1. the session's recorded state (.cadence/hooks/sessions/<session>.json), written when the marker
+//      is first seen, so sessions without a stored transcript stay recognised;
+//   2. the marker line `Cadence delegate: role=<role> parent=<id>` opening the session's first prompt
+//      (after host wrappers such as <system-reminder> blocks or a "Background … Task:" preamble);
+//   3. the environment: CADENCE_DELEGATE=1 (role from CADENCE_ROLE, parent from CADENCE_PARENT).
+// A session with none of these is the top assistant, whose parent is the person.
+const fs = require('node:fs');
+const path = require('node:path');
+
+const MARKER = /^Cadence delegate: role=(\S+) parent=(\S+)/;
+const PREAMBLE = /^Background \(from the session that started this one\):[\s\S]*?\nTask:[ \t]*\r?\n/;
+const truthy = v => typeof v === 'string' && /^(1|true|yes)$/i.test(v.trim());
+
+const projectRoot = (env = process.env) => env.CLAUDE_PROJECT_DIR || process.cwd();
+const hooksDir = (env = process.env) => path.join(projectRoot(env), '.cadence', 'hooks');
+
+function config(env = process.env) {
+  try { return JSON.parse(fs.readFileSync(path.join(hooksDir(env), 'config.json'), 'utf8')) || {}; } catch { return {}; }
+}
+
+function log(hook, input, decision, reason, extra = {}, env = process.env) {
+  try {
+    fs.mkdirSync(hooksDir(env), {recursive: true});
+    const line = {time: new Date().toISOString(), hook, session: (input && input.session_id) || null, decision, reason, ...extra};
+    fs.appendFileSync(path.join(hooksDir(env), 'events.jsonl'), JSON.stringify(line) + '\n');
+  } catch { /* logging never breaks a session */ }
+}
+
+function stripWrappers(text) {
+  let t = String(text || '').replace(/<system-reminder>[\s\S]*?<\/system-reminder>\s*/g, '').trimStart();
+  const m = PREAMBLE.exec(t);
+  if (m) t = t.slice(m[0].length).trimStart();
+  return t;
+}
+
+function markerOf(text) {
+  const m = MARKER.exec(stripWrappers(text));
+  return m ? {role: m[1], parent: m[2]} : null;
+}
+
+const textOf = content => typeof content === 'string' ? content
+  : Array.isArray(content) ? (content.find(b => b && b.type === 'text' && typeof b.text === 'string') || {}).text : undefined;
+
+// First prompt of a transcript: the first user entry with text that is neither host metadata nor a
+// message from another session. Reads in chunks, at most 4 MiB.
+function firstPrompt(transcriptPath) {
+  if (typeof transcriptPath !== 'string' || !transcriptPath || !fs.existsSync(transcriptPath)) return undefined;
+  const fd = fs.openSync(transcriptPath, 'r');
+  try {
+    const chunk = Buffer.alloc(256 * 1024);
+    const dec = new (require('node:string_decoder').StringDecoder)('utf8');
+    let pos = 0, rest = '';
+    while (pos < 4 * 1024 * 1024) {
+      const n = fs.readSync(fd, chunk, 0, chunk.length, pos);
+      if (n === 0) break;
+      pos += n;
+      const lines = (rest + dec.write(chunk.subarray(0, n))).split('\n');
+      rest = lines.pop();
+      for (const line of lines) {
+        if (!line.startsWith('{')) continue;
+        let o; try { o = JSON.parse(line); } catch { continue; }
+        if (o.type !== 'user' || o.isMeta || (o.origin && o.origin.kind === 'peer') || !o.message) continue;
+        const t = textOf(o.message.content);
+        if (t) return t;
+      }
+    }
+  } finally { fs.closeSync(fd); }
+  return undefined;
+}
+
+const statePath = (session, env) => path.join(hooksDir(env), 'sessions', `${String(session).replace(/[^\w-]/g, '_')}.json`);
+function remember(input, d, env) {
+  if (!input.session_id) return;
+  try { fs.mkdirSync(path.dirname(statePath(input.session_id, env)), {recursive: true}); fs.writeFileSync(statePath(input.session_id, env), JSON.stringify(d)); } catch { /* best effort */ }
+}
+
+// {role, parent, source} for a delegate session, or null for the top assistant.
+function delegateOf(input, env = process.env) {
+  if (input.session_id) {
+    try { const s = JSON.parse(fs.readFileSync(statePath(input.session_id, env), 'utf8')); if (s && s.role) return s; } catch { /* none */ }
+  }
+  let found = null;
+  const fp = firstPrompt(input.transcript_path);
+  if (fp !== undefined) found = markerOf(fp);
+  else if (input.hook_event_name === 'UserPromptSubmit') found = markerOf(input.prompt);
+  if (found) { const d = {...found, source: 'marker'}; remember(input, d, env); return d; }
+  if (truthy(env.CADENCE_DELEGATE)) return {role: env.CADENCE_ROLE || 'delegate', parent: env.CADENCE_PARENT || null, source: 'env'};
+  return null;
+}
+
+const parentName = d => d.parent ? `your parent ${d.parent}` : 'your parent assistant';
+const emit = obj => process.stdout.write(JSON.stringify(obj));
+const deny = reason => emit({hookSpecificOutput: {hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: reason}});
+const addContext = (event, text) => emit({hookSpecificOutput: {hookEventName: event, additionalContext: text}});
+
+function readInput() {
+  try { return JSON.parse(fs.readFileSync(0, 'utf8') || '{}'); } catch { return {}; }
+}
+
+// Run a hook body; on its own error allow (no output), log, exit 0.
+function run(hook, fn) {
+  const input = readInput();
+  try {
+    if (process.env.CADENCE_HOOK_FORCE_ERROR === hook) throw new Error('forced test error');
+    fn(input);
+  } catch (e) { log(hook, input, 'error-open', String((e && e.message) || e)); }
+  process.exitCode = 0;
+}
+
+module.exports = {MARKER, config, log, stripWrappers, markerOf, firstPrompt, delegateOf, parentName, deny, addContext, run, textOf, hooksDir};

@@ -9,6 +9,21 @@ Base standard: [Cadence issue standard](issue-standard.md) v1. Link the work ite
 run, Flow and step. Use the same request ID across retries. Parallel branches receive
 distinct request IDs and a shared parent run ID.
 
+## Communication contract
+
+1. An assistant talks to another assistant only with cards: a Request card, a filled
+   Callback or a question card.
+2. Work goes down as a Request card; when a reply is required, the Callback is attached.
+3. The receiver returns the filled Callback.
+4. A question goes up to the assistant that gave the work, as a Request card or question
+   card carrying `sources_checked`.
+5. An assistant asks only its parent, never the person, unless it is the top assistant,
+   whose parent is the person.
+
+A delegate's brief opens with the marker line `Cadence delegate: role=<role> parent=<id>`.
+The package's hooks (`hooks/hooks.json`) enforce the contract in the host and redirect a
+message that breaks it to the right card; they never drop the work.
+
 ## Request card
 
 <details><summary>Request and reply template · v1</summary>

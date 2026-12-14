@@ -20,6 +20,27 @@ base.roles();             // ['base-assistant']
 
 Authoring tools for new assistants are not part of this package.
 
+## Communication hooks
+
+Assistants talk to each other only with cards, and a delegate asks only its parent. The
+package ships Claude Code hooks that enforce this in the host. They are declared in
+`hooks/hooks.json` (export `@cadence-garden/assistant-base/hooks`); a top assistant's installer
+registers them with the garden owner's consent.
+
+| Hook | Event | What it does |
+|---|---|---|
+| `parent-channel` | PreToolUse: `AskUserQuestion`, `mcp__ccd_turn__wrap_up` | In a delegate session, redirects a question to the person into a Request card for the parent. |
+| `ticket-channel` | PreToolUse: `SendMessage` | Lets through only a Request card (with the Callback when a reply is required), a filled Callback or a question card; a question carries `sources_checked`. |
+| `rules-card` | UserPromptSubmit; SessionStart `startup`, `compact` | Puts the delegate's communication rules in its context at every turn. |
+
+- **Delegate session.** The brief's first line is `Cadence delegate: role=<role> parent=<id>`. As a fallback, `CADENCE_DELEGATE=1` with `CADENCE_ROLE` and `CADENCE_PARENT` marks a delegate. A session with neither is the top assistant: it is not touched, except that `ticket-channel` checks its messages too.
+- **Redirect, don't wall.** A hook denies only the call that breaks the contract, and says which card to send instead. If the hook itself fails, it allows the call.
+- **Log.** Every decision is one JSON line in `.cadence/hooks/events.jsonl` with time, hook, session, decision and reason.
+- **Config.** `.cadence/hooks/config.json` is optional:
+  - `parentChannel.askTools` and `parentChannel.fieldTools`: which tools and fields ask the person;
+  - `ticketChannel.tools` and `ticketChannel.scope` (`all` or `delegates`);
+  - `rulesCard.lines`: project lines added to the card, which stays at most 10 lines.
+
 ## Public interface and compatibility
 
 These parts of Cadence are a stable public interface. They follow semantic versioning.
