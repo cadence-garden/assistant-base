@@ -66,9 +66,10 @@ test('trace correlation: ids follow the envelope, handoff orders are consecutive
   assert.ok(p.some(x => /distinct from the call and its siblings/.test(x)));
 });
 
-test('trace terminal rules: blocked needs a reason, would only with would-execute, handed-off needs a handoff', () => {
+test('trace terminal rules: blocked needs a reason and has no would, handed-off needs a handoff', () => {
   assert.ok(tt.traceProblems(trace({terminal: 'blocked', handoffs: []})).some(p => /set exactly when terminal is blocked/.test(p)));
-  assert.ok(tt.traceProblems(trace({would: 'park'})).some(p => /only with terminal would-execute/.test(p)));
+  assert.deepStrictEqual(tt.traceProblems(trace({would: 'prepare the report'})), [], 'handed-off may say what it keeps');
+  assert.ok(tt.traceProblems(trace({terminal: 'blocked', blocked_reason: 'budget', handoffs: [], would: 'x'})).some(p => /not with terminal blocked/.test(p)));
   assert.deepStrictEqual(tt.traceProblems(trace({terminal: 'would-execute', would: 'park', handoffs: []})), []);
   assert.ok(tt.traceProblems(trace({handoffs: []})).some(p => /needs at least one handoff/.test(p)));
 });

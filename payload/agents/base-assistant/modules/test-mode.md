@@ -39,7 +39,7 @@ the missing part.
 ## The trace
 
 Return exactly one JSON object as the final message, with these keys and no others
-(`would` only with `would-execute`; unknown values are `null`, never guessed):
+(`would` is what you do yourself, never with `blocked`; unknown values are `null`, never guessed):
 
 ```json
 {"call_id": "<from the envelope>", "parent_call_id": "<from the envelope, or null>",
