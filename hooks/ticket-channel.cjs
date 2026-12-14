@@ -44,7 +44,8 @@ function questionCard(body) {
     if (!Array.isArray(j.sources_checked) || j.sources_checked.length === 0) missing.push('sources_checked');
     return missing.length ? {ok: false, why: `question card lacks ${missing.join(', ')}`} : {ok: true, kind: 'question card'};
   }
-  if (!/^question card\b/i.test(firstLine(body))) return null;
+  // Titled "Question card", or opening with its Question field.
+  if (!/^question card\b|^question\s*:/i.test(firstLine(body))) return null;
   const missing = [['Question', 'Question'], ['sources_checked', 'sources[_ ]checked']].filter(([, re]) => !field(body, re) && !inline(body, re)).map(([n]) => n);
   return missing.length ? {ok: false, why: `question card lacks ${missing.join(', ')}`} : {ok: true, kind: 'question card'};
 }

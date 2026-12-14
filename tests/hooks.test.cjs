@@ -72,6 +72,8 @@ test('ticket channel', () => {
   assert.deepStrictEqual(ticket.check(lines.replace(/\nCallback:.*/, '\nReply required: no')), {ok: true, kind: 'request card', replyRequired: false});
   assert.strictEqual(send('Question card. From: QA. Question: which browsers? sources_checked: handoff (read): no list.').decision, 'allow');
   assert.match(send('Question card. From: QA. Question: which browsers?').reason, /lacks sources_checked/);
+  assert.strictEqual(send('Question: which browsers?\nsources_checked: handoff (read): no list.').decision, 'allow');
+  assert.match(send('Question: which browsers?').reason, /lacks sources_checked/);
   assert.strictEqual(send('Callback: resume A (assignment 7). Result: three risks listed. Outcome: partial.').decision, 'allow');
   assert.match(send('# Callback: resume A\nthanks').reason, /no Result or Outcome/);
   // Regressions from the Desktop stand: quoting the rules card's or the hook's own placeholder text
