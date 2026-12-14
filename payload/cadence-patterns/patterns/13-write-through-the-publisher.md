@@ -10,6 +10,7 @@ When every agent writes to the shared record itself, each one has to learn the t
 
 - Participants **prepare content**; the Publisher **writes** it. Reading may stay direct.
 - The request is a normal card: what to write, where, and in which layout. The Publisher returns the saved reference and the actual outcome, including failures.
+- Combine compatible changes of one intent into one request; split only for provider limits or a dependent result.
 - The Publisher's operations are **generic** (create, read, update, delete for any resource type). Specialized operations exist only where quality and speed matter.
 - The Publisher is **configured per project**: the available tool and its conventions are its knowledge, not the caller's.
 - Before writing, it applies the [soft duplicate check](../concepts/queue.md#soft-duplicate-check).
@@ -17,7 +18,7 @@ When every agent writes to the shared record itself, each one has to learn the t
 ## Check
 
 - **Pass:** Participants send content to the Publisher; the Publisher returns the saved reference and the actual outcome; a rerun with the same marker updates instead of duplicating.
-- **Fail:** A participant other than the Publisher writes to the shared record, or a write is reported without its saved reference.
+- **Fail:** A participant other than the Publisher writes to the shared record, a write is reported without its saved reference, or compatible changes of one intent are split into several requests.
 - **Not applicable:** Reading the shared record directly is allowed.
 
 ## Example

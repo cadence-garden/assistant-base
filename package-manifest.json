@@ -591,7 +591,7 @@
     {
       "path": "cadence-patterns/patterns/13-write-through-the-publisher.md",
       "owner": "@cadence-garden/assistant-base",
-      "sha256": "2db1e24156b8b1cf7e4432b61bc5ded53b5d3cfbf594cde1c06c185905d0b732"
+      "sha256": "90acf8addede91416e945585266eec32ee6190d8506fdc475e43267e11446c1f"
     },
     {
       "path": "cadence-patterns/patterns/14-two-audiences.md",
