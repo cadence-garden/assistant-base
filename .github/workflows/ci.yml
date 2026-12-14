@@ -32,14 +32,30 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
+      # Compose the change set, not a mix: for a pull request, each sibling repo uses the
+      # branch of the same name when it has one (a coordinated release uses one branch name
+      # in all four repos), else main. This repository always uses the checked-out event ref.
+      - name: Pick the matching ref of each repo
+        id: refs
+        env:
+          HEAD_REF: ${{ github.head_ref }}
+        run: |
+          for p in assistant-base gardener scrum-core agentic-scrum; do
+            ref=main
+            if [ "cadence-garden/$p" = "$GITHUB_REPOSITORY" ]; then ref=""
+            elif [ -n "$HEAD_REF" ] && git ls-remote --exit-code --heads "https://github.com/cadence-garden/$p.git" "refs/heads/$HEAD_REF" >/dev/null; then ref="$HEAD_REF"
+            fi
+            echo "$(echo "$p" | tr - _)=$ref" >> "$GITHUB_OUTPUT"
+            echo "$p: ${ref:-this event}"
+          done
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with: {repository: cadence-garden/assistant-base, path: src/assistant-base, persist-credentials: false}
+        with: {repository: cadence-garden/assistant-base, path: src/assistant-base, ref: '${{ steps.refs.outputs.assistant_base }}', persist-credentials: false}
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with: {repository: cadence-garden/gardener, path: src/gardener, persist-credentials: false}
+        with: {repository: cadence-garden/gardener, path: src/gardener, ref: '${{ steps.refs.outputs.gardener }}', persist-credentials: false}
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with: {repository: cadence-garden/scrum-core, path: src/scrum-core, persist-credentials: false}
+        with: {repository: cadence-garden/scrum-core, path: src/scrum-core, ref: '${{ steps.refs.outputs.scrum_core }}', persist-credentials: false}
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with: {repository: cadence-garden/agentic-scrum, path: src/agentic-scrum, persist-credentials: false}
+        with: {repository: cadence-garden/agentic-scrum, path: src/agentic-scrum, ref: '${{ steps.refs.outputs.agentic_scrum }}', persist-credentials: false}
       - name: Pack all four from source
         run: |
           mkdir -p tarballs

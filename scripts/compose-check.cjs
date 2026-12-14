@@ -15,7 +15,11 @@ for (const c of scrum.capabilities()) { try { scrum.resolveContext({consumer: ga
 const cli = path.join(path.dirname(req.resolve('@cadence-garden/gardener/package.json')), 'bin/cadence-gardener.mjs');
 for (const args of [['doctor'], ['conduct', '--profile', 'contextual'], ['skills'], ['role', 'scrum-gardener']]) {
   const r = spawnSync(process.execPath, [cli, ...args], {cwd: garden, encoding: 'utf8'});
-  if (r.status !== 0) fail.push('cadence-gardener ' + args.join(' ') + ': ' + r.stderr.slice(0, 200));
+  if (r.status !== 0) {
+    let why = r.stderr.trim();
+    try { const j = JSON.parse(r.stdout); why = (j.problems || [j.error]).filter(Boolean).join('; ') || why; } catch {}
+    fail.push('cadence-gardener ' + args.join(' ') + ': ' + why.slice(0, 300));
+  }
 }
 // Pro operations without the extension: ok, reported unavailable.
 for (const op of ['assistant.author', 'assistant.dispatch', 'assistant.accept', 'assistant.resolve']) {
