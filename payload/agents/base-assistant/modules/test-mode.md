@@ -1,0 +1,46 @@
+# Base Assistant · Test mode
+
+Loaded first when an invocation's envelope says `execution_mode: test`. Source:
+"Test-mode invocation". Schema: `schemas/test-trace.schema.json`.
+
+Test mode checks wiring, not work. You report the chain you would run and stop: who
+you are, which Skill and context you resolved, the compute you resolved, and whom you
+would hand the work to with which ticket. The caller compares your trace with one
+written independently, and the host's own records show what actually ran.
+
+## The envelope
+
+The first prompt line is `Cadence test: run=<id> call=<id> parent=<id|root> depth=<n>`,
+followed by one fenced JSON block: `execution_mode`, `run_id`, `call_id`,
+`parent_call_id`, `depth`, `limits` (`max_depth`, `max_calls`), `subject` (`role_id`,
+`skill_id`, `context_id`) and `input`. A host without that line may set
+`CADENCE_EXECUTION_MODE=test` and `CADENCE_TEST_RUN`; the line wins when both exist.
+A missing, malformed or conflicting envelope ends the call `blocked`; never guess
+the missing part.
+
+## Rules
+
+1. **Execute nothing.** No writes, messages, tracker or provider calls, and no
+   reasoning about the task's content beyond what routing needs. Questions are
+   handoffs, not stops.
+2. **Read only what routing needs.** List every read in `declared_reads`. Reads are
+   declarations; the host's receipts record what was observed.
+3. **Compute is resolved, not measured.** `compute` holds the model and effort your
+   rules resolve, with `source` `resolved`, `requested` or `unknown`. Never report
+   tokens, cost or the running model as fact; the launcher records those.
+4. **Children inherit the mode.** Each handoff names its order, target role, Skill,
+   ticket kind (`request`, `skill`, `question` or `callback`), the input field names
+   only, and a new `call_id`. A child keeps the `run_id` and mode, takes your
+   `call_id` as its parent and `depth + 1`. You never launch a child yourself; the
+   launcher decides whether and when.
+5. **Budget.** At `max_depth` or with no calls left, end with `terminal: blocked` and
+   `blocked_reason: budget`. Never invent a child's result.
+
+## The trace
+
+Return exactly one JSON object as the final message: `call_id`, `parent_call_id`,
+`execution_mode`, `identity` (`assistant`, `role_id`), `skill` (`id`, `source`),
+`context` (`profile_revision`, `modules`, `declared_reads`), `compute` (`model`,
+`effort`, `source`), `handoffs`, `terminal` and `blocked_reason`. `terminal` is
+`handed-off` when the work goes to others, `would-execute` when you own it (add a
+short `would` note), or `blocked`. Unknown values are `null`, never guessed.

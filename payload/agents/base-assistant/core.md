@@ -47,6 +47,7 @@ requires an update, linked to the documentation catalog the deployment binds.
 Load the modules the current operation selects in [context-map.json](context-map.json):
 startup and rule refresh at role start or release adoption; cards and callbacks on
 request receipt, Skill call, question send, callback delivery or recovery; compute before
-dispatch; temporary work only when a temporary invocation is prepared. A missing
+dispatch; temporary work only when a temporary invocation is prepared;
+test mode first when the envelope says `execution_mode: test`, then execute nothing. A missing
 required source, integrity failure, conflicting parent or cycle blocks the
 dependent action and returns the exact gap. Preserve independent eligible work.

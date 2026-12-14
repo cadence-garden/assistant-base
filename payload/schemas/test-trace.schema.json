@@ -1,0 +1,108 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/cadence-garden/assistant-base/payload/schemas/test-trace.schema.json",
+  "title": "Cadence test-mode envelope and trace",
+  "description": "The envelope a test-mode invocation receives and the trace it returns. See agents/base-assistant/modules/test-mode.md.",
+  "$defs": {
+    "id": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$"},
+    "nullableString": {"type": ["string", "null"], "minLength": 1},
+    "envelope": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["execution_mode", "run_id", "call_id", "parent_call_id", "depth", "limits", "subject", "input"],
+      "properties": {
+        "execution_mode": {"const": "test"},
+        "run_id": {"$ref": "#/$defs/id"},
+        "call_id": {"$ref": "#/$defs/id"},
+        "parent_call_id": {"oneOf": [{"$ref": "#/$defs/id"}, {"type": "null"}]},
+        "depth": {"type": "integer", "minimum": 0},
+        "limits": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["max_depth", "max_calls"],
+          "properties": {
+            "max_depth": {"type": "integer", "minimum": 0},
+            "max_calls": {"type": "integer", "minimum": 1}
+          }
+        },
+        "subject": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["role_id", "skill_id", "context_id"],
+          "properties": {
+            "role_id": {"type": "string", "minLength": 1},
+            "skill_id": {"$ref": "#/$defs/nullableString"},
+            "context_id": {"$ref": "#/$defs/nullableString"}
+          }
+        },
+        "input": {"type": "string", "minLength": 1}
+      }
+    },
+    "handoff": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["order", "to_role", "skill_id", "ticket", "inputs", "call_id"],
+      "properties": {
+        "order": {"type": "integer", "minimum": 1},
+        "to_role": {"type": "string", "minLength": 1},
+        "skill_id": {"$ref": "#/$defs/nullableString"},
+        "ticket": {"enum": ["request", "skill", "question", "callback"]},
+        "inputs": {"type": "array", "items": {"type": "string", "pattern": "^[A-Za-z0-9_.-]+$"}, "uniqueItems": true},
+        "call_id": {"$ref": "#/$defs/id"}
+      }
+    },
+    "trace": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["call_id", "parent_call_id", "execution_mode", "identity", "skill", "context", "compute", "handoffs", "terminal", "blocked_reason"],
+      "properties": {
+        "call_id": {"$ref": "#/$defs/id"},
+        "parent_call_id": {"oneOf": [{"$ref": "#/$defs/id"}, {"type": "null"}]},
+        "execution_mode": {"const": "test"},
+        "identity": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["assistant", "role_id"],
+          "properties": {
+            "assistant": {"type": "string", "minLength": 1},
+            "role_id": {"$ref": "#/$defs/nullableString"}
+          }
+        },
+        "skill": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["id", "source"],
+          "properties": {
+            "id": {"$ref": "#/$defs/nullableString"},
+            "source": {"$ref": "#/$defs/nullableString"}
+          }
+        },
+        "context": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["profile_revision", "modules", "declared_reads"],
+          "properties": {
+            "profile_revision": {"$ref": "#/$defs/nullableString"},
+            "modules": {"type": "array", "items": {"type": "string", "minLength": 1}, "uniqueItems": true},
+            "declared_reads": {"type": "array", "items": {"type": "string", "minLength": 1}, "uniqueItems": true}
+          }
+        },
+        "compute": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["model", "effort", "source"],
+          "properties": {
+            "model": {"$ref": "#/$defs/nullableString"},
+            "effort": {"$ref": "#/$defs/nullableString"},
+            "source": {"enum": ["resolved", "requested", "unknown"]}
+          }
+        },
+        "handoffs": {"type": "array", "items": {"$ref": "#/$defs/handoff"}},
+        "terminal": {"enum": ["handed-off", "would-execute", "blocked"]},
+        "would": {"$ref": "#/$defs/nullableString"},
+        "blocked_reason": {"$ref": "#/$defs/nullableString"}
+      }
+    }
+  },
+  "oneOf": [{"$ref": "#/$defs/envelope"}, {"$ref": "#/$defs/trace"}]
+}

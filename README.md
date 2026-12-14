@@ -43,6 +43,20 @@ registers them with the garden owner's consent.
   - `rulesCard.writeChannel`, `rulesCard.commitIdentity` and `rulesCard.lines`: the garden's own lines on the delegate card (its write channel, its commit identity, anything else). Without them the card holds only the contract's generic rules. It stays at most 10 lines;
   - `identity`: `{name, text, turn?, startup?, entry?, layer?}`, the top assistant's identity. The layer that owns the top assistant registers it; without it `identity-anchor` does nothing.
 
+## Test mode
+
+An invocation whose first prompt starts with the line
+`Cadence test: run=<id> call=<id> parent=<id|root> depth=<n>` and one fenced JSON
+envelope runs in test mode: the assistant reports the chain it would run (identity,
+Skill, context, resolved compute, handoffs with ticket kinds) as one JSON trace and
+executes nothing. The contract is `payload/agents/base-assistant/modules/test-mode.md`;
+the schema is `payload/schemas/test-trace.schema.json`.
+
+`require('@cadence-garden/assistant-base/test-trace')` checks shape and correlation:
+`readEnvelope(prompt, env)`, `envelopeProblems(envelope)`, `traceProblems(trace, envelope)`,
+`childEnvelope(parent, handoff, {callsUsed, input})` and `formatEnvelope(envelope)`.
+Comparing a trace with an expected one is left to the test runner.
+
 ## Public interface and compatibility
 
 These parts of Cadence are a stable public interface. They follow semantic versioning.
@@ -60,6 +74,8 @@ version.
   formats, and the files under `.cadence/publisher/`: the bindings and the
   private-terms list format.
 - **Command line:** the `cadence-gardener` commands and their options.
+- **Test mode:** the test-mode envelope and trace formats
+  (`payload/schemas/test-trace.schema.json`) and the `./test-trace` export (from 0.1.11).
 
 Everything else, including the wording of assistant instructions and internal file
 layout, may change in any release.

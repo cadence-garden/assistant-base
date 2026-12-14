@@ -436,12 +436,12 @@
     {
       "path": "agents/base-assistant/context-map.json",
       "owner": "@cadence-garden/assistant-base",
-      "sha256": "1057fd8c7aca35ba8fe3d865697b238e6e1dbe40489065038925d4551a9e288b"
+      "sha256": "ee818776767492dd502d7877f1a6de5d6f452d8f4a6b3092781213cec07d3e99"
     },
     {
       "path": "agents/base-assistant/core.md",
       "owner": "@cadence-garden/assistant-base",
-      "sha256": "f8ab2ed671df4e5820b59d6d62976c4547e2f5e55d3b98afb08aa50816420ad5"
+      "sha256": "8be13c5f1c020e87c6f4266629c94565e32d4222ce9d15ecf8474835d0025197"
     },
     {
       "path": "agents/base-assistant/modules/cards-and-callbacks.md",
@@ -467,6 +467,11 @@
       "path": "agents/base-assistant/modules/temporary-work.md",
       "owner": "@cadence-garden/assistant-base",
       "sha256": "b03436d01fbcf6bb05b179f200e856677a50c81590a7e72b10de0d08cae448c6"
+    },
+    {
+      "path": "agents/base-assistant/modules/test-mode.md",
+      "owner": "@cadence-garden/assistant-base",
+      "sha256": "5b09f369d64e8e3624d3115513c8a698986616ce8d071b7bab14bb1bc3a97e5f"
     },
     {
       "path": "cadence-patterns/concepts/assistant.md",
@@ -1007,6 +1012,11 @@
       "path": "schemas/publisher-binding.schema.json",
       "owner": "@cadence-garden/assistant-base",
       "sha256": "2972a891f49b77000fb5bba0b14604db50964f6e333cf17eb7861ae73e0c11c6"
+    },
+    {
+      "path": "schemas/test-trace.schema.json",
+      "owner": "@cadence-garden/assistant-base",
+      "sha256": "3855e8a9c4bd96728b5828b08e63d6c866afd7770231e75fa9e292619f0a2465"
     },
     {
       "path": "schemas/tracker.schema.yaml",

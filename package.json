@@ -17,6 +17,7 @@
     ".": "./index.cjs",
     "./resources": "./lib/resources.cjs",
     "./build": "./lib/build-package.cjs",
+    "./test-trace": "./lib/test-trace.cjs",
     "./toolshed": "./toolshed/index.cjs",
     "./package.json": "./package.json",
     "./manifest": "./package-manifest.json",

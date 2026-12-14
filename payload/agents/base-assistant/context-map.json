@@ -67,6 +67,16 @@
       "when": {
         "roleTrait": "mindset:senior"
       }
+    },
+    {
+      "id": "base-assistant.test-mode",
+      "triggers": [
+        "execution.test"
+      ],
+      "resources": [
+        "agents/base-assistant/modules/test-mode.md"
+      ],
+      "requires": []
     }
   ],
   "budget": {
@@ -115,6 +125,10 @@
       {
         "section": "Senior assistant mindset (opt-in, mindset: senior)",
         "module": "base-assistant.senior"
+      },
+      {
+        "section": "Test-mode invocation",
+        "module": "base-assistant.test-mode"
       },
       {
         "section": "Section-to-module triggers and source revisions",
