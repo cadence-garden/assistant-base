@@ -1,6 +1,6 @@
 {
   "name": "@cadence-garden/assistant-base",
-  "version": "0.1.7",
+  "version": "0.1.8",
   "description": "Shared runtime for Cadence assistants: role loader, Base Assistant, general assistant conduct and shared tool roles.",
   "license": "Apache-2.0",
   "engines": {
