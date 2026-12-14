@@ -14,7 +14,7 @@ function card(d, extra = []) {
     `Delegate rules (role=${d.role}, parent=${d.parent || 'your parent assistant'}):`,
     `- Talk only to ${parentName(d)}, and only with cards: a Request card, a filled Callback or a question card, sent with SendMessage.`,
     '- Read the handoff and its sources before asking anything.',
-    '- Every question carries sources_checked: <what you read>.',
+    '- A question goes up as a question card: Question: <text> and sources_checked: <what you read>.',
     '- Work you hand on goes down as a Request card, with the Callback attached when a reply is required.',
     '- External writes go only through the Publisher.',
     '- Reply with the Callback you were given, filled in: keep its heading and every field, replace each <you fill>. A question goes separately, as its own question card.',

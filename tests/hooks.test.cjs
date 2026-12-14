@@ -64,7 +64,16 @@ test('ticket channel', () => {
   assert.strictEqual(send(REQ('Draft the plan.', '\n## Callback: resume `planner`\n**Return to:** planner', 'Yes')).decision, 'allow');
   assert.match(send(REQ('Which class for item 4?')).reason, /sources_checked/);
   assert.strictEqual(send(REQ('Which class for item 4?', 'sources_checked: handoff, file a')).decision, 'allow');
-  assert.match(send('## Request card\n| Request | x |').reason, /From → to, Reply required/);
+  assert.match(send('## Request card\n| Request | x |').reason, /From → to \(or Initiator and Receiver\), Reply required/);
+  // Layout is free: "Label: value" lines and one-paragraph cards carry the same fields.
+  const lines = 'Request card — planning\nInitiator: Assistant A\nReceiver: planner\nGoal: draft the plan.\nCallback: return once to A with the plan.';
+  assert.deepStrictEqual(ticket.check(lines), {ok: true, kind: 'request card', replyRequired: true});
+  assert.match(send(lines.replace(/\nCallback:.*/, '')).reason, /Reply required \(or the Callback\)/);
+  assert.deepStrictEqual(ticket.check(lines.replace(/\nCallback:.*/, '\nReply required: no')), {ok: true, kind: 'request card', replyRequired: false});
+  assert.strictEqual(send('Question card. From: QA. Question: which browsers? sources_checked: handoff (read): no list.').decision, 'allow');
+  assert.match(send('Question card. From: QA. Question: which browsers?').reason, /lacks sources_checked/);
+  assert.strictEqual(send('Callback: resume A (assignment 7). Result: three risks listed. Outcome: partial.').decision, 'allow');
+  assert.match(send('# Callback: resume A\nthanks').reason, /no Result or Outcome/);
   assert.strictEqual(send('# Callback: resume `p`\n**Result:** done').decision, 'allow');
   assert.strictEqual(send('# Callback: resume\nResult: `<you fill: x>`').decision, 'redirect');
   assert.strictEqual(send(JSON.stringify({request_id: 'q1', question: 'Which?', sources_checked: [{source: 'handoff', state: 'read', finding: 'silent'}]})).decision, 'allow');

@@ -2,10 +2,12 @@
 'use strict';
 // Hook · Ticket channel (PreToolUse on the inter-assistant message tool). An assistant talks to
 // another assistant only with cards:
-//   - a Request card (From → to, Request, Reply required); when a reply is required it carries the
+//   - a Request card (From → to or Initiator and Receiver, Request, Reply required); when a reply is required it carries the
 //     Callback (a Callback row or section);
 //   - a filled Callback (no `<… fill …>` placeholders left);
-//   - a question card (JSON with request_id, question and a non-empty sources_checked).
+//   - a question card (JSON with request_id, question and sources_checked, or a "Question card"
+//     with Question and sources_checked fields).
+// Fields may be table rows or "Label: value" lines: the hook checks what a card carries, not its layout.
 // A Request card whose Request asks a question carries sources_checked.
 // Config (.cadence/hooks/config.json, optional): ticketChannel.tools (default ["SendMessage"]),
 // ticketChannel.scope ("all" assistants, the default, or "delegates").
@@ -15,37 +17,58 @@ const HOOK = 'ticket-channel';
 const PKG = path.resolve(__dirname, '..');
 const TEMPLATES = ['payload/docs/process/standards/agent-communication.md', 'payload/cadence-patterns/templates/callback-ticket.md', 'payload/cards/question-card.md'];
 
-const row = (body, name) => {
-  const m = new RegExp(`^\\|\\s*\\**(?:${name})\\**\\s*\\|(.*)\\|\\s*$`, 'mi').exec(body);
-  return m ? m[1].trim() : null;
+// A card field: a table row "| Label | value |" or a line "Label: value" (bold allowed). Layout is
+// free; the card must carry the fields.
+const field = (body, name) => {
+  const m = new RegExp(`^\\|\\s*\\**(?:${name})\\**\\s*\\|(.*)\\|\\s*$`, 'mi').exec(body)
+    || new RegExp(`^[\\s>*-]*\\**(?:${name})\\**\\s*:\\**\\s*(.+)$`, 'mi').exec(body);
+  return m ? m[1].replace(/\*\*/g, '').trim() : null;
 };
+const firstLine = b => (b.split('\n').find(l => l.trim()) || '').replace(/^[#\s*]+/, '');
+// A label anywhere in the text, for one-paragraph cards ("Question card. Question: … sources_checked: …").
+const inline = (body, name) => new RegExp(`(?:^|[\\s.;(|*])(?:${name})\\**\\s*:\\**\\s*\\S`, 'i').test(body);
+const filled = b => !/<[^>\n]*\bfill\b[^>\n]*>/i.test(b);
 
 function questionCard(body) {
-  let j; try { j = JSON.parse(body); } catch { return null; }
-  if (!j || typeof j !== 'object' || !('question' in j)) return null;
-  const missing = ['request_id', 'question'].filter(k => !j[k]);
-  if (!Array.isArray(j.sources_checked) || j.sources_checked.length === 0) missing.push('sources_checked');
+  let j; try { j = JSON.parse(body); } catch { j = undefined; }
+  if (j && typeof j === 'object' && 'question' in j) {
+    const missing = ['request_id', 'question'].filter(k => !j[k]);
+    if (!Array.isArray(j.sources_checked) || j.sources_checked.length === 0) missing.push('sources_checked');
+    return missing.length ? {ok: false, why: `question card lacks ${missing.join(', ')}`} : {ok: true, kind: 'question card'};
+  }
+  if (!/^question card\b/i.test(firstLine(body))) return null;
+  const missing = [['Question', 'Question'], ['sources_checked', 'sources[_ ]checked']].filter(([, re]) => !field(body, re) && !inline(body, re)).map(([n]) => n);
   return missing.length ? {ok: false, why: `question card lacks ${missing.join(', ')}`} : {ok: true, kind: 'question card'};
+}
+
+// A Request card names sender and receiver, the request and whether a reply is due; when it is,
+// the Callback travels with it. A question inside a Request carries sources_checked.
+function requestCard(b) {
+  const fromTo = field(b, 'From\\s*(?:→|->)\\s*to') || (field(b, 'From|Initiator|Caller') && field(b, 'To|Receiver|Recipient'));
+  const request = field(b, 'Request|Goal|Task|What is needed[^|:]*');
+  const reply = field(b, 'Reply required');
+  const callback = field(b, 'Callback') || (/^#{1,3}\s*Callback\b/m.test(b) ? 'section' : null);
+  const missing = [['From → to (or Initiator and Receiver)', fromTo], ['Request', request], ['Reply required (or the Callback)', reply || callback]].filter(([, v]) => !v).map(([n]) => n);
+  if (missing.length) return {ok: false, why: `the Request card lacks ${missing.join(', ')}`};
+  if (request.includes('?') && !/sources[_ ]checked/i.test(b)) return {ok: false, why: 'the Request asks a question but carries no sources_checked'};
+  const replyRequired = reply ? /^\W*yes\b/i.test(reply) : true;
+  const attached = callback && callback.replace(/[`*]/g, '').trim();
+  if (replyRequired && !attached) return {ok: false, why: 'a reply is required but no Callback is attached'};
+  return {ok: true, kind: 'request card', replyRequired};
 }
 
 function check(body) {
   const b = String(body || '').trim();
   const q = questionCard(b);
   if (q) return q;
-  const isRequest = /^#{1,3}\s*Request card\b/mi.test(b);
-  const isCallback = /^#{1,3}\s*Callback\b/m.test(b);
-  if (isCallback && !isRequest) {
-    return /<[^>\n]*\bfill\b[^>\n]*>/i.test(b) ? {ok: false, why: 'the Callback still has unfilled <… fill …> placeholders'} : {ok: true, kind: 'callback'};
+  const head = firstLine(b);
+  if (/^request card\b/i.test(head) || /^#{1,3}\s*Request card\b/mi.test(b)) return requestCard(b);
+  if (/^callback\b/i.test(head) || /^#{1,3}\s*Callback\b/m.test(b)) {
+    if (!filled(b)) return {ok: false, why: 'the Callback still has unfilled <… fill …> placeholders'};
+    if (!field(b, 'Result[^|:]*|Outcome[^|:]*') && !inline(b, 'Result[^|:\\n]{0,40}|Outcome[^|:\\n]{0,40}')) return {ok: false, why: 'the Callback has no Result or Outcome field'};
+    return {ok: true, kind: 'callback'};
   }
-  if (!isRequest) return {ok: false, why: 'the message is neither a Request card, a filled Callback nor a question card'};
-  const missing = [['From → to', 'From\\s*(?:→|->)\\s*to'], ['Request', 'Request'], ['Reply required', 'Reply required']]
-    .filter(([, re]) => row(b, re) === null).map(([n]) => n);
-  if (missing.length) return {ok: false, why: `the Request card lacks the row(s) ${missing.join(', ')}`};
-  if (row(b, 'Request').includes('?') && !/sources_checked/i.test(b)) return {ok: false, why: 'the Request asks a question but carries no sources_checked'};
-  const replyRequired = /^yes\b/i.test(row(b, 'Reply required').replace(/\*/g, '').trim());
-  const callback = (row(b, 'Callback') || '').replace(/[`*]/g, '').trim();
-  if (replyRequired && !callback && !isCallback) return {ok: false, why: 'a reply is required but no Callback is attached'};
-  return {ok: true, kind: 'request card'};
+  return {ok: false, why: 'the message is neither a Request card, a filled Callback nor a question card'};
 }
 
 function decide(input, delegate, cfg = {}) {
