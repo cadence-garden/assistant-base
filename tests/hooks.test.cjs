@@ -11,6 +11,7 @@ const lib = require('../hooks/hook-lib.cjs');
 const parent = require('../hooks/parent-channel.cjs');
 const ticket = require('../hooks/ticket-channel.cjs');
 const rules = require('../hooks/rules-card.cjs');
+const anchor = require('../hooks/identity-anchor.cjs');
 
 const D = {role: 'reviewer', parent: 'local_p1', source: 'marker'};
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'base-hooks-'));
@@ -94,6 +95,24 @@ test('ticket channel', () => {
   assert.strictEqual(ticket.decide({tool_name: 'SendMessage', tool_input: {to: 'x', notify_when_idle: true}}, D).decision, 'allow');
 });
 
+test('identity anchor: block at session start and after compaction, one short line per turn, top assistant only', () => {
+  const cfg = {identity: {name: 'Steward', text: "You are this project's Steward, its AI project assistant.", startup: 'npm run steward -- start', entry: 'AGENTS.md'}};
+  for (const source of ['startup', 'resume', 'compact']) {
+    const r = anchor.decide({hook_event_name: 'SessionStart', source}, null, cfg);
+    assert.strictEqual(r.decision, 'inject', source); assert.strictEqual(r.reason, 'SessionStart:' + source);
+    for (const k of ["Identity: You are this project's Steward", 'npm run steward -- start', 'AGENTS.md', 'Cadence delegate:']) assert.ok(r.text.includes(k), k);
+  }
+  const turn = anchor.decide({hook_event_name: 'UserPromptSubmit'}, null, cfg);
+  assert.strictEqual(turn.decision, 'inject'); assert.match(turn.text, /Steward/); assert.ok(turn.text.split(/\s+/).length <= anchor.MAX_TURN_WORDS);
+  assert.ok(anchor.turnLine({name: 'X', turn: 'word '.repeat(40)}).split(/\s+/).length <= anchor.MAX_TURN_WORDS, 'a long turn line falls back to the short form');
+  assert.strictEqual(anchor.decide({hook_event_name: 'UserPromptSubmit'}, D, cfg).decision, 'pass', 'a delegate gets its identity in the rules card');
+  assert.strictEqual(anchor.decide({hook_event_name: 'SessionStart', source: 'compact'}, D, cfg).decision, 'pass');
+  assert.strictEqual(anchor.decide({hook_event_name: 'UserPromptSubmit'}, null, {}).decision, 'pass', 'no registered identity: nothing');
+  assert.match(rules.card(D), /^You are reviewer, a delegate of local_p1; answer as reviewer/);
+  const set = JSON.parse(fs.readFileSync(path.join(HOOKS, 'hooks.json'), 'utf8'));
+  assert.deepStrictEqual(set.hooks.filter(h => h.script === 'hooks/identity-anchor.cjs').map(h => [h.event, h.matcher || null]), [['SessionStart', 'startup|resume|compact'], ['UserPromptSubmit', null]]);
+});
+
 test('rules card', () => {
   assert.strictEqual(rules.decide({hook_event_name: 'UserPromptSubmit'}, null).decision, 'pass');
   const r = rules.decide({hook_event_name: 'SessionStart', source: 'compact'}, D, {rulesCard: {lines: ['Commits: identity X, no trailers.', 'a', 'b', 'c', 'd']}});
@@ -113,7 +132,14 @@ test('scripts: hook protocol, log line, fail open', () => {
   assert.strictEqual(e.status, 0); assert.strictEqual(e.stdout, '');
   assert.strictEqual(runHook('ticket-channel.cjs', 'not json').status, 0);
   const c = runHook('rules-card.cjs', {session_id: 'S2', hook_event_name: 'UserPromptSubmit', prompt: 'Cadence delegate: role=a parent=b\nwork'});
-  assert.match(JSON.parse(c.stdout).hookSpecificOutput.additionalContext, /Delegate rules \(role=a, parent=b\)/);
+  assert.match(JSON.parse(c.stdout).hookSpecificOutput.additionalContext, /^You are a, a delegate of b;/);
+  // The identity anchor, as the host runs it, with an identity registered in the project config.
+  fs.writeFileSync(path.join(project, '.cadence', 'hooks', 'config.json'), JSON.stringify({identity: {name: 'Steward', text: "You are this project's Steward.", startup: 'npm run steward -- start', entry: 'AGENTS.md'}}));
+  const s = JSON.parse(runHook('identity-anchor.cjs', {session_id: 'T', hook_event_name: 'SessionStart', source: 'compact'}).stdout).hookSpecificOutput;
+  assert.strictEqual(s.hookEventName, 'SessionStart'); assert.match(s.additionalContext, /^Identity: You are this project's Steward\./);
+  const u = JSON.parse(runHook('identity-anchor.cjs', {session_id: 'T', hook_event_name: 'UserPromptSubmit', prompt: 'who are you?'}).stdout).hookSpecificOutput;
+  assert.match(u.additionalContext, /Steward/);
+  assert.strictEqual(runHook('identity-anchor.cjs', {session_id: 'S2', hook_event_name: 'UserPromptSubmit', prompt: 'next'}).stdout, '', 'the delegate remembered by its session gets no top identity');
   const lines = fs.readFileSync(path.join(project, '.cadence', 'hooks', 'events.jsonl'), 'utf8').trim().split('\n').map(JSON.parse);
   assert.deepStrictEqual(lines.slice(0, 2).map(l => [l.hook, l.session, l.decision]), [['parent-channel', 'S', 'redirect'], ['parent-channel', 'S', 'error-open']]);
   for (const l of lines) assert.ok(l.time && l.hook && 'reason' in l);

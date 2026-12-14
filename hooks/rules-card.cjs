@@ -11,7 +11,7 @@ const MAX_LINES = 10;
 
 function card(d, extra = []) {
   const lines = [
-    `Delegate rules (role=${d.role}, parent=${d.parent || 'your parent assistant'}):`,
+    `You are ${d.role}, a delegate of ${d.parent || 'your parent assistant'}; answer as ${d.role}, not as the top assistant. Delegate rules:`,
     `- Talk only to ${parentName(d)}, and only with cards: a Request card, a filled Callback or a question card, sent with SendMessage.`,
     '- Read the handoff and its sources before asking anything.',
     '- A question goes up as a question card: Question: <text> and sources_checked: <what you read>.',
