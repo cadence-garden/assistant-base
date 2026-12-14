@@ -20,8 +20,8 @@ const TEMPLATES = ['payload/docs/process/standards/agent-communication.md', 'pay
 // A card field: a table row "| Label | value |" or a line "Label: value" (bold allowed). Layout is
 // free; the card must carry the fields.
 const field = (body, name) => {
-  const m = new RegExp(`^\\|\\s*\\**(?:${name})\\**\\s*\\|(.*)\\|\\s*$`, 'mi').exec(body)
-    || new RegExp(`^[\\s>*-]*\\**(?:${name})\\**\\s*:\\**\\s*(.+)$`, 'mi').exec(body);
+  const m = new RegExp(`^\\|\\s*\\**(?:${name})\\**(?:\\s*\\([^)\\n]*\\))?\\s*\\|(.*)\\|\\s*$`, 'mi').exec(body)
+    || new RegExp(`^[\\s>*-]*\\**(?:${name})\\**(?:\\s*\\([^)\\n]*\\))?\\s*:\\**\\s*(.+)$`, 'mi').exec(body);
   return m ? m[1].replace(/\*\*/g, '').trim() : null;
 };
 const firstLine = b => (b.split('\n').find(l => l.trim()) || '').replace(/^[#\s*]+/, '');
@@ -53,7 +53,7 @@ function questionCard(body) {
 // A Request card names sender and receiver, the request and whether a reply is due; when it is,
 // the Callback travels with it. A question inside a Request carries sources_checked.
 function requestCard(b) {
-  const fromTo = field(b, 'From\\s*(?:→|->)\\s*to') || (field(b, 'From|Initiator|Caller') && field(b, 'To|Receiver|Recipient'));
+  const fromTo = field(b, 'From\\s*(?:→|->)\\s*to') || /\bfrom\s*:?\s*\S.*?(?:→|->)\s*(?:to\s*:?\s*)?\S/i.test(firstLine(b)) || (field(b, 'From|Initiator|Caller') && field(b, 'To|Receiver|Recipient'));
   const request = field(b, 'Request|Goal|Task|What is needed[^|:]*');
   const reply = field(b, 'Reply required');
   const callback = field(b, 'Callback') || (/^#{1,3}\s*Callback\b/m.test(b) ? 'section' : null);

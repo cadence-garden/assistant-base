@@ -70,6 +70,8 @@ test('ticket channel', () => {
   assert.deepStrictEqual(ticket.check(lines), {ok: true, kind: 'request card', replyRequired: true});
   assert.match(send(lines.replace(/\nCallback:.*/, '')).reason, /Reply required \(or the Callback\)/);
   assert.deepStrictEqual(ticket.check(lines.replace(/\nCallback:.*/, '\nReply required: no')), {ok: true, kind: 'request card', replyRequired: false});
+  assert.deepStrictEqual(ticket.check('REQUEST CARD — from: Gardener → to: qa\nGoal: list the risks.\nCALLBACK (required): reply to the Gardener with the risks.'), {ok: true, kind: 'request card', replyRequired: true});
+  assert.match(ticket.check('REQUEST CARD — for qa\nGoal: list the risks.\nCALLBACK (required): reply with the risks.').why, /From → to/);
   assert.strictEqual(send('Question card. From: QA. Question: which browsers? sources_checked: handoff (read): no list.').decision, 'allow');
   assert.match(send('Question card. From: QA. Question: which browsers?').reason, /lacks sources_checked/);
   assert.strictEqual(send('Question: which browsers?\nsources_checked: handoff (read): no list.').decision, 'allow');
