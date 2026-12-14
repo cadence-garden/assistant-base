@@ -40,7 +40,7 @@ registers them with the garden owner's consent.
 - **Config.** `.cadence/hooks/config.json` is optional:
   - `parentChannel.askTools` and `parentChannel.fieldTools`: which tools and fields ask the person;
   - `ticketChannel.tools` and `ticketChannel.scope` (`all` or `delegates`);
-  - `rulesCard.lines`: project lines added to the card, which stays at most 10 lines;
+  - `rulesCard.writeChannel`, `rulesCard.commitIdentity` and `rulesCard.lines`: the garden's own lines on the delegate card (its write channel, its commit identity, anything else). Without them the card holds only the contract's generic rules. It stays at most 10 lines;
   - `identity`: `{name, text, turn?, startup?, entry?, layer?}`, the top assistant's identity. The layer that owns the top assistant registers it; without it `identity-anchor` does nothing.
 
 ## Public interface and compatibility

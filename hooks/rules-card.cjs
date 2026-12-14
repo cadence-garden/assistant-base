@@ -9,6 +9,17 @@ const {run, delegateOf, addContext, log, config, parentName} = require('./hook-l
 const HOOK = 'rules-card';
 const MAX_LINES = 10;
 
+// The card holds only the contract's generic rules. Garden-specific lines come from the garden's
+// config and are left out when it has none: rulesCard.writeChannel ("External writes go only
+// through <it>."), rulesCard.commitIdentity ("Commits: author <it>, no trailers.") and rulesCard.lines.
+function gardenLines(rc = {}) {
+  return [
+    ...(rc.writeChannel ? [`External writes go only through ${rc.writeChannel}.`] : []),
+    ...(rc.commitIdentity ? [`Commits: author ${rc.commitIdentity}, no trailers.`] : []),
+    ...(Array.isArray(rc.lines) ? rc.lines : []),
+  ];
+}
+
 function card(d, extra = []) {
   const lines = [
     `You are ${d.role}, a delegate of ${d.parent || 'your parent assistant'}; answer as ${d.role}, not as the top assistant. Delegate rules:`,
@@ -16,7 +27,6 @@ function card(d, extra = []) {
     '- Read the handoff and its sources before asking anything.',
     '- A question goes up as a question card: Question: <text> and sources_checked: <what you read>.',
     '- Work you hand on goes down as a Request card, with the Callback attached when a reply is required.',
-    '- External writes go only through the Publisher.',
     '- Reply with the Callback you were given, filled in: keep its heading and every field, and put your answer in place of each you-fill placeholder. A question goes separately, as its own question card.',
     '- Never end a turn "waiting" unless something real is running; otherwise finish or return the filled Callback.',
   ];
@@ -26,7 +36,7 @@ function card(d, extra = []) {
 function decide(input, delegate, cfg = {}) {
   if (!delegate) return {decision: 'pass', reason: 'top assistant'};
   return {decision: 'inject', reason: `${input.hook_event_name}${input.source ? ':' + input.source : ''}`,
-    text: card(delegate, ((cfg.rulesCard || {}).lines) || [])};
+    text: card(delegate, gardenLines(cfg.rulesCard))};
 }
 
 // Only injections and errors are logged; the top assistant leaves no trace here.
@@ -40,4 +50,4 @@ function main() {
 }
 if (require.main === module) main();
 
-module.exports = {main, decide, card, MAX_LINES};
+module.exports = {main, decide, card, gardenLines, MAX_LINES};

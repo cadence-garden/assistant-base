@@ -115,10 +115,15 @@ test('identity anchor: block at session start and after compaction, one short li
 
 test('rules card', () => {
   assert.strictEqual(rules.decide({hook_event_name: 'UserPromptSubmit'}, null).decision, 'pass');
-  const r = rules.decide({hook_event_name: 'SessionStart', source: 'compact'}, D, {rulesCard: {lines: ['Commits: identity X, no trailers.', 'a', 'b', 'c', 'd']}});
+  // Config absent: generic contract rules only, no write channel, no commit identity.
+  const bare = rules.decide({hook_event_name: 'UserPromptSubmit'}, D, {}).text;
+  for (const k of ['cards', 'sources_checked', 'Callback', 'waiting', 'Read the handoff']) assert.match(bare, new RegExp(k));
+  assert.doesNotMatch(bare, /External writes|Commits:|Publisher/);
+  // Config present: the garden's lines, within the card's limit.
+  const r = rules.decide({hook_event_name: 'SessionStart', source: 'compact'}, D, {rulesCard: {writeChannel: 'the Writer', commitIdentity: 'identity X', lines: ['a', 'b', 'c', 'd']}});
   assert.strictEqual(r.reason, 'SessionStart:compact');
   assert.ok(r.text.split('\n').length <= rules.MAX_LINES);
-  for (const k of ['cards', 'sources_checked', 'Callback', 'Publisher', 'waiting', 'identity X']) assert.match(r.text, new RegExp(k));
+  for (const k of ['cards', 'sources_checked', 'Callback', 'waiting', 'External writes go only through the Writer\\.', 'Commits: author identity X, no trailers\\.']) assert.match(r.text, new RegExp(k));
 });
 
 test('scripts: hook protocol, log line, fail open', () => {
