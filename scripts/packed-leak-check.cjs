@@ -2,7 +2,8 @@
 'use strict';
 // Packed-content leak class: the files `npm pack` would publish must not contain a GitHub
 // noreply address, a GitHub account id, a GitHub account URL other than cadence-garden, an
-// npm scope other than @cadence-garden, or an account name from .github/identity.json.
+// npm scope other than @cadence-garden, an account name from .github/identity.json, or a
+// letter of a non-Latin script (the products are English only).
 // Only the exact strings listed per file in .github/packed-allowlist.json are exempt, and each
 // must occur exactly the listed number of times in that file. Holds no names itself.
 // Usage: node scripts/packed-leak-check.cjs
@@ -29,6 +30,8 @@ function scan(text, {identity, allow = {}}) {
   add('account id', /\b\d{5,}\+[\w-]+@/g);
   for (const m of text.matchAll(/(?<![\w-])(?:[\w-]+\.)?github\.com[/:]([A-Za-z0-9-]+)/gi)) if (m[1].toLowerCase() !== 'cadence-garden' && !/^docs\.|^api\.|^raw\./i.test(m[0].replace(/^[^\w]*/, ''))) hits.push('GitHub account URL: ' + m[0]);
   for (const m of text.matchAll(/(?<![\w@.-])@([a-z0-9][\w.-]*)\/[a-z0-9]/gi)) if (m[1].toLowerCase() !== 'cadence-garden') hits.push('npm scope: @' + m[1]);
+  const foreign = [...text.matchAll(/(?![\p{Script=Latin}])\p{L}/gu)];
+  if (foreign.length) hits.push(`non-English script: ${foreign.length} letters, first at offset ${foreign[0].index}`);
   for (const {name, id} of accounts(identity)) {
     if (name) for (const m of text.matchAll(new RegExp('(?<![\\w-])' + name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?![\\w-])', 'gi'))) hits.push('account name: ' + m[0]);
     if (id) for (const m of text.matchAll(new RegExp('\\b' + id + '\\b', 'g'))) hits.push('account id: ' + m[0]);
