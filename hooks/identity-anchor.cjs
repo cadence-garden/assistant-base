@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 'use strict';
-// Hook · Identity anchor. Models give early context less weight than recent context, so the top
+// Hook - Identity anchor. Models give early context less weight than recent context, so the top
 // assistant's identity is restated where it is recent:
-//   - SessionStart (startup, resume, compact): the identity block — who you are, the startup
+//   - SessionStart (startup, resume, compact): the identity block - who you are, the startup
 //     resolution to run before the first substantive answer, and the instructions file;
 //   - UserPromptSubmit, top assistant only: one identity line of at most 25 words.
 // A delegate gets neither: its identity is in the rules card. At startup a delegate's marker is

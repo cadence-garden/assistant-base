@@ -53,7 +53,7 @@ test('parent channel', () => {
   assert.strictEqual(parent.decide({tool_name: 'X'}, D, {parentChannel: {askTools: ['X']}}).decision, 'redirect');
 });
 
-const REQ = (request, extra = '', reply = 'No') => `## Request card\n| Field | Value |\n|---|---|\n| From → to | a → b |\n| Request | ${request} |\n| Reply required | ${reply} |\n${extra}`;
+const REQ = (request, extra = '', reply = 'No') => `## Request card\n| Field | Value |\n|---|---|\n| From \u2192 to | a \u2192 b |\n| Request | ${request} |\n| Reply required | ${reply} |\n${extra}`;
 test('ticket channel', () => {
   const send = (message, d = D, cfg) => ticket.decide({tool_name: 'SendMessage', tool_input: {to: 'x', message}}, d, cfg);
   assert.strictEqual(send('just a note').decision, 'redirect');
@@ -65,14 +65,14 @@ test('ticket channel', () => {
   assert.strictEqual(send(REQ('Draft the plan.', '\n## Callback: resume `planner`\n**Return to:** planner', 'Yes')).decision, 'allow');
   assert.match(send(REQ('Which class for item 4?')).reason, /sources_checked/);
   assert.strictEqual(send(REQ('Which class for item 4?', 'sources_checked: handoff, file a')).decision, 'allow');
-  assert.match(send('## Request card\n| Request | x |').reason, /From → to \(or Initiator and Receiver\), Reply required/);
+  assert.match(send('## Request card\n| Request | x |').reason, /From \u2192 to \(or Initiator and Receiver\), Reply required/);
   // Layout is free: "Label: value" lines and one-paragraph cards carry the same fields.
-  const lines = 'Request card — planning\nInitiator: Assistant A\nReceiver: planner\nGoal: draft the plan.\nCallback: return once to A with the plan.';
+  const lines = 'Request card \u2014 planning\nInitiator: Assistant A\nReceiver: planner\nGoal: draft the plan.\nCallback: return once to A with the plan.';
   assert.deepStrictEqual(ticket.check(lines), {ok: true, kind: 'request card', replyRequired: true});
   assert.match(send(lines.replace(/\nCallback:.*/, '')).reason, /Reply required \(or the Callback\)/);
   assert.deepStrictEqual(ticket.check(lines.replace(/\nCallback:.*/, '\nReply required: no')), {ok: true, kind: 'request card', replyRequired: false});
-  assert.deepStrictEqual(ticket.check('REQUEST CARD — from: Gardener → to: qa\nGoal: list the risks.\nCALLBACK (required): reply to the Gardener with the risks.'), {ok: true, kind: 'request card', replyRequired: true});
-  assert.match(ticket.check('REQUEST CARD — for qa\nGoal: list the risks.\nCALLBACK (required): reply with the risks.').why, /From → to/);
+  assert.deepStrictEqual(ticket.check('REQUEST CARD \u2014 from: Gardener \u2192 to: qa\nGoal: list the risks.\nCALLBACK (required): reply to the Gardener with the risks.'), {ok: true, kind: 'request card', replyRequired: true});
+  assert.match(ticket.check('REQUEST CARD \u2014 for qa\nGoal: list the risks.\nCALLBACK (required): reply with the risks.').why, /From \u2192 to/);
   assert.strictEqual(send('Question card. From: QA. Question: which browsers? sources_checked: handoff (read): no list.').decision, 'allow');
   assert.match(send('Question card. From: QA. Question: which browsers?').reason, /lacks sources_checked/);
   assert.strictEqual(send('Question: which browsers?\nsources_checked: handoff (read): no list.').decision, 'allow');
@@ -83,7 +83,7 @@ test('ticket channel', () => {
   // in prose is not an unfilled field.
   const cb = '# Callback: resume `Gardener`\n**Return to:** Gardener\n**Result of the delegated work:** ';
   assert.strictEqual(send(cb + 'the rules said: put your answer in place of each `<you fill>` placeholder.').decision, 'allow');
-  assert.strictEqual(send(cb + 'done.\n**Outcome and limitations:** first send was redirected: "the Callback still has unfilled <… fill …> placeholders".').decision, 'allow');
+  assert.strictEqual(send(cb + 'done.\n**Outcome and limitations:** first send was redirected: "the Callback still has unfilled <\u2026 fill \u2026> placeholders".').decision, 'allow');
   assert.strictEqual(send(cb + '`<you fill>`').decision, 'redirect');
   assert.strictEqual(send(cb + 'done\n| Outcome | <you fill: outcome> |').decision, 'redirect');
   for (const text of [rules.card(D), ticket.decide({tool_name: 'SendMessage', tool_input: {to: 'x', message: 'hi'}}, D).message])

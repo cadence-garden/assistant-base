@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 'use strict';
-// Hook · Ticket channel (PreToolUse on the inter-assistant message tool). An assistant talks to
+// Hook - Ticket channel (PreToolUse on the inter-assistant message tool). An assistant talks to
 // another assistant only with cards:
-//   - a Request card (From → to or Initiator and Receiver, Request, Reply required); when a reply is required it carries the
+//   - a Request card (From -> to or Initiator and Receiver, Request, Reply required); when a reply is required it carries the
 //     Callback (a Callback row or section);
 //   - a filled Callback (no field still holding its placeholder);
 //   - a question card (JSON with request_id, question and sources_checked, or a "Question card"
@@ -25,7 +25,7 @@ const field = (body, name) => {
   return m ? m[1].replace(/\*\*/g, '').trim() : null;
 };
 const firstLine = b => (b.split('\n').find(l => l.trim()) || '').replace(/^[#\s*]+/, '');
-// A label anywhere in the text, for one-paragraph cards ("Question card. Question: … sources_checked: …").
+// A label anywhere in the text, for one-paragraph cards ("Question card. Question: ... sources_checked: ...").
 const inline = (body, name) => new RegExp(`(?:^|[\\s.;(|*])(?:${name})\\**\\s*:\\**\\s*\\S`, 'i').test(body);
 // Unfilled: a field whose whole value is still a placeholder such as `<you fill>`. Prose that
 // quotes a placeholder (a rule, an error text) is not a field value and does not count.
@@ -53,11 +53,11 @@ function questionCard(body) {
 // A Request card names sender and receiver, the request and whether a reply is due; when it is,
 // the Callback travels with it. A question inside a Request carries sources_checked.
 function requestCard(b) {
-  const fromTo = field(b, 'From\\s*(?:→|->)\\s*to') || /\bfrom\s*:?\s*\S.*?(?:→|->)\s*(?:to\s*:?\s*)?\S/i.test(firstLine(b)) || (field(b, 'From|Initiator|Caller') && field(b, 'To|Receiver|Recipient'));
+  const fromTo = field(b, 'From\\s*(?:\u2192|->)\\s*to') || /\bfrom\s*:?\s*\S.*?(?:\u2192|->)\s*(?:to\s*:?\s*)?\S/i.test(firstLine(b)) || (field(b, 'From|Initiator|Caller') && field(b, 'To|Receiver|Recipient'));
   const request = field(b, 'Request|Goal|Task|What is needed[^|:]*');
   const reply = field(b, 'Reply required');
   const callback = field(b, 'Callback') || (/^#{1,3}\s*Callback\b/m.test(b) ? 'section' : null);
-  const missing = [['From → to (or Initiator and Receiver)', fromTo], ['Request', request], ['Reply required (or the Callback)', reply || callback]].filter(([, v]) => !v).map(([n]) => n);
+  const missing = [['From \u2192 to (or Initiator and Receiver)', fromTo], ['Request', request], ['Reply required (or the Callback)', reply || callback]].filter(([, v]) => !v).map(([n]) => n);
   if (missing.length) return {ok: false, why: `the Request card lacks ${missing.join(', ')}`};
   if (request.includes('?') && !/sources[_ ]checked/i.test(b)) return {ok: false, why: 'the Request asks a question but carries no sources_checked'};
   const replyRequired = reply ? /^\W*yes\b/i.test(reply) : true;
@@ -94,8 +94,8 @@ function decide(input, delegate, cfg = {}) {
   const back = delegate ? ` to ${parentName(delegate)}` : '';
   return {decision: 'redirect', reason: c.why,
     message: `Assistants talk to each other only with cards: ${c.why}. Rewrite the body as a "## Request card" table ` +
-      '(From → to | Request | Reply required | Callback — attach the Callback when a reply is required; add sources_checked: <what you read> when you ask a question), ' +
-      `as a filled "# Callback: resume …", or as a question card, then send it again${back}. Templates: ${tpl}.`};
+      '(From \u2192 to | Request | Reply required | Callback \u2014 attach the Callback when a reply is required; add sources_checked: <what you read> when you ask a question), ' +
+      `as a filled "# Callback: resume \u2026", or as a question card, then send it again${back}. Templates: ${tpl}.`};
 }
 
 function main() {

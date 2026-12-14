@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 'use strict';
-// Hook · Rules card (UserPromptSubmit; SessionStart startup|compact). Context only; never blocks.
+// Hook - Rules card (UserPromptSubmit; SessionStart startup|compact). Context only; never blocks.
 // A delegate gets its communication rules in front of it at every turn, including a turn that a
 // message from another session starts (UserPromptSubmit fires for it) and after compaction.
-// Config (.cadence/hooks/config.json, optional): rulesCard.lines — project lines appended to the
+// Config (.cadence/hooks/config.json, optional): rulesCard.lines - project lines appended to the
 // card (for example a commit identity). The card stays at most 10 lines.
 const {run, delegateOf, addContext, log, config, parentName} = require('./hook-lib.cjs');
 const HOOK = 'rules-card';

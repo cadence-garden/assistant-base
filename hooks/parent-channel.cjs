@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 'use strict';
-// Hook · Parent-only channel (PreToolUse). A delegate asks only its parent assistant, never the
+// Hook - Parent-only channel (PreToolUse). A delegate asks only its parent assistant, never the
 // person: tools that put a question to the person are redirected to a Request card for the parent.
 // The top assistant (no delegate marker) is untouched: its parent is the person.
 // Config (.cadence/hooks/config.json, optional): parentChannel.askTools (tools that ask the person)
@@ -18,7 +18,7 @@ function decide(input, delegate, cfg = {}) {
   if (opts.askTools.includes(tool)) {
     return {decision: 'redirect', reason: `${tool} from delegate`,
       message: `You are a delegate (role=${delegate.role}): you ask only your parent, never the person. ` +
-        `Send this question to ${to} as a Request card via SendMessage ("## Request card" with From → to, Request, Reply required, ` +
+        `Send this question to ${to} as a Request card via SendMessage ("## Request card" with From \u2192 to, Request, Reply required, ` +
         'and sources_checked listing what you already read). Then continue the work that does not depend on the answer.'};
   }
   const fields = (opts.fieldTools || {})[tool];

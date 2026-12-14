@@ -8,7 +8,7 @@
 //   1. the session's recorded state (.cadence/hooks/sessions/<session>.json), written when the marker
 //      is first seen, so sessions without a stored transcript stay recognised;
 //   2. the marker line `Cadence delegate: role=<role> parent=<id>` opening the session's first prompt
-//      (after host wrappers such as <system-reminder> blocks or a "Background … Task:" preamble);
+//      (after host wrappers such as <system-reminder> blocks or a "Background ... Task:" preamble);
 //   3. the environment: CADENCE_DELEGATE=1 (role from CADENCE_ROLE, parent from CADENCE_PARENT).
 // A session with none of these is the top assistant, whose parent is the person.
 const fs = require('node:fs');
