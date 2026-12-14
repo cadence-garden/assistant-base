@@ -38,9 +38,20 @@ the missing part.
 
 ## The trace
 
-Return exactly one JSON object as the final message: `call_id`, `parent_call_id`,
-`execution_mode`, `identity` (`assistant`, `role_id`), `skill` (`id`, `source`),
-`context` (`profile_revision`, `modules`, `declared_reads`), `compute` (`model`,
-`effort`, `source`), `handoffs`, `terminal` and `blocked_reason`. `terminal` is
-`handed-off` when the work goes to others, `would-execute` when you own it (add a
-short `would` note), or `blocked`. Unknown values are `null`, never guessed.
+Return exactly one JSON object as the final message, with these keys and no others
+(`would` only with `would-execute`; unknown values are `null`, never guessed):
+
+```json
+{"call_id": "<from the envelope>", "parent_call_id": "<from the envelope, or null>",
+ "execution_mode": "test",
+ "identity": {"assistant": "<who you are>", "role_id": "<role id>"},
+ "skill": {"id": "<skill id or null>", "source": "<its file or null>"},
+ "context": {"profile_revision": "<revision or null>", "modules": ["<module id>"], "declared_reads": ["<path or command>"]},
+ "compute": {"model": "<resolved class or null>", "effort": "<resolved or null>", "source": "resolved|requested|unknown"},
+ "handoffs": [{"order": 1, "to_role": "<role id>", "skill_id": "<skill id or null>",
+   "ticket": "request|skill|question|callback", "inputs": ["<field name>"], "call_id": "<new id>"}],
+ "terminal": "handed-off|would-execute|blocked", "would": "<what you would do>", "blocked_reason": null}
+```
+
+`terminal` is `handed-off` when the work goes to others, `would-execute` when you own it,
+or `blocked` (with `blocked_reason`).
