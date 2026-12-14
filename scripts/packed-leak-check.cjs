@@ -3,7 +3,8 @@
 // Packed-content leak class: the files `npm pack` would publish must not contain a GitHub
 // noreply address, a GitHub account id, a GitHub account URL other than cadence-garden, an
 // npm scope other than @cadence-garden, or an account name from .github/identity.json.
-// Only the exact strings in .github/packed-allowlist.json are exempt. Holds no names itself.
+// Only the exact strings listed per file in .github/packed-allowlist.json are exempt, and each
+// must occur exactly the listed number of times in that file. Holds no names itself.
 // Usage: node scripts/packed-leak-check.cjs
 const {execFileSync} = require('node:child_process');
 const fs = require('node:fs');
@@ -16,14 +17,18 @@ function accounts(identity) {
     return {name: m[1], id: (/^(\d+)\+/.exec(m[2] || '') || [])[1] || null};
   });
 }
-function scan(text, {identity, allow}) {
-  for (const a of allow) text = text.split(a).join(' ');
+function scan(text, {identity, allow = {}}) {
   const hits = [];
+  for (const [a, count] of Object.entries(allow)) {
+    const n = text.split(a).length - 1;
+    if (n !== count) hits.push(`allowlist count: ${JSON.stringify(a)} occurs ${n} times, expected ${count}`);
+    text = text.split(a).join(' ');
+  }
   const add = (rule, re) => { for (const m of text.matchAll(re)) hits.push(rule + ': ' + m[0]); };
   add('noreply address', /[\w.+-]+@users\.noreply\.github\.com/gi);
   add('account id', /\b\d{5,}\+[\w-]+@/g);
-  for (const m of text.matchAll(/(?<![\w.-])github\.com\/([A-Za-z0-9-]+)/gi)) if (m[1].toLowerCase() !== 'cadence-garden') hits.push('GitHub account URL: ' + m[0]);
-  for (const m of text.matchAll(/(?<![\w@.\/-])@([a-z0-9][\w.-]*)\/[a-z0-9]/gi)) if (m[1].toLowerCase() !== 'cadence-garden') hits.push('npm scope: @' + m[1]);
+  for (const m of text.matchAll(/(?<![\w-])(?:[\w-]+\.)?github\.com[/:]([A-Za-z0-9-]+)/gi)) if (m[1].toLowerCase() !== 'cadence-garden' && !/^docs\.|^api\.|^raw\./i.test(m[0].replace(/^[^\w]*/, ''))) hits.push('GitHub account URL: ' + m[0]);
+  for (const m of text.matchAll(/(?<![\w@.-])@([a-z0-9][\w.-]*)\/[a-z0-9]/gi)) if (m[1].toLowerCase() !== 'cadence-garden') hits.push('npm scope: @' + m[1]);
   for (const {name, id} of accounts(identity)) {
     if (name) for (const m of text.matchAll(new RegExp('(?<![\\w-])' + name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?![\\w-])', 'gi'))) hits.push('account name: ' + m[0]);
     if (id) for (const m of text.matchAll(new RegExp('\\b' + id + '\\b', 'g'))) hits.push('account id: ' + m[0]);
@@ -36,12 +41,14 @@ function packedFiles(root) {
 }
 function check(root) {
   const read = f => JSON.parse(fs.readFileSync(path.join(root, '.github', f), 'utf8'));
-  const config = {identity: read('identity.json'), allow: read('packed-allowlist.json').exact};
-  if (!Array.isArray(config.allow) || config.allow.some(a => typeof a !== 'string' || a.length < 8)) throw Error('.github/packed-allowlist.json: exact must be a list of strings of at least 8 characters');
+  const identity = read('identity.json'), files = read('packed-allowlist.json').files || {};
+  for (const [file, list] of Object.entries(files)) for (const [a, n] of Object.entries(list)) if (a.length < 8 || !Number.isInteger(n) || n < 1) throw Error(`.github/packed-allowlist.json: ${file}: each entry is an exact string of at least 8 characters with a count of at least 1`);
+  const packed = packedFiles(root);
+  for (const file of Object.keys(files)) if (!packed.includes(file)) throw Error(`.github/packed-allowlist.json: ${file} is not a packed file`);
   const problems = [];
-  for (const f of packedFiles(root)) {
+  for (const f of packed) {
     let t; try { t = fs.readFileSync(path.join(root, f), 'utf8'); } catch { continue; }
-    for (const h of scan(t, config)) problems.push(f + ': ' + h);
+    for (const h of scan(t, {identity, allow: files[f]})) problems.push(f + ': ' + h);
   }
   return problems;
 }

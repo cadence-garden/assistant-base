@@ -1,6 +1,8 @@
 {
-  "note": "Exact strings exempt from the packed leak class (scripts/packed-leak-check.cjs). Add only reviewed, exact strings.",
-  "exact": [
-    "https://github.com/ufleming/cadence-patterns/blob/v0.5.0/patterns/13-write-through-the-publisher.md"
-  ]
+  "note": "Exact strings exempt from the packed leak class (scripts/packed-leak-check.cjs), per packed file, with the exact number of occurrences. Add only reviewed, exact strings.",
+  "files": {
+    "toolshed/payload/skills/publisher/publication-execute/SKILL.md": {
+      "https://github.com/ufleming/cadence-patterns/blob/v0.5.0/patterns/13-write-through-the-publisher.md": 1
+    }
+  }
 }

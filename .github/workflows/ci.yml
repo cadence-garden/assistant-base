@@ -13,6 +13,8 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
+          # The PR head, not GitHub's synthetic merge commit, so the identity gate checks real commits.
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
       - name: Commit identity (.github/identity.json)
         run: node scripts/identity-check.cjs --full
       - name: Packed content leak class (.github/packed-allowlist.json)
