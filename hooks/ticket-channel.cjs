@@ -4,7 +4,7 @@
 // another assistant only with cards:
 //   - a Request card (From → to or Initiator and Receiver, Request, Reply required); when a reply is required it carries the
 //     Callback (a Callback row or section);
-//   - a filled Callback (no `<… fill …>` placeholders left);
+//   - a filled Callback (no field still holding its placeholder);
 //   - a question card (JSON with request_id, question and sources_checked, or a "Question card"
 //     with Question and sources_checked fields).
 // Fields may be table rows or "Label: value" lines: the hook checks what a card carries, not its layout.
@@ -27,7 +27,15 @@ const field = (body, name) => {
 const firstLine = b => (b.split('\n').find(l => l.trim()) || '').replace(/^[#\s*]+/, '');
 // A label anywhere in the text, for one-paragraph cards ("Question card. Question: … sources_checked: …").
 const inline = (body, name) => new RegExp(`(?:^|[\\s.;(|*])(?:${name})\\**\\s*:\\**\\s*\\S`, 'i').test(body);
-const filled = b => !/<[^>\n]*\bfill\b[^>\n]*>/i.test(b);
+// Unfilled: a field whose whole value is still a placeholder such as `<you fill>`. Prose that
+// quotes a placeholder (a rule, an error text) is not a field value and does not count.
+const PLACEHOLDER = /^<[^>\n]*\bfill\b[^>\n]*>\.?$/i;
+const values = b => b.split('\n').flatMap(l => {
+  if (/^\s*\|/.test(l)) return l.split('|').slice(2, -1);
+  const m = /^[\s>*-]*\*\*[^*\n]+?:?\*\*:?\s*(.*)$/.exec(l) || /^[\s>-]*[A-Za-z][\w ,()'-]{0,60}:\s*(.*)$/.exec(l);
+  return m ? [m[1]] : [l];
+}).map(v => v.replace(/[`*]/g, '').trim());
+const filled = b => !values(b).some(v => PLACEHOLDER.test(v));
 
 function questionCard(body) {
   let j; try { j = JSON.parse(body); } catch { j = undefined; }
@@ -64,7 +72,7 @@ function check(body) {
   const head = firstLine(b);
   if (/^request card\b/i.test(head) || /^#{1,3}\s*Request card\b/mi.test(b)) return requestCard(b);
   if (/^callback\b/i.test(head) || /^#{1,3}\s*Callback\b/m.test(b)) {
-    if (!filled(b)) return {ok: false, why: 'the Callback still has unfilled <… fill …> placeholders'};
+    if (!filled(b)) return {ok: false, why: 'the Callback still has a field whose value is the you-fill placeholder'};
     if (!field(b, 'Result[^|:]*|Outcome[^|:]*') && !inline(b, 'Result[^|:\\n]{0,40}|Outcome[^|:\\n]{0,40}')) return {ok: false, why: 'the Callback has no Result or Outcome field'};
     return {ok: true, kind: 'callback'};
   }

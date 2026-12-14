@@ -22,8 +22,8 @@ distinct request IDs and a shared parent run ID.
 
 A card is defined by the fields it carries, not its layout: a table or `Label: value` lines.
 A Request card names sender and receiver (From → to, or Initiator and Receiver), the request
-and whether a reply is required; a filled Callback has its Result or Outcome and no `<… fill …>`
-left; a question card has the question and `sources_checked`.
+and whether a reply is required; a filled Callback has its Result or Outcome and no field whose
+value is still the you-fill placeholder; a question card has the question and `sources_checked`.
 
 A delegate's brief opens with the marker line `Cadence delegate: role=<role> parent=<id>`.
 The package's hooks (`hooks/hooks.json`) enforce the contract in the host and redirect a

@@ -17,7 +17,7 @@ function card(d, extra = []) {
     '- A question goes up as a question card: Question: <text> and sources_checked: <what you read>.',
     '- Work you hand on goes down as a Request card, with the Callback attached when a reply is required.',
     '- External writes go only through the Publisher.',
-    '- Reply with the Callback you were given, filled in: keep its heading and every field, replace each <you fill>. A question goes separately, as its own question card.',
+    '- Reply with the Callback you were given, filled in: keep its heading and every field, and put your answer in place of each you-fill placeholder. A question goes separately, as its own question card.',
     '- Never end a turn "waiting" unless something real is running; otherwise finish or return the filled Callback.',
   ];
   return [...lines, ...extra.map(l => `- ${String(l).replace(/^[-\s]+/, '')}`)].slice(0, MAX_LINES).join('\n');

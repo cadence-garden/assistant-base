@@ -74,6 +74,15 @@ test('ticket channel', () => {
   assert.match(send('Question card. From: QA. Question: which browsers?').reason, /lacks sources_checked/);
   assert.strictEqual(send('Callback: resume A (assignment 7). Result: three risks listed. Outcome: partial.').decision, 'allow');
   assert.match(send('# Callback: resume A\nthanks').reason, /no Result or Outcome/);
+  // Regressions from the Desktop stand: quoting the rules card's or the hook's own placeholder text
+  // in prose is not an unfilled field.
+  const cb = '# Callback: resume `Gardener`\n**Return to:** Gardener\n**Result of the delegated work:** ';
+  assert.strictEqual(send(cb + 'the rules said: put your answer in place of each `<you fill>` placeholder.').decision, 'allow');
+  assert.strictEqual(send(cb + 'done.\n**Outcome and limitations:** first send was redirected: "the Callback still has unfilled <… fill …> placeholders".').decision, 'allow');
+  assert.strictEqual(send(cb + '`<you fill>`').decision, 'redirect');
+  assert.strictEqual(send(cb + 'done\n| Outcome | <you fill: outcome> |').decision, 'redirect');
+  for (const text of [rules.card(D), ticket.decide({tool_name: 'SendMessage', tool_input: {to: 'x', message: 'hi'}}, D).message])
+    assert.strictEqual(ticket.check(cb + 'quoted: ' + text.replace(/\n/g, ' ')).ok, true, 'own text quoted in a Callback is accepted');
   assert.strictEqual(send('# Callback: resume `p`\n**Result:** done').decision, 'allow');
   assert.strictEqual(send('# Callback: resume\nResult: `<you fill: x>`').decision, 'redirect');
   assert.strictEqual(send(JSON.stringify({request_id: 'q1', question: 'Which?', sources_checked: [{source: 'handoff', state: 'read', finding: 'silent'}]})).decision, 'allow');
