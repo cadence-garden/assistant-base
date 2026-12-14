@@ -436,7 +436,7 @@
     {
       "path": "agents/base-assistant/context-map.json",
       "owner": "@cadence-garden/assistant-base",
-      "sha256": "4aedccb88294e517a9ed1ea162e38edec7c7bf78111e78ccb54d51cd82ac94f6"
+      "sha256": "1057fd8c7aca35ba8fe3d865697b238e6e1dbe40489065038925d4551a9e288b"
     },
     {
       "path": "agents/base-assistant/core.md",
