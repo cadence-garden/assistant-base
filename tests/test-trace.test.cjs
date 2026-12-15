@@ -75,7 +75,7 @@ test('trace terminal rules: blocked needs a reason and has no would, handed-off 
 });
 
 test('handoff inputs are field names only, never values', () => {
-  const h = {...trace().handoffs[0], inputs: ['goal: ship the stand']};
+  const h = {...trace().handoffs[0], inputs: ['goal: ship the release']};
   assert.ok(tt.traceProblems(trace({handoffs: [h]})).some(p => /field names only/.test(p)));
 });
 
