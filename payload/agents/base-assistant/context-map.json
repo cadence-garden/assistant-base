@@ -139,7 +139,7 @@
       {
         "layer": "public",
         "owner": "@cadence-garden/assistant-base",
-        "version": "0.1.11",
+        "version": "0.1.12",
         "sources": [
           "cadence-garden/assistant-base"
         ],

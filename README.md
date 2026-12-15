@@ -67,7 +67,8 @@ version.
 - **Garden settings:** the `cadence` section of the garden's `package.json`, plus the
   Gardener settings file `.cadence/custom/gardener/settings.json` (operating mode and
   usage guard, from 0.1.6). Custom modes live in
-  `.cadence/custom/gardener/modes/<id>.json`.
+  `.cadence/custom/gardener/modes/<id>.json`. The garden's own extension catalog is
+  `.cadence/custom/gardener/extensions.json` (from 0.1.12).
 - **Operating modes:** `accountable`, and custom modes that build on it through
   `extends` (from 0.1.6).
 - **Publisher formats:** the Publisher request, publication package and binding
