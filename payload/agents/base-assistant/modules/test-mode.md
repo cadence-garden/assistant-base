@@ -46,12 +46,14 @@ Return exactly one JSON object as the final message, with these keys and no othe
  "execution_mode": "test",
  "identity": {"assistant": "<who you are>", "role_id": "<role id>"},
  "skill": {"id": "<skill id or null>", "source": "<its file or null>"},
- "context": {"profile_revision": "<revision or null>", "modules": ["<module id>"], "declared_reads": ["<path or command>"]},
+ "context": {"profile_revision": "<revision or null>", "modules": ["<every module id the context receipt lists as loaded>"], "declared_reads": ["<path or command>"]},
  "compute": {"model": "<resolved class or null>", "effort": "<resolved or null>", "source": "resolved|requested|unknown"},
  "handoffs": [{"order": 1, "to_role": "<role id>", "skill_id": "<skill id or null>",
    "ticket": "request|skill|question|callback", "inputs": ["<field name>"], "call_id": "<new id>"}],
  "terminal": "handed-off|would-execute|blocked", "would": "<what you would do>", "blocked_reason": null}
 ```
 
+`context.modules` holds module IDs: the ones your context receipt reports as loaded, plus
+`base-assistant.test-mode`; never the context or operation IDs you requested.
 `terminal` is `handed-off` when the work goes to others, `would-execute` when you own it,
 or `blocked` (with `blocked_reason`).

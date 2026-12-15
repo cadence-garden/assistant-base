@@ -119,3 +119,8 @@ test('the context map loads the test-mode module on execution.test, and the core
   const module = fs.readFileSync(path.join(root, 'payload/agents/base-assistant/modules/test-mode.md'), 'utf8');
   assert.ok(Buffer.byteLength(module) <= map.budget.maxModuleBytes);
 });
+
+test('the test-mode module says context.modules holds the loaded module IDs, not the requested context IDs', () => {
+  const module = fs.readFileSync(path.join(root, 'payload/agents/base-assistant/modules/test-mode.md'), 'utf8');
+  assert.match(module, /`context\.modules` holds module IDs: the ones your context receipt reports as loaded/);
+});

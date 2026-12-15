@@ -471,7 +471,7 @@
     {
       "path": "agents/base-assistant/modules/test-mode.md",
       "owner": "@cadence-garden/assistant-base",
-      "sha256": "a547889649cc063da08caffdafacf3323c0c3e9ad2073548150170235f873df9"
+      "sha256": "741365a3789f4e62e53c9458b095e3d1deab891f840c0aeac803d3acb9a82095"
     },
     {
       "path": "cadence-patterns/concepts/assistant.md",
