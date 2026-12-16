@@ -30,6 +30,7 @@ registers them with the garden owner's consent.
 | Hook | Event | What it does |
 |---|---|---|
 | `parent-channel` | PreToolUse: `AskUserQuestion`, `mcp__ccd_turn__wrap_up` | In a delegate session, redirects a question to the person into a Request card for the parent. |
+| `owner-ask-gate` | PreToolUse: `AskUserQuestion`, `mcp__ccd_turn__wrap_up` | For the top assistant, denies a question that offers its own work (add, fix, build, implement, improve, check, update, in English or Russian) as "yes or later" or "now or later" and names nothing only the person holds: credentials, a second factor or sign-in, a payment, a go-ahead the host enforces (release, run, publish, merge), an account or access setting, a product decision, private facts. A choice between real alternatives passes. The reason carries the pre-ask checklist. |
 | `ticket-channel` | PreToolUse: `SendMessage` | Lets through only a Request card (with the Callback when a reply is required), a filled Callback or a question card; a question carries `sources_checked`. |
 | `rules-card` | UserPromptSubmit; SessionStart `startup`, `resume`, `compact` | Puts the delegate's identity and communication rules in its context at every turn. |
 | `identity-anchor` | SessionStart `startup`, `resume`, `compact`; UserPromptSubmit | Restates the top assistant's registered identity: at session start and after compaction the identity block (who it is, the startup resolution to run first, the instructions file); at each turn one line of at most 25 words. Not for delegates. |
@@ -39,6 +40,7 @@ registers them with the garden owner's consent.
 - **Log.** Every decision is one JSON line in `.cadence/hooks/events.jsonl` with time, hook, session, decision and reason.
 - **Config.** `.cadence/hooks/config.json` is optional:
   - `parentChannel.askTools` and `parentChannel.fieldTools`: which tools and fields ask the person;
+  - `ownerAskGate.off` (true disables the gate) and `ownerAskGate.ownerHeld` (extra regular-expression sources that mark an item the person holds);
   - `ticketChannel.tools` and `ticketChannel.scope` (`all` or `delegates`);
   - `rulesCard.writeChannel`, `rulesCard.commitIdentity` and `rulesCard.lines`: the garden's own lines on the delegate card (its write channel, its commit identity, anything else). Without them the card holds only the contract's generic rules. It stays at most 10 lines;
   - `identity`: `{name, text, turn?, startup?, entry?, layer?}`, the top assistant's identity. The layer that owns the top assistant registers it; without it `identity-anchor` does nothing.
