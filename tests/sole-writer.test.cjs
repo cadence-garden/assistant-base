@@ -12,8 +12,10 @@ const sw = require('../hooks/sole-writer.cjs');
 
 const CFG = {soleWriter: {writerSessions: ['local_writer']}, rulesCard: {writeChannel: 'the Writer (session local_writer)'}};
 const ENV = {CLAUDE_CODE_HOST_SESSION_ID: 'local_other'};
-const bash = (command, extra = {}) => ({session_id: 'S1', tool_name: 'Bash', tool_input: {command}, ...extra});
-const ps = command => ({session_id: 'S1', tool_name: 'PowerShell', tool_input: {command}});
+// Commands run in an empty directory, so a named remote resolves to nothing (the checkout's own remotes differ by host).
+const NO_REPO = fs.mkdtempSync(path.join(os.tmpdir(), 'sole-writer-norepo-'));
+const bash = (command, extra = {}) => ({session_id: 'S1', tool_name: 'Bash', tool_input: {command}, cwd: NO_REPO, ...extra});
+const ps = command => ({session_id: 'S1', tool_name: 'PowerShell', tool_input: {command}, cwd: NO_REPO});
 const mcp = name => ({session_id: 'S1', tool_name: name, tool_input: {}});
 const decision = (input, cfg = CFG, env = ENV, delegate = null) => sw.decide(input, delegate, cfg, env).decision;
 const enc = s => Buffer.from(s, 'utf16le').toString('base64');
