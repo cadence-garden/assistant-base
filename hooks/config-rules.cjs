@@ -99,6 +99,20 @@ function setWriter(cfg, {sessions = [], add = false, remove = [], clear = false}
   return next;
 }
 
+// Plain settings the person may set: the delegate card lines and channel settings, the redirect
+// target and governed MCP servers. Waivers, the writer pin and layer-registered keys have their own paths.
+const SETTABLE = /^(rulesCard|parentChannel|ticketChannel)(\.\w+)?$|^soleWriter\.(channel|mcpServers)$/;
+
+function setKey(cfg, key, value) {
+  if (!SETTABLE.test(key)) throw new Error(`${key} is not a plain setting; settable: rulesCard[.x], parentChannel[.x], ticketChannel[.x], soleWriter.channel, soleWriter.mcpServers (waivers and the writer have their own subcommands)`);
+  const next = clone(cfg);
+  const parts = key.split('.');
+  if (parts.length === 1) { if (value === undefined) delete next[key]; else next[key] = value; return next; }
+  const s = section(next, key);
+  if (value === undefined) delete s[parts[1]]; else s[parts[1]] = value;
+  return next;
+}
+
 function addWaiver(cfg, key, {pattern, expires, reason} = {}, now = new Date()) {
   const kind = WAIVERS[key];
   if (!kind) throw new Error(`no waiver ${key}; waivers: ${Object.keys(WAIVERS).join(', ')}`);
@@ -153,4 +167,4 @@ function protectedLabel(target, root, {destructive = false, env = process.env} =
   return null;
 }
 
-module.exports = {MAX_DAYS, WAIVERS, waiverProblem, switchOn, patterns, activeWaivers, configProblems, setWriter, addWaiver, removeWaiver, protectedPaths, protectedLabel, HOOKS_DIR};
+module.exports = {MAX_DAYS, WAIVERS, SETTABLE, setKey, waiverProblem, switchOn, patterns, activeWaivers, configProblems, setWriter, addWaiver, removeWaiver, protectedPaths, protectedLabel, HOOKS_DIR};

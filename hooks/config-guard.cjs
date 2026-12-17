@@ -27,7 +27,15 @@ const DEST = new Set(['cp', 'install', 'rsync', 'ln', 'copy', 'copy-item', 'cpi'
 const INLINE = {node: ['-e', '--eval', '-p', '--print'], deno: ['eval'], bun: ['-e', '--eval'], python: ['-c'], python3: ['-c'], py: ['-c'], perl: ['-e', '-E'], ruby: ['-e']};
 const CODE_WRITE = /(writeFile|appendFile|createWriteStream|\brmSync|\brm\(|unlink|rename|copyFile|cpSync|truncate|write_text|write_bytes|shutil\.(copy\w*|move|rmtree)|os\.(remove|replace|rename|unlink)|open\([^)]*['"][wax+]|Set-Content|Out-File|\.write\()/;
 const PATH_TEXT = /[^\s'"`;,()[\]{}]*(\.cadence[\/\\]+hooks[^\s'"`;,()[\]{}]*|\.claude[\/\\]+settings(\.local)?\.json)/gi;
-const OWNER_ONLY = /\bhooks\s+(remove\b|config\s+(?!(show|check|status)\b)\S+)/i;
+// The owner-only subcommands, as separate arguments (a quoted message that mentions them is one word).
+function ownerOnly(words) {
+  for (let i = 0; i < words.length - 1; i++) {
+    if (words[i] !== 'hooks') continue;
+    if (words[i + 1] === 'remove') return 'hooks remove';
+    if (words[i + 1] === 'config' && words[i + 2] && !['show', 'check', 'status'].includes(words[i + 2])) return `hooks config ${words[i + 2]}`;
+  }
+  return null;
+}
 
 const positional = args => args.filter(a => !a.startsWith('-') || /^-[\\/]/.test(a));
 
@@ -71,8 +79,8 @@ function targetsOf(input, root) {
     const here = c.cwd || cwd;
     for (const r of c.redirects || []) if (r.out) add(protectedLabel(hostPath(here, r.target), root), 'redirection');
     if (!c.p) continue;
-    const words = c.words.join(' ');
-    if (OWNER_ONLY.test(words)) add('the owner-only hooks command', words.match(OWNER_ONLY)[0]);
+    const owner = ownerOnly(c.words);
+    if (owner) add('the owner-only hooks command', owner);
     const args = positional(c.args);
     if (ANY_ARG.has(c.p)) for (const a of args) add(protectedLabel(hostPath(here, a.replace(/[*?].*$/, '') || '.'), root, {destructive: DESTRUCTIVE.has(c.p)}), c.p);
     if (DEST.has(c.p)) {

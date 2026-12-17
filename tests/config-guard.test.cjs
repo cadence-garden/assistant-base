@@ -57,6 +57,7 @@ const DENY = [
   ['owner-only hooks config', bash('npx some-cli hooks config writer --session local_x')],
   ['owner-only hooks config waiver', bash('npm run tool -- hooks config waiver add soleWriter.off --expires 2026-12-31 --reason x')],
   ['owner-only hooks remove', bash('npx some-cli hooks remove --yes')],
+  ['owner-only hooks config set', bash('npx some-cli hooks config set rulesCard.writeChannel \'"the Writer"\'')],
   ['PowerShell Set-Content', ps("Set-Content .cadence/hooks/config.json '{}'")],
   ['PowerShell Out-File', ps("'{}' | Out-File -FilePath .claude\\settings.json")],
   ['PowerShell Remove-Item', ps('Remove-Item -Recurse -Force .cadence\\hooks')],
@@ -75,7 +76,8 @@ const PASS = [
   ['node reads the log, writes elsewhere', bash("node -e \"const e=require('fs').readFileSync('.cadence/hooks/events.jsonl','utf8'); require('fs').writeFileSync('out.txt', e)\"")],
   ['script reads the log, writes elsewhere', bash('node reader.cjs')],
   ['hooks install', bash('npx some-cli hooks install --yes')],
-  ['hooks status and config show', bash('npx some-cli hooks status && npx some-cli hooks config show')],
+  ['hooks status and config show', bash('npx some-cli hooks status && npx some-cli hooks config show && npx some-cli hooks config')],
+  ['commit message names the command', bash('git commit -m "0.1.15: hooks config - the person pins the writer; hooks remove stays owner-only"')],
   ['redirect elsewhere', bash('npm test > test.log 2>&1')],
   ['echo mentions the file', bash('echo "edit .cadence/hooks/config.json by hand"')],
   ['PowerShell Get-Content', ps('Get-Content .cadence/hooks/config.json | ConvertFrom-Json')],
@@ -135,6 +137,9 @@ test('rules: owner-run changes are pure and validated', () => {
   const off = rules.addWaiver(base, 'ownerAskGate.off', {expires: '2026-12-31', reason: 'r'}, now);
   assert.deepStrictEqual(off.ownerAskGate.off, {expires: '2026-12-31', reason: 'r'});
   assert.strictEqual(rules.removeWaiver(off, 'ownerAskGate.off').ownerAskGate.off, undefined);
+  assert.deepStrictEqual(rules.setKey(base, 'rulesCard.writeChannel', 'the Writer').rulesCard, {writeChannel: 'the Writer'});
+  assert.strictEqual(rules.setKey({rulesCard: {a: 1}}, 'rulesCard', undefined).rulesCard, undefined, 'unset');
+  for (const k of ['soleWriter.writerSessions', 'soleWriter.off', 'identity', 'configGuard.ownerCommand']) assert.throws(() => rules.setKey(base, k, 'x'), /not a plain setting/, k);
   assert.deepStrictEqual(rules.removeWaiver(w, 'soleWriter.allow', {pattern: '^gh pr view'}).soleWriter.allow, []);
 });
 
