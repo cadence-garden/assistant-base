@@ -138,6 +138,7 @@ const WSL_VAL = new Set(['-d', '--distribution', '-u', '--user', '--cd']);
 function hostPath(base, p) {
   let q = String(p || '');
   if (process.platform === 'win32') q = q.replace(/^\/([a-zA-Z])(\/|$)/, (m, d) => d.toUpperCase() + ':/');
+  else q = q.replace(/\\/g, '/'); // PowerShell takes \ as a separator on every platform
   if (q === '~' || q.startsWith('~/')) q = require('node:os').homedir() + q.slice(1);
   return path.resolve(base || process.cwd(), q);
 }
