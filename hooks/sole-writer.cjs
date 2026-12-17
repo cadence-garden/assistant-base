@@ -12,145 +12,25 @@
 // $(...) and backtick substitutions, bash -c / pwsh -Command / cmd /c / eval strings, heredocs
 // fed to a shell, extra spaces and quoted or path-qualified program names. Read-only commands pass.
 // This is a speed bump, not a credential boundary: a script that calls the API itself passes.
-// Config (.cadence/hooks/config.json, key soleWriter; the hook is inactive until a writer is named):
+// Config (.cadence/hooks/config.json, key soleWriter; the hook is inactive until a writer is named;
+// the person sets it from their own terminal, config-guard keeps assistants from changing it):
 //   writerSessions  session ids of the writer: the host session id (CLAUDE_CODE_HOST_SESSION_ID)
-//                   or the hook input's session_id;
-//   writerRoles     delegate roles (from the delegate marker) that are writers;
+//                   or the hook input's session_id. A role is not accepted: a session declares
+//                   its own role, so any session could claim it;
 //   channel         the redirect target named in the denial (default: rulesCard.writeChannel);
-//   allow           regular-expression sources; a write whose command text matches one passes;
+//   allow           waivers [{pattern, expires, reason}]; a write whose command text matches passes;
 //   mcpServers      regular-expression sources for MCP server names to govern (default: github);
-//   off             true disables the hook.
+//   off             waiver {expires, reason} that disables the hook until it expires.
+// Waivers without expires and reason, or past their date, are ignored (config-rules.cjs).
 const fs = require('node:fs');
 const path = require('node:path');
-const {run, delegateOf, deny, log, config} = require('./hook-lib.cjs');
+const {run, deny, log, config} = require('./hook-lib.cjs');
+const {parseScript, expand, hostPath} = require('./shell-parse.cjs');
+const {switchOn, patterns} = require('./config-rules.cjs');
 const HOOK = 'sole-writer';
-const MAX_DEPTH = 4;
 
-// ---- Shell parsing: a list of simple commands {words, bodies}; bodies are heredoc and herestring
-// texts attached to the command that reads them. Substitutions and subshells become commands too.
-function parseScript(src, mode = 'bash') {
-  const P = {src: String(src || ''), i: 0, mode};
-  const out = [];
-  parseList(P, null, out);
-  return out;
-}
-
-function readHeredocs(P, pending) {
-  for (const h of pending) {
-    let body = '';
-    while (P.i < P.src.length) {
-      let end = P.src.indexOf('\n', P.i);
-      if (end < 0) end = P.src.length;
-      const line = P.src.slice(P.i, end);
-      P.i = end + 1;
-      const cmp = (h.strip ? line.replace(/^\t+/, '') : line).replace(/\r$/, '');
-      if (cmp === h.delim) break;
-      body += line + '\n';
-    }
-    h.cmd.bodies.push(body);
-  }
-}
-
-function parseList(P, close, out) {
-  const s = P.src;
-  let cmd = {words: [], bodies: []};
-  let word = null;
-  let redirect = false; // the next word is a redirection target
-  let hereString = false; // the next word is a herestring body
-  let pending = []; // heredocs declared on this line
-  const endWord = () => {
-    if (word === null) return;
-    if (hereString) { cmd.bodies.push(word); hereString = false; }
-    else if (redirect) redirect = false;
-    else cmd.words.push(word);
-    word = null;
-  };
-  const endCmd = () => { endWord(); if (cmd.words.length || cmd.bodies.length) out.push(cmd); cmd = {words: [], bodies: []}; };
-  const sub = () => { const inner = []; parseList(P, ')', inner); out.push(...inner); };
-  while (P.i < s.length) {
-    const c = s[P.i];
-    if (close && c === close) { P.i++; endCmd(); return; }
-    if (c === '\n') { P.i++; const keep = pending; pending = []; endCmd(); if (keep.length) readHeredocs(P, keep); continue; }
-    if (c === ' ' || c === '\t' || c === '\r') { P.i++; endWord(); continue; }
-    if (c === '#' && word === null) { while (P.i < s.length && s[P.i] !== '\n') P.i++; continue; }
-    if (c === ';' || c === '|' || (c === '&' && word === null) || (c === '&' && s[P.i + 1] === '&')) {
-      while (P.i < s.length && /[;|&]/.test(s[P.i])) P.i++;
-      endCmd(); continue;
-    }
-    if (c === '&') { P.i++; endCmd(); continue; }
-    if (c === '(' && word === null) { P.i++; endCmd(); sub(); continue; }
-    if (c === ')' && !close) { P.i++; endCmd(); continue; }
-    if ((c === '{' || c === '}') && word === null) { P.i++; endCmd(); continue; }
-    if (c === '<' || c === '>') {
-      if (word !== null && /^\d+$/.test(word)) word = null; else endWord();
-      if ((c === '<' || c === '>') && s[P.i + 1] === '(') { P.i += 2; sub(); continue; }
-      if (s.startsWith('<<<', P.i)) { P.i += 3; hereString = true; continue; }
-      if (s.startsWith('<<', P.i)) {
-        P.i += 2;
-        const strip = s[P.i] === '-';
-        if (strip) P.i++;
-        while (s[P.i] === ' ' || s[P.i] === '\t') P.i++;
-        let delim = '';
-        while (P.i < s.length && !/[\s;|&<>()]/.test(s[P.i])) { if (s[P.i] !== '\'' && s[P.i] !== '"' && s[P.i] !== '\\') delim += s[P.i]; P.i++; }
-        pending.push({delim, strip, cmd});
-        continue;
-      }
-      let amp = false;
-      while (P.i < s.length && /[<>&|]/.test(s[P.i])) { amp = s[P.i] === '&'; P.i++; }
-      if (amp) { while (P.i < s.length && /[\d-]/.test(s[P.i])) P.i++; } else redirect = true;
-      continue;
-    }
-    if (c === '\'') {
-      P.i++;
-      let t = '';
-      while (P.i < s.length) {
-        if (s[P.i] === '\'') { if (P.mode === 'pwsh' && s[P.i + 1] === '\'') { t += '\''; P.i += 2; continue; } P.i++; break; }
-        t += s[P.i++];
-      }
-      word = (word || '') + t; continue;
-    }
-    if (c === '"') {
-      P.i++;
-      let t = '';
-      while (P.i < s.length && s[P.i] !== '"') {
-        const d = s[P.i];
-        if (P.mode === 'bash' && d === '\\' && /[$`"\\\n]/.test(s[P.i + 1] || '')) { t += s[P.i + 1]; P.i += 2; continue; }
-        if (P.mode === 'pwsh' && d === '`') { t += s[P.i + 1] || ''; P.i += 2; continue; }
-        if (d === '$' && s[P.i + 1] === '(') { P.i += 2; sub(); t += '$()'; continue; }
-        if (P.mode === 'bash' && d === '`') { P.i++; backtick(P, out); t += '$()'; continue; }
-        t += d; P.i++;
-      }
-      P.i++;
-      word = (word || '') + t; continue;
-    }
-    if (c === '$' && s[P.i + 1] === '(') { P.i += 2; sub(); word = (word || '') + '$()'; continue; }
-    if (P.mode === 'bash' && c === '`') { P.i++; backtick(P, out); word = (word || '') + '$()'; continue; }
-    if (P.mode === 'bash' && c === '\\') { if (s[P.i + 1] === '\n') { P.i += 2; continue; } word = (word || '') + (s[P.i + 1] || ''); P.i += 2; continue; }
-    if (P.mode === 'pwsh' && c === '`') { if (s[P.i + 1] === '\n' || s[P.i + 1] === '\r') { P.i += 2; continue; } word = (word || '') + (s[P.i + 1] || ''); P.i += 2; continue; }
-    word = (word || '') + c; P.i++;
-  }
-  const keep = pending;
-  endCmd();
-  if (keep.length) readHeredocs(P, keep);
-}
-
-function backtick(P, out) {
-  let t = '';
-  while (P.i < P.src.length && P.src[P.i] !== '`') { if (P.src[P.i] === '\\' && P.src[P.i + 1] === '`') { t += '`'; P.i += 2; continue; } t += P.src[P.i++]; }
-  P.i++;
-  out.push(...parseScript(t, 'bash'));
-}
 
 // ---- Classification.
-const prog = w => String(w || '').replace(/^.*[\/\\]/, '').toLowerCase().replace(/\.(exe|cmd|bat|ps1)$/, '');
-const ASSIGN = /^[A-Za-z_][A-Za-z0-9_]*=/;
-const KEYWORDS = new Set(['do', 'then', 'else', 'elif', 'if', 'while', 'until', '!', 'time']);
-const SHELLS = new Set(['bash', 'sh', 'zsh', 'dash', 'ksh', 'ash']);
-const PWSH = new Set(['pwsh', 'powershell']);
-const SIMPLE_WRAPPERS = new Set(['sudo', 'doas', 'nohup', 'time', 'command', 'exec', 'nice', 'stdbuf', 'unbuffer', 'chronic', 'caffeinate', 'start-process']);
-const WRAPPER_VAL = new Set(['-n', '-u', '-g', '-C', '-p', '-o', '-e', '-i', '-FilePath']);
-const XARGS_VAL = new Set(['-I', '-i', '-n', '-P', '-L', '-l', '-d', '-s', '-a', '-E', '-e', '--max-args', '--max-procs', '--delimiter', '--arg-file', '--replace', '--max-lines']);
-const WSL_VAL = new Set(['-d', '--distribution', '-u', '--user', '--cd']);
 
 const GH = {
   pr: {writes: ['create', 'merge', 'edit', 'comment', 'close', 'reopen', 'ready', 'review', 'lock', 'unlock', 'update-branch', 'revert']},
@@ -237,13 +117,6 @@ function gh(args, bodies, ctx, words) {
   return write ? [W(`gh ${group} ${verb}`, words)] : [];
 }
 
-// A path as the shell gives it (Git Bash /c/... on Windows), resolved against a directory.
-function hostPath(base, p) {
-  let q = String(p || '');
-  if (process.platform === 'win32') q = q.replace(/^\/([a-zA-Z])(\/|$)/, (m, d) => d.toUpperCase() + ':/');
-  if (q === '~' || q.startsWith('~/')) q = require('node:os').homedir() + q.slice(1);
-  return path.resolve(base || process.cwd(), q);
-}
 
 const isLocalUrl = u => LOCAL_REMOTE.test(u) || !u.includes(':');
 
@@ -331,89 +204,16 @@ function http(p, args, words) {
   return write ? [W(`${p} ${m || 'POST'} to an API host`, words)] : [];
 }
 
-function analyze(src, mode, ctx, depth = 0) {
-  if (depth > MAX_DEPTH) return [];
-  const local = {...ctx};
-  return parseScript(src, mode).flatMap(c => analyzeCommand(c, mode, local, depth));
-}
-
-function analyzeCommand({words, bodies}, mode, ctx, depth) {
-  const w = words.slice();
-  for (let guard = 0; guard < 12 && w.length; guard++) {
-    const p = prog(w[0]);
-    if (ASSIGN.test(w[0]) || KEYWORDS.has(w[0])) { w.shift(); continue; }
-    if (/^\$[\w:]+$/.test(w[0]) && /^[+.]?=$/.test(w[1] || '')) { w.splice(0, 2); continue; } // PowerShell: $x = command
-    if (/^\$[\w:]+[+.]?=$/.test(w[0])) { w.shift(); continue; }
-    if (p === 'env') {
-      w.shift();
-      while (w.length && (w[0].startsWith('-') || ASSIGN.test(w[0]))) {
-        const f = w.shift();
-        if (f === '-S' || f === '--split-string') return analyze(w.join(' '), 'bash', ctx, depth + 1);
-        if (['-u', '--unset', '-C', '--chdir'].includes(f)) w.shift();
-      }
-      continue;
-    }
-    if (SIMPLE_WRAPPERS.has(p)) {
-      w.shift();
-      while (w.length && w[0].startsWith('-')) { const f = w.shift(); if (WRAPPER_VAL.has(f) && w.length > 1) w.shift(); }
-      continue;
-    }
-    if (p === 'timeout') {
-      w.shift();
-      while (w.length && w[0].startsWith('-')) { const f = w.shift(); if (['-s', '--signal', '-k', '--kill-after'].includes(f)) w.shift(); }
-      w.shift();
-      continue;
-    }
-    if (p === 'xargs') {
-      w.shift();
-      while (w.length && w[0].startsWith('-')) { const f = w.shift(); if (XARGS_VAL.has(f)) w.shift(); }
-      continue;
-    }
-    if (p === 'wsl') {
-      w.shift();
-      while (w.length && w[0].startsWith('-')) { const f = w.shift(); if (WSL_VAL.has(f)) w.shift(); if (f === '--' || f === '-e' || f === '--exec') break; }
-      continue;
-    }
-    break;
-  }
-  if (!w.length) return [];
-  const p = prog(w[0]);
-  const args = w.slice(1);
-  if (SHELLS.has(p)) {
-    const ci = args.findIndex(a => /^-[a-zA-Z]*c[a-zA-Z]*$/.test(a));
-    if (ci >= 0 && args[ci + 1] !== undefined) return analyze(args[ci + 1], 'bash', ctx, depth + 1);
-    if (!args.some(a => !a.startsWith('-'))) return bodies.flatMap(b => analyze(b, 'bash', ctx, depth + 1));
-    return [];
-  }
-  if (PWSH.has(p)) {
-    for (let i = 0; i < args.length; i++) {
-      const a = args[i].toLowerCase();
-      if (/^-(e|ec|enc|encodedcommand|en|enco|encod|encode|encoded|encodedc\w*)$/.test(a) && args[i + 1]) {
-        let text = '';
-        try { text = Buffer.from(args[i + 1], 'base64').toString('utf16le'); } catch { /* unreadable */ }
-        return analyze(text, 'pwsh', ctx, depth + 1);
-      }
-      if (/^-(c|co|com|comm|comma|comman|command)$/.test(a)) return analyze(args.slice(i + 1).join(' '), 'pwsh', ctx, depth + 1);
-    }
-    if (!args.some(a => !a.startsWith('-'))) return bodies.flatMap(b => analyze(b, 'pwsh', ctx, depth + 1));
-    return [];
-  }
-  if (['cd', 'pushd', 'chdir', 'set-location', 'sl'].includes(p)) {
-    const to = args.filter(a => !a.startsWith('-'))[0];
-    if (to) ctx.cwd = hostPath(ctx.cwd, to);
-    return [];
-  }
-  if (p === 'cmd') {
-    const ci = args.findIndex(a => /^\/[ck]$/i.test(a));
-    return ci >= 0 ? analyze(args.slice(ci + 1).join(' '), 'bash', ctx, depth + 1) : [];
-  }
-  if (p === 'eval' || p === 'invoke-expression' || p === 'iex') return analyze(args.join(' '), mode, ctx, depth + 1);
-  if (p === 'gh') return gh(args, bodies, ctx, w);
-  if (p === 'git') return git(args, w, ctx);
-  if (['npm', 'pnpm', 'yarn', 'bun'].includes(p)) return pkgManager(p, args, w);
-  if (HTTP.has(p)) return http(p, args, w);
+function classify(c) {
+  const ctx = {cwd: c.cwd};
+  if (c.p === 'gh') return gh(c.args, c.bodies, ctx, c.words);
+  if (c.p === 'git') return git(c.args, c.words, ctx);
+  if (['npm', 'pnpm', 'yarn', 'bun'].includes(c.p)) return pkgManager(c.p, c.args, c.words);
+  if (HTTP.has(c.p)) return http(c.p, c.args, c.words);
   return [];
 }
+
+const analyze = (src, mode, ctx) => expand(src, mode, ctx).flatMap(classify);
 
 // The outward writes a tool call would make: [{kind, text}].
 function writesOf(input, opts = {}) {
@@ -432,21 +232,20 @@ function writesOf(input, opts = {}) {
   return [];
 }
 
-function decide(input, delegate, cfg = {}, env = process.env) {
+function decide(input, cfg = {}, env = process.env, now = new Date()) {
   const opts = cfg.soleWriter || {};
-  if (opts.off === true) return {decision: 'pass', reason: 'hook off in config'};
-  const sessions = opts.writerSessions || [];
-  const roles = opts.writerRoles || [];
-  if (!sessions.length && !roles.length) return {decision: 'pass', reason: 'no writer configured'};
+  if (switchOn(cfg, 'soleWriter.off', now)) return {decision: 'pass', reason: 'hook off by waiver'};
+  const sessions = Array.isArray(opts.writerSessions) ? opts.writerSessions : [];
+  if (!sessions.length) return {decision: 'pass', reason: 'no writer configured'};
   const writes = writesOf(input, opts);
   if (!writes.length) return {decision: 'pass', reason: 'no outward write'};
   const ids = [env.CLAUDE_CODE_HOST_SESSION_ID, input.session_id].filter(Boolean);
   const kinds = writes.map(x => x.kind);
-  const dlg = typeof delegate === 'function' ? delegate() : delegate;
-  if (ids.some(id => sessions.includes(id)) || (dlg && roles.includes(dlg.role))) return {decision: 'allow', reason: 'sole writer', writes: kinds};
-  const allow = (opts.allow || []).flatMap(s => { try { return [new RegExp(s, 'i')]; } catch { return []; } });
+  if (ids.some(id => sessions.includes(id))) return {decision: 'allow', reason: 'sole writer', writes: kinds};
+  const allow = patterns(cfg, 'soleWriter.allow', now);
   const blocked = writes.filter(x => !allow.some(r => r.test(x.text)));
   if (!blocked.length) return {decision: 'allow', reason: 'allowlisted', writes: kinds};
+  const owner = (cfg.configGuard && cfg.configGuard.ownerCommand) || "the installing layer's hooks config command";
   const channel = opts.channel || (cfg.rulesCard && cfg.rulesCard.writeChannel) || "the project's sole writer";
   const first = blocked[0];
   return {
@@ -454,13 +253,14 @@ function decide(input, delegate, cfg = {}, env = process.env) {
     message: `Outward write (${first.kind}): only this project's sole writer makes outward writes, and this session is not it. ` +
       `External writes go only through ${channel}. Send it a Request card with the exact command or change, its target and its intent; ` +
       'the writer runs its egress scan, makes the write and returns a Callback. Read-only commands, local commits and pushes to local paths are not affected. ' +
-      'Do not route around this check.',
+      'Do not route around this check.' +
+      (env.CLAUDE_CODE_HOST_SESSION_ID ? ` If this session is the sole writer itself (for example after a restart), the person re-pins it from their own terminal: ${owner} writer --session ${env.CLAUDE_CODE_HOST_SESSION_ID}.` : ''),
   };
 }
 
 function main() {
   run(HOOK, input => {
-    const d = decide(input, () => delegateOf(input), config());
+    const d = decide(input, config());
     if (d.decision === 'pass') return;
     log(HOOK, input, d.decision, d.reason, {tool: input.tool_name, writes: d.writes, host: process.env.CLAUDE_CODE_HOST_SESSION_ID || null});
     if (d.decision === 'deny') deny(d.message);

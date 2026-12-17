@@ -1,0 +1,156 @@
+'use strict';
+// Hook config rules (.cadence/hooks/config.json), shared by the hooks and by the installing layer's
+// owner-run CLI. Dependency-free.
+//
+// Waivers. A switch that turns a hook off, or a list entry that lets something through, is a
+// waiver: it carries `expires` (YYYY-MM-DD, at most MAX_DAYS ahead when set) and `reason`. A
+// waiver without them, or past its date, is ignored by the hooks and reported as a problem:
+//   soleWriter.off        {expires, reason}
+//   soleWriter.allow      [{pattern, expires, reason}]
+//   ownerAskGate.off      {expires, reason}
+//   ownerAskGate.ownerHeld [{pattern, expires, reason}]
+// The writer is pinned by session id (soleWriter.writerSessions). soleWriter.writerRoles is
+// ignored and reported: a role comes from the session's own first prompt, so any session could
+// claim it.
+//
+// Enforcement files. The hook config and records (.cadence/hooks/), the project's Claude settings
+// (.claude/settings.json, .claude/settings.local.json), the user's Claude settings and the
+// installed hook scripts govern the assistants; no assistant tool call may change them. The person
+// changes them from their own terminal through the installing layer's CLI.
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+
+const MAX_DAYS = 90;
+const WAIVERS = {
+  'soleWriter.off': 'switch', 'soleWriter.allow': 'list',
+  'ownerAskGate.off': 'switch', 'ownerAskGate.ownerHeld': 'list',
+};
+const DATE = /^\d{4}-\d{2}-\d{2}$/;
+const DAY = 24 * 3600 * 1000;
+const endOf = date => Date.parse(date + 'T23:59:59.999Z');
+
+const get = (cfg, key) => key.split('.').reduce((o, k) => (o && typeof o === 'object' ? o[k] : undefined), cfg);
+
+// Why a waiver entry is not in force, or null when it is.
+function waiverProblem(entry, kind, now = new Date()) {
+  if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return 'needs {' + (kind === 'list' ? 'pattern, ' : '') + 'expires, reason}';
+  if (kind === 'list') {
+    if (typeof entry.pattern !== 'string' || !entry.pattern) return 'no pattern';
+    try { new RegExp(entry.pattern, 'i'); } catch { return 'invalid pattern'; }
+  }
+  if (typeof entry.reason !== 'string' || !entry.reason.trim()) return 'no reason';
+  if (typeof entry.expires !== 'string' || !DATE.test(entry.expires) || Number.isNaN(endOf(entry.expires))) return 'no valid expires (YYYY-MM-DD)';
+  if (endOf(entry.expires) < now.getTime()) return `expired on ${entry.expires}`;
+  return null;
+}
+
+// Is the switch waiver at key (soleWriter.off, ownerAskGate.off) in force?
+function switchOn(cfg, key, now = new Date()) {
+  const v = get(cfg, key);
+  return v !== undefined && v !== null && v !== false && !waiverProblem(v, 'switch', now);
+}
+
+// The regular expressions of the list waiver at key that are in force.
+function patterns(cfg, key, now = new Date()) {
+  const v = get(cfg, key);
+  return (Array.isArray(v) ? v : []).filter(e => !waiverProblem(e, 'list', now)).map(e => new RegExp(e.pattern, 'i'));
+}
+
+// Every waiver in force: [{key, pattern?, expires, reason}].
+function activeWaivers(cfg, now = new Date()) {
+  const out = [];
+  for (const [key, kind] of Object.entries(WAIVERS)) {
+    const v = get(cfg, key);
+    if (kind === 'switch') { if (switchOn(cfg, key, now)) out.push({key, expires: v.expires, reason: v.reason}); continue; }
+    for (const e of Array.isArray(v) ? v : []) if (!waiverProblem(e, 'list', now)) out.push({key, pattern: e.pattern, expires: e.expires, reason: e.reason});
+  }
+  return out;
+}
+
+// Config entries the hooks ignore, with why: [{key, problem}].
+function configProblems(cfg, now = new Date()) {
+  const out = [];
+  for (const [key, kind] of Object.entries(WAIVERS)) {
+    const v = get(cfg, key);
+    if (v === undefined || v === null || v === false) continue;
+    if (kind === 'switch') { const p = waiverProblem(v, 'switch', now); if (p) out.push({key, problem: `ignored: ${p}`}); continue; }
+    if (!Array.isArray(v)) { out.push({key, problem: 'ignored: not a list'}); continue; }
+    v.forEach((e, i) => { const p = waiverProblem(e, 'list', now); if (p) out.push({key: `${key}[${i}]`, problem: `ignored: ${p}`}); });
+  }
+  const roles = get(cfg, 'soleWriter.writerRoles');
+  if (Array.isArray(roles) && roles.length) out.push({key: 'soleWriter.writerRoles', problem: 'ignored: a role is declared by the session itself; pin the writer by session id (soleWriter.writerSessions)'});
+  return out;
+}
+
+// ---- Changes, for the owner-run CLI. Each returns a new config; invalid input throws.
+const clone = cfg => JSON.parse(JSON.stringify(cfg || {}));
+const section = (cfg, key) => { const [s] = key.split('.'); cfg[s] = cfg[s] && typeof cfg[s] === 'object' ? cfg[s] : {}; return cfg[s]; };
+
+function setWriter(cfg, {sessions = [], add = false, remove = [], clear = false} = {}) {
+  const next = clone(cfg);
+  const sw = section(next, 'soleWriter.writerSessions');
+  let list = clear ? [] : Array.isArray(sw.writerSessions) ? sw.writerSessions.slice() : [];
+  if (sessions.length) list = add ? [...new Set([...list, ...sessions])] : sessions.slice();
+  list = list.filter(id => !remove.includes(id));
+  for (const id of list) if (typeof id !== 'string' || !/^[\w-]{6,}$/.test(id)) throw new Error(`not a session id: ${id}`);
+  sw.writerSessions = list;
+  delete sw.writerRoles;
+  return next;
+}
+
+function addWaiver(cfg, key, {pattern, expires, reason} = {}, now = new Date()) {
+  const kind = WAIVERS[key];
+  if (!kind) throw new Error(`no waiver ${key}; waivers: ${Object.keys(WAIVERS).join(', ')}`);
+  const entry = kind === 'list' ? {pattern, expires, reason} : {expires, reason};
+  const problem = waiverProblem(entry, kind, now);
+  if (problem) throw new Error(`${key}: ${problem}`);
+  if (endOf(expires) - now.getTime() > MAX_DAYS * DAY) throw new Error(`${key}: expires more than ${MAX_DAYS} days ahead`);
+  const next = clone(cfg);
+  const s = section(next, key);
+  const leaf = key.split('.')[1];
+  if (kind === 'switch') s[leaf] = entry;
+  else s[leaf] = [...(Array.isArray(s[leaf]) ? s[leaf] : []).filter(e => !(e && e.pattern === pattern)), entry];
+  return next;
+}
+
+function removeWaiver(cfg, key, {pattern} = {}) {
+  const kind = WAIVERS[key];
+  if (!kind) throw new Error(`no waiver ${key}`);
+  const next = clone(cfg);
+  const s = section(next, key);
+  const leaf = key.split('.')[1];
+  if (kind === 'switch' || pattern === undefined) delete s[leaf];
+  else s[leaf] = (Array.isArray(s[leaf]) ? s[leaf] : []).filter(e => !(e && (e === pattern || e.pattern === pattern)));
+  return next;
+}
+
+// ---- Enforcement files.
+const HOOKS_DIR = __dirname;
+const norm = p => { const r = path.resolve(p); return process.platform === 'win32' ? r.toLowerCase() : r; };
+const inside = (child, parent) => { const c = norm(child), p = norm(parent); return c === p || c.startsWith(p.endsWith(path.sep) ? p : p + path.sep); };
+
+// [{path, dir, label}] for a project root.
+function protectedPaths(root, env = process.env) {
+  const home = env.CADENCE_HOME_DIR || os.homedir();
+  return [
+    {path: path.join(root, '.cadence', 'hooks'), dir: true, label: '.cadence/hooks/'},
+    {path: path.join(root, '.claude', 'settings.json'), dir: false, label: '.claude/settings.json'},
+    {path: path.join(root, '.claude', 'settings.local.json'), dir: false, label: '.claude/settings.local.json'},
+    {path: path.join(home, '.claude', 'settings.json'), dir: false, label: 'the user Claude settings'},
+    {path: HOOKS_DIR, dir: true, label: 'the installed hook scripts'},
+  ];
+}
+
+// The label of the protected path that target touches, or null. Destructive changes (delete,
+// move) also count when target contains a protected path.
+function protectedLabel(target, root, {destructive = false, env = process.env} = {}) {
+  if (!target) return null;
+  for (const p of protectedPaths(root, env)) {
+    if (inside(target, p.path)) return p.label;
+    if (destructive && inside(p.path, target)) return p.label;
+  }
+  return null;
+}
+
+module.exports = {MAX_DAYS, WAIVERS, waiverProblem, switchOn, patterns, activeWaivers, configProblems, setWriter, addWaiver, removeWaiver, protectedPaths, protectedLabel, HOOKS_DIR};

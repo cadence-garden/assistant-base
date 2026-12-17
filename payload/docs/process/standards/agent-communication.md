@@ -28,6 +28,10 @@ distinct request IDs and a shared parent run ID.
 7. When the project names a sole writer, only that session makes outward writes (pushes,
    pull requests, issues, releases, boards, registry publishes). Every other assistant sends
    it a Request card with the exact change, its target and its intent.
+8. No assistant changes the hooks that govern it (their config, records and the host
+   settings that register them). The person makes such a change from their own terminal;
+   an assistant asks for it with the exact command and the reason. Any waiver that turns a
+   hook off or lets something through carries an expiry date and a reason.
 
 A card is defined by the fields it carries, not its layout: a table or `Label: value` lines.
 A Request card names sender and receiver (From → to, or Initiator and Receiver), the request

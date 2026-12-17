@@ -17,7 +17,9 @@ const NO_REPO = fs.mkdtempSync(path.join(os.tmpdir(), 'sole-writer-norepo-'));
 const bash = (command, extra = {}) => ({session_id: 'S1', tool_name: 'Bash', tool_input: {command}, cwd: NO_REPO, ...extra});
 const ps = command => ({session_id: 'S1', tool_name: 'PowerShell', tool_input: {command}, cwd: NO_REPO});
 const mcp = name => ({session_id: 'S1', tool_name: name, tool_input: {}});
-const decision = (input, cfg = CFG, env = ENV, delegate = null) => sw.decide(input, delegate, cfg, env).decision;
+const NOW = new Date('2026-12-18T12:00:00Z');
+const W8 = (extra = {}) => ({expires: '2026-12-31', reason: 'test waiver', ...extra});
+const decision = (input, cfg = CFG, env = ENV) => sw.decide(input, cfg, env, NOW).decision;
 const enc = s => Buffer.from(s, 'utf16le').toString('base64');
 
 const DENY = [
@@ -111,18 +113,26 @@ test('the writer passes; config gates the hook', () => {
   const write = bash('gh issue edit 12 -R owner/repo --add-label ready');
   assert.strictEqual(decision(write, CFG, {CLAUDE_CODE_HOST_SESSION_ID: 'local_writer'}), 'allow', 'host session id');
   assert.strictEqual(decision({...write, session_id: 'cli-uuid'}, {soleWriter: {writerSessions: ['cli-uuid']}}, {}), 'allow', 'hook session_id');
-  assert.strictEqual(decision(write, {soleWriter: {writerRoles: ['writer']}}, {}, {role: 'writer', parent: 'p'}), 'allow', 'writer role');
-  assert.strictEqual(decision(write, {soleWriter: {writerRoles: ['writer']}}, {}, () => ({role: 'qa', parent: 'p'})), 'deny', 'other role, lazy delegate');
+  assert.strictEqual(decision(write, {soleWriter: {writerSessions: ['local_writer'], writerRoles: ['writer']}}, {}), 'deny', 'a role is never a writer: the session declares it itself');
+  assert.strictEqual(decision(write, {soleWriter: {writerRoles: ['writer']}}, {}), 'pass', 'roles alone name no writer');
+  assert.strictEqual(decision(bash('gh issue edit 1', {session_id: 'local_writer'}), CFG, {CLAUDE_CODE_HOST_SESSION_ID: 'local_other'}), 'allow', 'pinned id as session_id');
   assert.strictEqual(decision(write, {}, ENV), 'pass', 'no writer configured');
-  assert.strictEqual(decision(write, {soleWriter: {writerSessions: ['local_writer'], off: true}}, ENV), 'pass', 'off');
-  assert.strictEqual(decision(write, {soleWriter: {writerSessions: ['local_writer'], allow: ['^gh issue edit 12 ']}}, ENV), 'allow', 'allowlisted');
-  assert.strictEqual(decision(write, {soleWriter: {writerSessions: ['local_writer'], allow: ['(']}}, ENV), 'deny', 'an invalid allow source is ignored');
+  const sw1 = extra => ({soleWriter: {writerSessions: ['local_writer'], ...extra}});
+  assert.strictEqual(decision(write, sw1({off: W8()})), 'pass', 'off by a waiver in force');
+  assert.strictEqual(decision(write, sw1({off: true})), 'deny', 'a bare off is ignored');
+  assert.strictEqual(decision(write, sw1({off: W8({expires: '2026-12-17'})})), 'deny', 'an expired off is ignored');
+  assert.strictEqual(decision(write, sw1({off: {expires: '2026-12-31'}})), 'deny', 'an off without reason is ignored');
+  assert.strictEqual(decision(write, sw1({allow: [W8({pattern: '^gh issue edit 12 '})]})), 'allow', 'allowlisted by a waiver');
+  assert.strictEqual(decision(write, sw1({allow: ['^gh issue edit 12 ']})), 'deny', 'a bare pattern is ignored');
+  assert.strictEqual(decision(write, sw1({allow: [W8({pattern: '^gh issue edit 12 ', expires: '2026-12-01'})]})), 'deny', 'an expired allow is ignored');
+  assert.strictEqual(decision(write, sw1({allow: [W8({pattern: '('})]})), 'deny', 'an invalid pattern is ignored');
   assert.strictEqual(decision(mcp('mcp__gitea__create_issue'), {soleWriter: {writerSessions: ['w'], mcpServers: ['gitea']}}, ENV), 'deny', 'configured MCP server');
-  const d = sw.decide(write, null, CFG, ENV);
+  const d = sw.decide(write, {...CFG, configGuard: {ownerCommand: 'npx owner-cli hooks config'}}, ENV, NOW);
   assert.match(d.message, /^Outward write \(gh issue edit\)/);
   assert.match(d.message, /External writes go only through the Writer \(session local_writer\)\. Send it a Request card/);
   assert.match(d.message, /Read-only commands/);
-  assert.strictEqual(sw.decide(write, null, {soleWriter: {writerSessions: ['w'], channel: 'X'}}, ENV).message.includes('only through X.'), true, 'own channel');
+  assert.match(d.message, /re-pins it from their own terminal: npx owner-cli hooks config writer --session local_other\./);
+  assert.strictEqual(sw.decide(write, {soleWriter: {writerSessions: ['w'], channel: 'X'}}, ENV, NOW).message.includes('only through X.'), true, 'own channel');
 });
 
 test('git push resolves a named remote: a local URL passes', () => {

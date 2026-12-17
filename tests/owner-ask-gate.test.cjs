@@ -55,9 +55,13 @@ test('scope: recap only, delegates, other tools, config', () => {
   const offer = DENY[0][1];
   assert.strictEqual(decision(offer, {role: 'qa', parent: 'p'}), 'pass', 'delegates are left to parent-channel');
   assert.strictEqual(decision({tool_name: 'Bash', tool_input: {}}), 'pass');
-  assert.strictEqual(decision(offer, null, {ownerAskGate: {off: true}}), 'pass');
-  assert.strictEqual(decision(offer, null, {ownerAskGate: {ownerHeld: ['\u043c\u043e\u0441\u0442']}}), 'allow', 'a garden pattern marks an owner-held item');
-  assert.strictEqual(decision(offer, null, {ownerAskGate: {ownerHeld: ['(']}}), 'deny', 'a broken pattern is ignored');
+  const w8 = (extra = {}) => ({expires: '2999-12-31', reason: 'test waiver', ...extra});
+  assert.strictEqual(decision(offer, null, {ownerAskGate: {off: w8()}}), 'pass', 'off by a waiver in force');
+  assert.strictEqual(decision(offer, null, {ownerAskGate: {off: true}}), 'deny', 'a bare off is ignored');
+  assert.strictEqual(decision(offer, null, {ownerAskGate: {off: w8({expires: '2000-01-01'})}}), 'deny', 'an expired off is ignored');
+  assert.strictEqual(decision(offer, null, {ownerAskGate: {ownerHeld: [w8({pattern: '\u043c\u043e\u0441\u0442'})]}}), 'allow', 'a garden pattern marks an owner-held item');
+  assert.strictEqual(decision(offer, null, {ownerAskGate: {ownerHeld: ['\u043c\u043e\u0441\u0442']}}), 'deny', 'a bare pattern is ignored');
+  assert.strictEqual(decision(offer, null, {ownerAskGate: {ownerHeld: [w8({pattern: '('})]}}), 'deny', 'a broken pattern is ignored');
   const d = gate.decide(offer, null, {});
   assert.match(d.message, /\u0414\u043e\u0431\u0430\u0432\u0438\u0442\u044c/); assert.match(d.message, /1\) name what only the person holds/);
   assert.match(d.message, /2\) If consent is really needed, investigate first and ask one yes\/no question with the evidence/);

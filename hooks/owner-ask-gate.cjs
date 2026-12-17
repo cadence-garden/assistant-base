@@ -9,9 +9,11 @@
 // An offer is a question answered by "yes" or "later / not now / no", or one framed as "now or
 // later". A choice between two real alternatives is a decision and passes. Delegates are left to
 // parent-channel. Patterns cover English and Russian.
-// Config (.cadence/hooks/config.json, optional): ownerAskGate.off (true disables the gate) and
-// ownerAskGate.ownerHeld (extra regular-expression sources that mark an owner-held item).
+// Config (.cadence/hooks/config.json, optional), waivers with expires and reason (config-rules.cjs):
+// ownerAskGate.off {expires, reason} disables the gate until it expires; ownerAskGate.ownerHeld
+// [{pattern, expires, reason}] adds regular-expression sources that mark an owner-held item.
 const {run, delegateOf, deny, log, config} = require('./hook-lib.cjs');
+const {switchOn, patterns} = require('./config-rules.cjs');
 const HOOK = 'owner-ask-gate';
 
 // The assistant's own work: these verbs, in a form that offers the work (not a past tense, a noun,
@@ -108,13 +110,12 @@ function questions(input) {
   return [];
 }
 
-function decide(input, delegate, cfg = {}) {
-  const opts = cfg.ownerAskGate || {};
-  if (opts.off === true) return {decision: 'pass', reason: 'gate off in config'};
+function decide(input, delegate, cfg = {}, now = new Date()) {
+  if (switchOn(cfg, 'ownerAskGate.off', now)) return {decision: 'pass', reason: 'gate off by waiver'};
   if (delegate) return {decision: 'pass', reason: 'delegate (parent-channel)'};
   const tool = input.tool_name || '';
   if (tool !== 'AskUserQuestion' && tool !== 'mcp__ccd_turn__wrap_up') return {decision: 'pass', reason: `tool ${tool} not governed`};
-  const extra = (opts.ownerHeld || []).flatMap(s => { try { return [new RegExp(s, 'iu')]; } catch { return []; } });
+  const extra = patterns(cfg, 'ownerAskGate.ownerHeld', now).map(r => new RegExp(r.source, 'iu'));
   const qs = questions(input);
   if (!qs.length) return {decision: 'allow', reason: `${tool} asks nothing`};
   for (const {q, labels} of qs) {
