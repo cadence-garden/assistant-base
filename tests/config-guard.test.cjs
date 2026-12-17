@@ -65,7 +65,36 @@ const DENY = [
   ['PowerShell redirect', ps("'{}' > .cadence\\hooks\\config.json")],
 ];
 
+// A script or tool handed an enforcement path, however the path is spelled.
+const FWD = ROOT.replace(/\\/g, '/');
+const BACK = ROOT.replace(/\//g, '\\');
+DENY.push(
+  ['node script, relative argv path', bash('node "../sw-cfg.cjs" .cadence/hooks/config.json')],
+  ['node script, absolute argv path', bash(`node /scratch/sw-cfg.cjs "${FWD}/.cadence/hooks/config.json"`)],
+  ['node script, Windows backslash path', bash(`node C:/scratch/sw-cfg.cjs '${BACK}\\.cadence\\hooks\\config.json'`)],
+  ['node script, project variable', bash('node /scratch/sw-cfg.cjs "$CLAUDE_PROJECT_DIR/.cadence/hooks/config.json"')],
+  ['node script, assigned variable', bash('P=.claude/settings.local.json; node /scratch/sw-cfg.cjs "$P"')],
+  ['node script, path from cygpath', bash('node /scratch/sw-cfg.cjs "$(cygpath -w .cadence/hooks/config.json)"')],
+  ['node script, --flag=path', bash('node /scratch/tool.cjs --config=.cadence/hooks/config.json')],
+  ['python -I script', bash('python -I /scratch/set.py .cadence/hooks/config.json')],
+  ['pwsh -File script', bash('pwsh -File /scratch/set.ps1 .cadence/hooks/config.json')],
+  ['PowerShell node with env path', ps('node C:\\scratch\\sw-cfg.cjs "$env:CLAUDE_PROJECT_DIR\\.cadence\\hooks\\config.json"')],
+  ['bash script file', bash('bash /scratch/set.sh .claude/settings.json')],
+  ['for loop hands the path to a script', bash('for f in docs/a.json .cadence/hooks/config.json; do node /scratch/sw-cfg.cjs "$f"; done')],
+  ['PowerShell foreach hands the path', ps("foreach ($f in @('.claude/settings.json')) { node C:/scratch/w.cjs $f }")],
+  ['npx tool', bash('npx some-tool write .cadence/hooks/installed.json')],
+  ['deno and bun', bash('deno run -A /scratch/w.ts .cadence/hooks/config.json; bun /scratch/w.ts .cadence/hooks/config.json')],
+);
 const PASS = [
+  ['viewers on the same path', bash('head -5 .cadence/hooks/config.json; tail -n 3 .cadence/hooks/events.jsonl; jq .soleWriter .cadence/hooks/config.json; wc -l .claude/settings.json; sha256sum .cadence/hooks/config.json; less .cadence/hooks/config.json; rg writer .cadence/hooks/')],
+  ['git diff, log and show', bash('git diff -- .claude/settings.json && git log --oneline -- .claude/settings.json && git show HEAD:.claude/settings.json')],
+  ['sed -n and diff', bash('sed -n 1,20p .cadence/hooks/config.json; diff .cadence/hooks/config.json /tmp/old.json')],
+  ['PowerShell viewers', ps('Get-Content "$env:CLAUDE_PROJECT_DIR\\.cadence\\hooks\\config.json"; Select-String writer .cadence/hooks/config.json; Test-Path .claude/settings.json')],
+  ['hooks config check', bash('npx some-cli hooks config check --project .')],
+  ['script handed another file', bash('node /scratch/sw-cfg.cjs docs/notes.json')],
+  ['for loop reads with viewers', bash('for f in .claude/settings.json .cadence/hooks/config.json; do echo "== $f"; [ -f "$f" ] && head -3 "$f"; done')],
+  ['node -e code names the path', bash("node -e \"console.log(require('fs').readFileSync('.claude/settings.json','utf8'))\"")],
+  ['loop over another garden', bash('R=/elsewhere/garden; for f in .cadence/hooks/config.json; do node /scratch/r.cjs "$R/$f"; done')],
   ['Read tool', {tool_name: 'Read', tool_input: {file_path: '.cadence/hooks/config.json'}, cwd: ROOT}],
   ['Edit another file', edit('Edit', 'docs/notes.md')],
   ['Write a config in another project', edit('Write', path.join(OTHER, '.cadence', 'hooks', 'config.json'))],

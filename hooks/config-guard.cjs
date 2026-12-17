@@ -6,6 +6,8 @@
 // node/python/perl/ruby snippet or script that writes one of the enforcement files (see
 // config-rules.cjs: .cadence/hooks/, .claude/settings*.json, the user Claude settings, the
 // installed hook scripts) is denied, for every session, the writer and the top assistant included.
+// Beyond the writes it recognises, any program that is not a known viewer is denied when one of its
+// arguments names an enforcement file (a script handed the path may write it).
 // So are the owner-only commands `hooks remove` and `hooks config <change>`. Registering the
 // hook sets (`hooks install`) runs as before. The person makes config changes from their own
 // terminal (no hook runs there) with the installing layer's CLI, named in configGuard.ownerCommand.
@@ -35,6 +37,68 @@ function ownerOnly(words) {
     if (words[i + 1] === 'config' && words[i + 2] && !['show', 'check', 'status'].includes(words[i + 2])) return `hooks config ${words[i + 2]}`;
   }
   return null;
+}
+
+// Programs that only read or print what their arguments name. Any other program whose arguments name
+// an enforcement file is denied: a script or tool given the path may write it (default deny).
+const VIEWERS = new Set(['cat', 'type', 'head', 'tail', 'less', 'more', 'grep', 'egrep', 'fgrep', 'rg', 'jq', 'wc', 'sha256sum', 'sha1sum',
+  'md5sum', 'cksum', 'diff', 'cmp', 'comm', 'ls', 'dir', 'stat', 'file', 'test', '[', 'cd', 'pushd', 'set-location', 'sl', 'echo', 'printf',
+  'get-content', 'gc', 'select-string', 'sls', 'get-item', 'gi', 'get-childitem', 'gci', 'test-path', 'get-filehash', 'format-hex', 'measure-object',
+  'write-output', 'write-host', 'sort', 'uniq', 'cut', 'nl', 'od', 'xxd', 'hexdump', 'strings', 'findstr', 'fc',
+  'cygpath', 'realpath', 'readlink', 'wslpath', 'dirname', 'basename', 'resolve-path', 'rvpa', 'join-path', 'convert-path', 'split-path',
+  // shell keywords: a for list is data; the loop variable carries the paths into the body
+  'for', 'in', 'select', 'case', 'foreach', 'foreach-object']);
+const VIEW_IF_NO_INPLACE = new Set(['sed', 'awk', 'gawk']);
+const GIT_VIEW = new Set(['diff', 'log', 'show', 'status', 'blame', 'ls-files', 'grep', 'add', 'commit', 'rev-parse', 'cat-file']);
+// Programs that print a path: a $(...) around one of them hands the path to the enclosing command.
+const PATH_SOURCES = new Set(['cygpath', 'realpath', 'readlink', 'wslpath', 'echo', 'printf', 'dirname', 'resolve-path', 'rvpa', 'join-path', 'convert-path', 'cat', 'type', 'get-content', 'gc', 'write-output']);
+// The person's own subcommands that read or register the hooks.
+const OWN_READ = /^(install|status|plan)$/;
+
+// Variables a command may use for a path: the project and home directories, and ones the script assigns.
+function variables(src, root) {
+  const home = require('node:os').homedir();
+  const vars = {CLAUDE_PROJECT_DIR: [root], HOME: [home], USERPROFILE: [home]};
+  const bind = (n, v) => { (vars[n] = vars[n] || []).push(v); };
+  for (const m of String(src || '').matchAll(/(?:^|[\s;&|(])(?:export\s+|set\s+)?\$?([A-Za-z_]\w*)\s*=\s*("([^"]*)"|'([^']*)'|[^\s;&|)]+)/g)) bind(m[1], m[3] ?? m[4] ?? m[2]);
+  for (const m of String(src || '').matchAll(/\bfor(?:each)?\s*\(?\s*\$?([A-Za-z_]\w*)\s+in\s+(?:@\()?([^;\n)]*)/g)) for (const w of m[2].trim().split(/[\s,]+/)) { const v = w.replace(/["'()]/g, ''); if (v) bind(m[1], v); }
+  return vars;
+}
+// Every spelling of an argument with its variables replaced (an unknown variable is taken as the project directory).
+function substitute(a, vars, root) {
+  let out = [a];
+  for (let k = 0; k < 3; k++) {
+    out = out.flatMap(s => {
+      const m = /\$(?:env:|\{)?([A-Za-z_]\w*)\}?/.exec(s);
+      if (!m) return [s];
+      return (vars[m[1]] || [root]).slice(0, 20).map(v => s.slice(0, m.index) + v + s.slice(m.index + m[0].length));
+    });
+  }
+  return out.slice(0, 200);
+}
+
+// Path arguments of a program that is not a known viewer: each argument and each --flag=value part.
+function namedPaths(c, here, root, vars) {
+  const out = [];
+  const inline = INLINE[c.p] || [];
+  const code = c.args.findIndex(a => inline.includes(a));
+  for (const [i, raw] of c.args.entries()) {
+    if (code >= 0 && i === code + 1) continue; // inline code: codeTargets reads it
+    for (const a of substitute(raw, vars, root)) for (const p of [a, ...(a.includes('=') ? [a.slice(a.indexOf('=') + 1)] : [])]) {
+      if (!p || p.startsWith('-') && !/^-[\\/]/.test(p)) continue;
+      out.push(protectedLabel(hostPath(here, p), root));
+    }
+  }
+  return out.filter(Boolean);
+}
+
+function isViewer(c) {
+  if (VIEWERS.has(c.p)) return true;
+  if (VIEW_IF_NO_INPLACE.has(c.p)) return !c.args.some(a => /^(-i|--in-place|-[a-zA-Z]*i)/.test(a) || a === 'inplace');
+  if (c.p === 'git') return GIT_VIEW.has(positional(c.args)[0]);
+  // The installing layer's CLI: hooks install, status, plan, config show and config check.
+  const w = c.words, i = w.indexOf('hooks');
+  return i >= 1 && (OWN_READ.test(w[i + 1] || '') || (w[i + 1] === 'config' && /^(show|check)$/.test(w[i + 2] || 'show')));
 }
 
 const positional = args => args.filter(a => !a.startsWith('-') || /^-[\\/]/.test(a));
@@ -75,13 +139,22 @@ function targetsOf(input, root) {
   if (['Edit', 'Write', 'MultiEdit'].includes(tool)) add(protectedLabel(hostPath(cwd, ti.file_path), root), tool);
   if (tool === 'NotebookEdit') add(protectedLabel(hostPath(cwd, ti.notebook_path), root), tool);
   if (tool !== 'Bash' && tool !== 'PowerShell') return out;
-  for (const c of expand(ti.command, tool === 'PowerShell' ? 'pwsh' : 'bash', {cwd})) {
+  const cmds = expand(ti.command, tool === 'PowerShell' ? 'pwsh' : 'bash', {cwd});
+  const vars = variables(ti.command, root);
+  // A path printed by a $(...) source reaches the command around it.
+  const sourced = cmds.filter(c => PATH_SOURCES.has(c.p) && namedPaths(c, c.cwd || cwd, root, vars).length);
+  for (const c of cmds) {
     const here = c.cwd || cwd;
     for (const r of c.redirects || []) if (r.out) add(protectedLabel(hostPath(here, r.target), root), 'redirection');
     if (!c.p) continue;
     const owner = ownerOnly(c.words);
     if (owner) add('the owner-only hooks command', owner);
     const args = positional(c.args);
+    const handled = ANY_ARG.has(c.p) || DEST.has(c.p) || ((c.p === 'sed' || c.p === 'perl') && !isViewer(c)) || c.p === 'dd';
+    if (!handled && !isViewer(c)) {
+      for (const l of namedPaths(c, here, root, vars)) add(l, `${c.p} argument`);
+      if (sourced.length && c.args.some(a => a.includes('$()'))) for (const s of sourced) for (const l of namedPaths(s, s.cwd || cwd, root, vars)) add(l, `${c.p} argument from ${s.p}`);
+    }
     if (ANY_ARG.has(c.p)) for (const a of args) add(protectedLabel(hostPath(here, a.replace(/[*?].*$/, '') || '.'), root, {destructive: DESTRUCTIVE.has(c.p)}), c.p);
     if (DEST.has(c.p)) {
       const dest = c.args.findIndex(a => /^-(Destination|t|--target-directory)$/i.test(a));
