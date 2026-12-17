@@ -25,6 +25,9 @@ distinct request IDs and a shared parent run ID.
    own work it does and reports, never offers as "now or later". When consent is needed, it
    investigates first and asks one yes/no question with the evidence; when a reversible path
    exists, it takes it.
+7. When the project names a sole writer, only that session makes outward writes (pushes,
+   pull requests, issues, releases, boards, registry publishes). Every other assistant sends
+   it a Request card with the exact change, its target and its intent.
 
 A card is defined by the fields it carries, not its layout: a table or `Label: value` lines.
 A Request card names sender and receiver (From → to, or Initiator and Receiver), the request

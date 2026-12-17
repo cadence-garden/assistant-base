@@ -1,0 +1,184 @@
+'use strict';
+// Sole writer: outward writes from any session but the configured writer are denied and redirected.
+// Positive, exclusion and obfuscation cases (spacing, env prefixes, chains, substitutions, nested
+// shells, heredocs, path-qualified programs, PowerShell forms), config and the script protocol.
+const test = require('node:test');
+const assert = require('node:assert');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const {spawnSync} = require('node:child_process');
+const sw = require('../hooks/sole-writer.cjs');
+
+const CFG = {soleWriter: {writerSessions: ['local_writer']}, rulesCard: {writeChannel: 'the Writer (session local_writer)'}};
+const ENV = {CLAUDE_CODE_HOST_SESSION_ID: 'local_other'};
+const bash = (command, extra = {}) => ({session_id: 'S1', tool_name: 'Bash', tool_input: {command}, ...extra});
+const ps = command => ({session_id: 'S1', tool_name: 'PowerShell', tool_input: {command}});
+const mcp = name => ({session_id: 'S1', tool_name: name, tool_input: {}});
+const decision = (input, cfg = CFG, env = ENV, delegate = null) => sw.decide(input, delegate, cfg, env).decision;
+const enc = s => Buffer.from(s, 'utf16le').toString('base64');
+
+const DENY = [
+  ['delegate edits an issue (acceptance)', bash('gh issue edit 12 -R owner/repo --add-label ready')],
+  ['extra spaces', bash('gh  pr   merge 5 --squash')],
+  ['env prefix', bash('GH_TOKEN=x GH_HOST=github.com gh pr create --fill')],
+  ['env wrapper', bash('env -u FOO GH_HOST=github.com gh release create v1.0.0 --notes x')],
+  ['&& chain', bash('cd repo && npm test && git push origin main')],
+  ['|| and ; chain', bash('false || echo a; gh pr comment 3 --body done')],
+  ['git -C and -c', bash('git -C ../x -c credential.helper= push -u origin feat/y')],
+  ['push to a URL', bash('git push https://github.com/owner/repo.git HEAD:main')],
+  ['npm publish', bash('npm publish --access public')],
+  ['yarn npm publish', bash('yarn npm publish')],
+  ['npm dist-tag add', bash('npm dist-tag add pkg@1.0.0 latest')],
+  ['gh api PATCH', bash('gh api -X PATCH repos/o/r -f name=x')],
+  ['gh api -XPOST', bash('gh api -XPOST repos/o/r/labels -f name=x')],
+  ['gh api --method=DELETE', bash('gh api --method=DELETE repos/o/r/labels/x')],
+  ['gh api implicit POST', bash('gh api repos/o/r/issues -f title=t -f body=b')],
+  ['graphql mutation', bash("gh api graphql -f query='mutation { addProjectV2ItemById(input:{projectId:\"P\" contentId:\"C\"}) { item { id } } }'")],
+  ['graphql query file not readable', bash('gh api graphql -F query=@missing-file.graphql')],
+  ['bash -c', bash('bash -c "gh pr merge 3 --squash"')],
+  ['bash -lc nested twice', bash("bash -lc \"sh -c 'gh issue close 4'\"")],
+  ['$() substitution', bash('url=$(gh issue create -R o/r --title t --body b); echo $url')],
+  ['backtick substitution', bash('echo `gh pr comment 1 -b hi`')],
+  ['substitution in double quotes', bash('echo "done: $(gh pr merge 9)"')],
+  ['quoted path-qualified program', bash('"/c/Program Files/GitHub CLI/gh.exe" pr merge 1')],
+  ['escaped program name', bash('g\\h pr merge 1')],
+  ['for loop body', bash('for n in 1 2; do gh issue close $n -R o/r; done')],
+  ['xargs', bash('cat ids.txt | xargs -n1 gh issue close')],
+  ['sudo, nohup, timeout', bash('sudo -u me nohup timeout 30 git push origin main')],
+  ['heredoc fed to a shell', bash("bash <<'EOF'\ngh pr merge 1\nEOF")],
+  ['herestring fed to a shell', bash('bash <<< "gh pr merge 1"')],
+  ['subshell', bash('(cd x && gh pr ready 4)')],
+  ['global -R before the group', bash('gh -R o/r pr merge 2')],
+  ['project item-edit', bash('gh project item-edit --id X --field-id Y --project-id P --text t')],
+  ['curl POST to the API', bash('curl -s -X POST -H "Authorization: token x" https://api.github.com/repos/o/r/issues -d \'{"title":"t"}\'')],
+  ['curl implicit POST', bash('curl https://api.github.com/repos/o/r/issues --data @body.json')],
+  ['PowerShell assignment', ps('$u = gh issue create -R o/r --title t --body b')],
+  ['PowerShell call operator', ps('& "C:\\Program Files\\GitHub CLI\\gh.exe" pr merge 1')],
+  ['PowerShell encoded command', bash(`pwsh -NoProfile -EncodedCommand ${enc('gh pr merge 1')}`)],
+  ['PowerShell -Command', bash('powershell -NoProfile -Command "gh release upload v1 a.tgz"')],
+  ['Invoke-RestMethod', ps("Invoke-RestMethod -Method Patch -Uri https://api.github.com/repos/o/r -Body '{}'")],
+  ['cmd /c', bash('cmd /c gh pr merge 1')],
+  ['eval', bash('eval "gh pr merge 1"')],
+  ['wsl', bash('wsl.exe -d Ubuntu -- git push origin main')],
+  ['GitHub MCP create', mcp('mcp__github__create_issue')],
+  ['plugin GitHub MCP merge', mcp('mcp__plugin_engineering_github__merge_pull_request')],
+  ['GitHub MCP issue_write', mcp('mcp__github__issue_write')],
+];
+
+const PASS = [
+  ['gh pr view', bash('gh pr view 5 --json state,mergeable')],
+  ['gh pr list and checks', bash('gh pr list -R o/r && gh pr checks 5 -R o/r')],
+  ['gh issue view, run view', bash('gh issue view 3 --json body; gh run view 12 --log-failed')],
+  ['gh release view and download', bash('gh release view v1 && gh release download v1 -p "*.tgz"')],
+  ['gh api GET', bash('gh api repos/o/r --jq .default_branch')],
+  ['gh api -X GET with fields', bash('gh api -X GET search/issues -f q=repo:o/r')],
+  ['graphql query', bash("gh api graphql -f query='query { viewer { login } }'")],
+  ['markdown render', bash('gh api /markdown --input body.json')],
+  ['project item-list', bash('gh project item-list 15 --owner o --format json')],
+  ['help', bash('gh pr merge --help')],
+  ['dry-run push', bash('git push --dry-run origin main')],
+  ['push -n', bash('git push -n origin main')],
+  ['push to a local path', bash('git push ../bare.git main')],
+  ['push to a Windows path', bash('git push C:/tmp/bare.git main')],
+  ['commit message mentions writes', bash('git commit -m "later: gh pr merge and git push"')],
+  ['echo and grep mention writes', bash('echo "git push"; grep -n "gh pr merge" notes.md')],
+  ['heredoc into a file', bash("cat > note.md <<'EOF'\ngh pr merge 1\ngit push origin main\nEOF\necho saved")],
+  ['commit message heredoc in a substitution', bash("git commit -m \"$(cat <<'EOF'\nfix (1) of 2) parsing\n\ngh pr merge\nEOF\n)\" && git log -1")],
+  ['npm dry-run publish', bash('npm publish --dry-run')],
+  ['npm run and version', bash('npm run publish-check && npm version patch --no-git-tag-version')],
+  ['curl GET', bash('curl -s https://api.github.com/repos/o/r')],
+  ['curl POST elsewhere', bash('curl -X POST https://example.com/hook -d x')],
+  ['git log piped', bash('git log --oneline | grep push')],
+  ['PowerShell read', ps('$s = gh pr view 5 --json state | ConvertFrom-Json')],
+  ['GitHub MCP read', mcp('mcp__github__get_issue')],
+  ['GitHub MCP list', mcp('mcp__github__list_pull_requests')],
+  ['other MCP server', mcp('mcp__claude-artifacts__publish_version')],
+  ['other tool', {session_id: 'S1', tool_name: 'Read', tool_input: {file_path: 'x'}}],
+];
+
+test('non-writer: outward writes are denied, including obfuscated forms', () => {
+  for (const [name, input] of DENY) assert.strictEqual(decision(input), 'deny', name);
+});
+
+test('non-writer: read-only commands and mentions pass', () => {
+  for (const [name, input] of PASS) assert.strictEqual(decision(input), 'pass', name);
+});
+
+test('the writer passes; config gates the hook', () => {
+  const write = bash('gh issue edit 12 -R owner/repo --add-label ready');
+  assert.strictEqual(decision(write, CFG, {CLAUDE_CODE_HOST_SESSION_ID: 'local_writer'}), 'allow', 'host session id');
+  assert.strictEqual(decision({...write, session_id: 'cli-uuid'}, {soleWriter: {writerSessions: ['cli-uuid']}}, {}), 'allow', 'hook session_id');
+  assert.strictEqual(decision(write, {soleWriter: {writerRoles: ['writer']}}, {}, {role: 'writer', parent: 'p'}), 'allow', 'writer role');
+  assert.strictEqual(decision(write, {soleWriter: {writerRoles: ['writer']}}, {}, () => ({role: 'qa', parent: 'p'})), 'deny', 'other role, lazy delegate');
+  assert.strictEqual(decision(write, {}, ENV), 'pass', 'no writer configured');
+  assert.strictEqual(decision(write, {soleWriter: {writerSessions: ['local_writer'], off: true}}, ENV), 'pass', 'off');
+  assert.strictEqual(decision(write, {soleWriter: {writerSessions: ['local_writer'], allow: ['^gh issue edit 12 ']}}, ENV), 'allow', 'allowlisted');
+  assert.strictEqual(decision(write, {soleWriter: {writerSessions: ['local_writer'], allow: ['(']}}, ENV), 'deny', 'an invalid allow source is ignored');
+  assert.strictEqual(decision(mcp('mcp__gitea__create_issue'), {soleWriter: {writerSessions: ['w'], mcpServers: ['gitea']}}, ENV), 'deny', 'configured MCP server');
+  const d = sw.decide(write, null, CFG, ENV);
+  assert.match(d.message, /^Outward write \(gh issue edit\)/);
+  assert.match(d.message, /External writes go only through the Writer \(session local_writer\)\. Send it a Request card/);
+  assert.match(d.message, /Read-only commands/);
+  assert.strictEqual(sw.decide(write, null, {soleWriter: {writerSessions: ['w'], channel: 'X'}}, ENV).message.includes('only through X.'), true, 'own channel');
+});
+
+test('git push resolves a named remote: a local URL passes', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'sole-writer-git-'));
+  const work = path.join(root, 'w');
+  fs.mkdirSync(path.join(work, '.git'), {recursive: true});
+  fs.writeFileSync(path.join(work, '.git', 'config'), '[core]\n\tbare = false\n[remote "origin"]\n\turl = ../r.git\n[remote "gh"]\n\turl = git@github.com:o/r.git\n[remote "mixed"]\n\turl = ../r.git\n\tpushurl = https://github.com/o/r.git\n');
+  const at = command => sw.writesOf({tool_name: 'Bash', tool_input: {command}, cwd: work}).length;
+  assert.strictEqual(at('git push origin main'), 0, 'origin is a local path');
+  assert.strictEqual(at('git push'), 0, 'no remote: origin');
+  assert.strictEqual(at('git push gh main'), 1, 'GitHub remote');
+  assert.strictEqual(at('git push mixed main'), 1, 'pushurl wins');
+  assert.strictEqual(at(`cd ${root} && git -C w push origin main`), 0, 'cd and -C are followed');
+  assert.strictEqual(sw.writesOf({tool_name: 'Bash', tool_input: {command: 'git push origin main'}, cwd: root}).length, 1, 'no repository: denied');
+  // A worktree's .git file points at the common directory.
+  const wt = path.join(root, 'wt');
+  fs.mkdirSync(path.join(work, '.git', 'worktrees', 'wt'), {recursive: true});
+  fs.writeFileSync(path.join(work, '.git', 'worktrees', 'wt', 'commondir'), '../..\n');
+  fs.mkdirSync(wt);
+  fs.writeFileSync(path.join(wt, '.git'), `gitdir: ${path.join(work, '.git', 'worktrees', 'wt')}\n`);
+  assert.strictEqual(sw.writesOf({tool_name: 'Bash', tool_input: {command: 'git push origin x'}, cwd: wt}).length, 0, 'worktree');
+  // A readable GraphQL query file is checked for a mutation.
+  fs.writeFileSync(path.join(root, 'q.graphql'), 'query { viewer { login } }');
+  fs.writeFileSync(path.join(root, 'm.graphql'), 'mutation { closeIssue(input:{issueId:"I"}) { issue { id } } }');
+  assert.strictEqual(sw.writesOf({tool_name: 'Bash', tool_input: {command: 'gh api graphql -F query=@q.graphql'}, cwd: root}).length, 0);
+  assert.strictEqual(sw.writesOf({tool_name: 'Bash', tool_input: {command: 'gh api graphql -F query=@m.graphql'}, cwd: root}).length, 1);
+  assert.strictEqual(sw.writesOf({tool_name: 'Bash', tool_input: {command: "gh api graphql --input - <<'EOF'\n{\"query\":\"mutation { x }\"}\nEOF"}, cwd: root}).length, 1, 'stdin heredoc');
+});
+
+test('parser: words, chains, substitutions and heredoc bodies', () => {
+  const cmds = sw.parseScript("A=1 gh  pr 'merge' \"1\" && echo $(git push) | cat <<'E'\nbody\nE\nnext");
+  assert.deepStrictEqual(cmds.map(c => c.words), [['A=1', 'gh', 'pr', 'merge', '1'], ['git', 'push'], ['echo', '$()'], ['cat'], ['next']]);
+  assert.deepStrictEqual(cmds[3].bodies, ['body\n']);
+  assert.deepStrictEqual(sw.parseScript('echo `a b` 2>&1 > out.txt').map(c => c.words), [['a', 'b'], ['echo', '$()']]);
+  assert.deepStrictEqual(sw.parseScript("Write-Host 'it''s' `\n  done", 'pwsh').map(c => c.words), [['Write-Host', "it's", 'done']]);
+});
+
+test('script: deny output, writer allowed and logged, reads silent, fail open', () => {
+  const project = fs.mkdtempSync(path.join(os.tmpdir(), 'sole-writer-project-'));
+  fs.mkdirSync(path.join(project, '.cadence', 'hooks'), {recursive: true});
+  fs.writeFileSync(path.join(project, '.cadence', 'hooks', 'config.json'), JSON.stringify(CFG));
+  const runHook = (input, extra = {}) => spawnSync(process.execPath, [path.join(__dirname, '..', 'hooks', 'sole-writer.cjs')],
+    {input: JSON.stringify(input), encoding: 'utf8', env: {...process.env, CLAUDE_PROJECT_DIR: project, CLAUDE_CODE_HOST_SESSION_ID: 'local_other', CADENCE_DELEGATE: '', ...extra}});
+  const write = {session_id: 'S', hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: {command: 'gh issue edit 1 --add-label x'}};
+  const d = runHook(write);
+  assert.strictEqual(d.status, 0);
+  const out = JSON.parse(d.stdout).hookSpecificOutput;
+  assert.strictEqual(out.permissionDecision, 'deny');
+  assert.match(out.permissionDecisionReason, /Request card/);
+  const w = runHook(write, {CLAUDE_CODE_HOST_SESSION_ID: 'local_writer'});
+  assert.strictEqual(w.status, 0); assert.strictEqual(w.stdout, '');
+  const r = runHook({...write, tool_input: {command: 'gh pr view 1'}});
+  assert.strictEqual(r.status, 0); assert.strictEqual(r.stdout, '');
+  const e = runHook(write, {CADENCE_HOOK_FORCE_ERROR: 'sole-writer'});
+  assert.strictEqual(e.status, 0); assert.strictEqual(e.stdout, '');
+  const lines = fs.readFileSync(path.join(project, '.cadence', 'hooks', 'events.jsonl'), 'utf8').trim().split('\n').map(JSON.parse);
+  assert.deepStrictEqual(lines.map(l => [l.hook, l.decision]), [['sole-writer', 'deny'], ['sole-writer', 'allow'], ['sole-writer', 'error-open']]);
+  assert.deepStrictEqual(lines[0].writes, ['gh issue edit']);
+  assert.strictEqual(lines[0].host, 'local_other');
+  assert.strictEqual(lines[1].host, 'local_writer');
+});

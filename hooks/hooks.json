@@ -1,10 +1,11 @@
 {
   "schema": "cadence-hook-set-v1",
   "set": "assistant-base",
-  "description": "Communication contract: assistants talk only with cards; a delegate asks only its parent; the top assistant asks the person only what only the person holds. Identity anchor: the top assistant's registered identity, restated at session start and each turn.",
+  "description": "Communication contract: assistants talk only with cards; a delegate asks only its parent; the top assistant asks the person only what only the person holds; only the project's sole writer makes outward writes. Identity anchor: the top assistant's registered identity, restated at session start and each turn.",
   "hooks": [
     {"id": "parent-channel", "event": "PreToolUse", "matcher": "AskUserQuestion|mcp__ccd_turn__wrap_up", "script": "hooks/parent-channel.cjs", "timeout": 10},
     {"id": "owner-ask-gate", "event": "PreToolUse", "matcher": "AskUserQuestion|mcp__ccd_turn__wrap_up", "script": "hooks/owner-ask-gate.cjs", "timeout": 10},
+    {"id": "sole-writer", "event": "PreToolUse", "matcher": "Bash|PowerShell|mcp__.*", "script": "hooks/sole-writer.cjs", "timeout": 10},
     {"id": "ticket-channel", "event": "PreToolUse", "matcher": "SendMessage", "script": "hooks/ticket-channel.cjs", "timeout": 10},
     {"id": "rules-card", "event": "UserPromptSubmit", "script": "hooks/rules-card.cjs", "timeout": 10},
     {"id": "rules-card-start", "event": "SessionStart", "matcher": "startup|resume|compact", "script": "hooks/rules-card.cjs", "timeout": 10},
