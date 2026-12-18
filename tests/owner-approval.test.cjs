@@ -147,7 +147,8 @@ test('never silent: a word that is not taken says why; plain conversation stays 
   assert.match(ask('Confirmed', 'N4b').notice.howTo, new RegExp(`replies "${p.reply}"`));
   assert.match(ask(YES, 'N5').notice.reason, /no pending change was shown/);
   assert.match(ask('approve #ffff', 'N6').notice.reason, /no pending change #ffff/);
-  assert.match(ask(`please approve #${p.code} now`, 'N7').notice.reason, /not just an approval word/);
+  assert.match(ask(`please approve #${p.code} now`, 'N7').notice.reason, new RegExp(`names #${p.code} but has other words too; the reply must be sent alone \\("${p.reply}"\\)`));
+  assert.match(ask('please approve this', 'N8').notice.reason, /not just an approval word/);
   // A rejection found at settlement reaches the person at Stop, once.
   const f2 = transcript(root, 'M', [{say: 'x', prompt: `${YES} ${p.code}`, id: 'M1', origin: 'peer'}]);
   approval.onPrompt({session_id: 'M', prompt_id: 'M1', prompt: `${YES} ${p.code}`, transcript_path: f2}, root, at(5));
@@ -155,6 +156,81 @@ test('never silent: a word that is not taken says why; plain conversation stays 
   assert.match(stop.tell, /Not applied: not typed by the person.*replies "/);
   assert.strictEqual(approval.onStop({session_id: 'M', transcript_path: f2}, root, at(7)).tell, null);
   assert.strictEqual(approval.onStop({session_id: 'M', transcript_path: f2, stop_hook_active: true}, root, at(7)).tell, null);
+});
+
+test('a change waits 24 hours by default, or the window the person set; invalid windows are refused', () => {
+  const root = garden();
+  const p = approval.propose(root, {op: 'writer-dirs', dirs: ['workspaces/publisher-sole']}, {now: T0});
+  assert.strictEqual(p.expires, at(24 * 60).toISOString());
+  // The person answers 23 hours later, from another session: it counts.
+  const late = at(23 * 60);
+  const file = transcript(root, 'L', [{say: 'Good morning', prompt: `${YES} ${p.code}`, id: 'L1', origin: 'human', when: late}]);
+  assert.deepStrictEqual(say(root, {session: 'L', id: 'L1', prompt: `${YES} ${p.code}`, file, now: late}).settled.map(x => x.kind), ['approved']);
+  for (const bad of [0, 169, 1.5, '24']) assert.throws(() => rules.setKey({}, 'ownerApproval.windowHours', bad), /whole number of hours from 1 to 168/, String(bad));
+  const cfg = rules.setKey(cfgOf(root), 'ownerApproval.windowHours', 2);
+  fs.writeFileSync(path.join(root, '.cadence', 'hooks', 'config.json'), JSON.stringify(cfg));
+  assert.strictEqual(rules.approvalWindowHours(cfg), 2);
+  const q = approval.propose(root, {op: 'writer', sessions: ['local_new'], add: true}, {now: T0});
+  assert.strictEqual(q.expires, at(120).toISOString());
+  assert.deepStrictEqual(rules.configProblems({ownerApproval: {windowHours: 500}}).map(x => x.key), ['ownerApproval.windowHours']);
+  assert.strictEqual(rules.approvalWindowHours({ownerApproval: {windowHours: 500}}), 24);
+});
+
+test('an approval of an expired, withdrawn or applied change says which and when; expired asks to propose again', () => {
+  const root = garden();
+  const p = approval.propose(root, {op: 'writer-dirs', dirs: ['workspaces/publisher-sole']}, {now: T0});
+  const late = at(24 * 60 + 36);
+  const ask = (prompt, id, now = late) => approval.onPrompt({session_id: 'E', prompt_id: id, prompt, transcript_path: path.join(root, 'none.jsonl')}, root, now);
+  const r = ask(`${YES} ${p.code}`, 'E1');
+  assert.strictEqual(r.notice.why, 'expired');
+  assert.match(r.notice.reason, new RegExp(`#${p.code} expired at ${at(24 * 60).toISOString().replace(/\./g, '\\.')}`));
+  assert.match(r.notice.howTo, /Propose the same change again now; it gets a new code .* in this same turn, tell the person it expired and ask again/);
+  assert.ok(approval.records(root).some(x => x.kind === 'expired' && x.code === p.code), 'the expiry is recorded');
+  // A candidate taken in time but settled after the change expired: the turn's end says the same.
+  const q = approval.propose(root, {op: 'writer', sessions: ['local_new'], add: true}, {now: T0});
+  const edge = at(24 * 60 - 1);
+  const file = transcript(root, 'E2', [{say: 'x', prompt: `${YES} ${q.code}`, id: 'E2', origin: 'human', when: at(24 * 60 + 5)}]);
+  approval.onPrompt({session_id: 'E2', prompt_id: 'E2', prompt: `${YES} ${q.code}`, transcript_path: file}, root, edge);
+  const stop = approval.onStop({session_id: 'E2', transcript_path: file}, root, at(24 * 60 + 6));
+  assert.match(stop.tell, new RegExp(`Not applied: #${q.code} expired at .*Propose the same change again now`));
+  // Withdrawn and applied changes name what happened.
+  const w = approval.propose(root, {op: 'writer', sessions: ['local_w'], add: true}, {now: late});
+  approval.withdraw(root, w.code, at(24 * 60 + 40));
+  assert.match(ask(`${YES} ${w.code}`, 'E3', at(24 * 60 + 41)).notice.reason, new RegExp(`#${w.code} was withdrawn at `));
+  const a = approval.propose(root, {op: 'writer', sessions: ['local_a'], add: true}, {now: late});
+  const fa = transcript(root, 'E4', [{say: 'x', prompt: `${YES} ${a.code}`, id: 'E4', origin: 'human', when: at(24 * 60 + 42)}]);
+  assert.deepStrictEqual(say(root, {session: 'E4', id: 'E4', prompt: `${YES} ${a.code}`, file: fa, now: at(24 * 60 + 42)}).settled.map(x => x.kind), ['approved']);
+  assert.match(ask(`${YES} ${a.code}`, 'E5', at(24 * 60 + 43)).notice.reason, new RegExp(`#${a.code} was already approved and applied at `));
+});
+
+test('each proposal gets a fresh code: an old reply never approves a later proposal of the same change', () => {
+  const root = garden();
+  const change = {op: 'writer-dirs', dirs: ['workspaces/publisher-sole']};
+  const seen = new Set();
+  let prev = null;
+  for (let i = 0; i < 25; i++) {
+    const p = approval.propose(root, change, {now: at(i)});
+    assert.strictEqual(approval.propose(root, change, {now: at(i)}).code, p.code, 'while it waits, the same change keeps its code');
+    assert.ok(!seen.has(p.code), `code ${p.code} was used before`);
+    seen.add(p.code);
+    if (prev) assert.match(approval.onPrompt({session_id: 'F', prompt_id: 'F' + i, prompt: `${YES} ${prev}`, transcript_path: path.join(root, 'none.jsonl')}, root, at(i)).notice.reason, /was withdrawn at/);
+    approval.withdraw(root, p.code, at(i));
+    prev = p.code;
+  }
+  // Codes named in older records (before proposals were recorded) are never handed out again.
+  fs.appendFileSync(path.join(root, '.cadence', 'hooks', 'approvals.jsonl'), JSON.stringify({kind: 'not-taken', reason: 'no pending change #cef0 (settled, expired, withdrawn or never proposed)'}) + '\n');
+  assert.ok(approval.usedCodes(root).has('cef0'));
+});
+
+test('a yes with other words to another question is logged but not raised; after a shown change it is', () => {
+  const root = garden();
+  const p = approval.propose(root, {op: 'writer-dirs', dirs: ['workspaces/publisher-sole']}, {now: T0});
+  const other = transcript(root, 'Y', [{box: 'Create the new sub-chat?'}]);
+  const r = approval.onPrompt({session_id: 'Y', prompt_id: 'Y1', prompt: 'Yes, create it', transcript_path: other}, root, at(5));
+  assert.strictEqual(r.notice, null);
+  assert.ok(approval.records(root).some(x => x.kind === 'not-taken' && x.prompt === 'Y1' && x.quiet), 'still logged');
+  const shown = transcript(root, 'Y2', [{say: p.question}]);
+  assert.match(approval.onPrompt({session_id: 'Y2', prompt_id: 'Y2', prompt: 'Yes, do it', transcript_path: shown}, root, at(5)).notice.reason, /not just an approval word/);
 });
 
 test('no prompt id from the host: matched by session, text and time', () => {

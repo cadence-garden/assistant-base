@@ -28,6 +28,8 @@ const MAX_DAYS = 90;
 const WAIVERS = {
   'soleWriter.off': 'switch', 'soleWriter.allow': 'list',
   'ownerAskGate.off': 'switch', 'ownerAskGate.ownerHeld': 'list',
+  // the tab guard: assistants never close the person's browser tabs or windows (config-guard)
+  'tabGuard.off': 'switch',
   // runners that may start a model session: pattern = sha256 of the file that runs the claude CLI
   'claudeRunners.allow': 'list',
 };
@@ -83,6 +85,8 @@ function configProblems(cfg, now = new Date()) {
     if (!Array.isArray(v)) { out.push({key, problem: 'ignored: not a list'}); continue; }
     v.forEach((e, i) => { const p = waiverProblem(e, 'list', now); if (p) out.push({key: `${key}[${i}]`, problem: `ignored: ${p}`}); });
   }
+  const win = get(cfg, 'ownerApproval.windowHours');
+  if (win !== undefined && !validWindow(win)) out.push({key: 'ownerApproval.windowHours', problem: `ignored: a whole number of hours from 1 to ${APPROVAL_WINDOW.max}; ${APPROVAL_WINDOW.default} is used`});
   const roles = get(cfg, 'soleWriter.writerRoles');
   if (Array.isArray(roles) && roles.length) out.push({key: 'soleWriter.writerRoles', problem: 'ignored: a role is declared by the session itself; pin the writer by session id (soleWriter.writerSessions)'});
   return out;
@@ -120,10 +124,21 @@ const writerDirs = (cfg, root) => ((cfg.soleWriter && Array.isArray(cfg.soleWrit
 
 // Plain settings the person may set: the delegate card lines and channel settings, the redirect
 // target and governed MCP servers. Waivers, the writer pin and layer-registered keys have their own paths.
-const SETTABLE = /^(rulesCard|parentChannel|ticketChannel)(\.\w+)?$|^soleWriter\.(channel|mcpServers)$/;
+const SETTABLE = /^(rulesCard|parentChannel|ticketChannel)(\.\w+)?$|^soleWriter\.(channel|mcpServers)$|^ownerApproval\.windowHours$/;
+
+// How long a proposed hook change waits for the person's word: ownerApproval.windowHours, a whole
+// number of hours from 1 to 168 (a week); 24 when unset or invalid. A person may answer hours later:
+// the change's code and the summary bound to it, not a short window, keep an approval from being misread.
+const APPROVAL_WINDOW = {default: 24, max: 168};
+const validWindow = v => Number.isInteger(v) && v >= 1 && v <= APPROVAL_WINDOW.max;
+function approvalWindowHours(cfg) {
+  const v = get(cfg || {}, 'ownerApproval.windowHours');
+  return validWindow(v) ? v : APPROVAL_WINDOW.default;
+}
 
 function setKey(cfg, key, value) {
-  if (!SETTABLE.test(key)) throw new Error(`${key} is not a plain setting; settable: rulesCard[.x], parentChannel[.x], ticketChannel[.x], soleWriter.channel, soleWriter.mcpServers (waivers and the writer have their own subcommands)`);
+  if (!SETTABLE.test(key)) throw new Error(`${key} is not a plain setting; settable: rulesCard[.x], parentChannel[.x], ticketChannel[.x], soleWriter.channel, soleWriter.mcpServers, ownerApproval.windowHours (waivers and the writer have their own subcommands)`);
+  if (key === 'ownerApproval.windowHours' && value !== undefined && !validWindow(value)) throw new Error(`ownerApproval.windowHours is a whole number of hours from 1 to ${APPROVAL_WINDOW.max}`);
   const next = clone(cfg);
   const parts = key.split('.');
   if (parts.length === 1) { if (value === undefined) delete next[key]; else next[key] = value; return next; }
@@ -279,4 +294,4 @@ function protectedLabel(target, root, {destructive = false, env = process.env, c
   return null;
 }
 
-module.exports = {FIELDS, checkChange, changeWarnings, MAX_DAYS, WAIVERS, SETTABLE, setKey, waiverProblem, switchOn, patterns, activeWaivers, configProblems, setWriter, setWriterDirs, writerDirs, addWaiver, removeWaiver, applyChange, describe, protectedPaths, protectedLabel, inside, HOOKS_DIR, TRANSCRIPTS, WRITE_ONLY};
+module.exports = {APPROVAL_WINDOW, approvalWindowHours, FIELDS, checkChange, changeWarnings, MAX_DAYS, WAIVERS, SETTABLE, setKey, waiverProblem, switchOn, patterns, activeWaivers, configProblems, setWriter, setWriterDirs, writerDirs, addWaiver, removeWaiver, applyChange, describe, protectedPaths, protectedLabel, inside, HOOKS_DIR, TRANSCRIPTS, WRITE_ONLY};

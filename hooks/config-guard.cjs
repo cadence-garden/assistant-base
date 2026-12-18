@@ -289,6 +289,52 @@ function inputAim(tool, ti, t) {
   if (apps.length) { next.apps = [...new Set([...next.apps, ...apps])]; return {claude: apps.some(a => CLAUDE_APP.test(a)), label: 'the Claude app', next}; }
   return {claude: next.apps.some(a => CLAUDE_APP.test(a)), label: 'computer use with the Claude app granted', next};
 }
+// The person's browser tabs and windows stay open: they open tabs and expect to find them again.
+// Denied for every session, with no exception unless the person approved a tabGuard.off waiver:
+// a tab-closing tool (tabs_close, tabs_close_mcp, any remote-devices one), a key press that closes a
+// tab or window (ctrl/cmd+w, ctrl/cmd+shift+w, ctrl/cmd+f4, alt+f4, ctrl/cmd+q, ctrl+shift+q), also
+// inside a batch, and window.close() run in a page. preview_stop passes only for a server this
+// session started itself (its preview_start result, in the session's transcript, names the server).
+const TAB_CLOSE_TOOL = /tabs?_close/i;
+const CLOSE_KEY = /^(?:(?:ctrl|control|cmd|command|meta|super|win)\+(?:shift\+)?(?:w|f4|q)|alt\+f4)$/i;
+const closeKeys = text => String(text || '').split(/\s+/).map(k => k.toLowerCase().replace(/\s*\+\s*/g, '+')).filter(k => CLOSE_KEY.test(k));
+// What in a call would close a tab or window: a label, or null.
+function closesTab(tool, ti, startedHere) {
+  const name = tool.split('__').pop();
+  if (TAB_CLOSE_TOOL.test(name)) return `${name} closes a browser tab`;
+  if (Array.isArray(ti.actions)) {
+    const prefix = tool.slice(0, tool.length - name.length);
+    for (const a of ti.actions) {
+      const hit = a && (a.name ? closesTab(prefix + a.name, a.input || {}, startedHere) : closesTab(tool.replace(/_batch$/, ''), a, startedHere));
+      if (hit) return `${name}: ${hit}`;
+    }
+    return null;
+  }
+  const keyed = (name === 'computer' && /^(key|hold_key)$/.test(ti.action || '')) || /^(key|hold_key)$/.test(name) ? closeKeys(ti.text || ti.key || ti.keys) : [];
+  if (keyed.length) return `the key ${keyed[0]} closes a tab or window`;
+  if (/javascript/.test(name) && /\bwindow\s*\.\s*close\s*\(|\bself\s*\.\s*close\s*\(/.test(String(ti.text || ti.code || ''))) return 'window.close() closes the tab';
+  if (name === 'preview_stop' && !startedHere(ti.serverId)) return `preview_stop stops server ${ti.serverId || '(none named)'}, which this session did not start (its tab may be one the person is using)`;
+  return null;
+}
+// Did this session start the server? Its transcript (the host's, protected from writes) holds the
+// preview_start result that named it.
+function serverStartedBy(transcript) {
+  let lines = null;
+  return serverId => {
+    if (!serverId || !transcript) return false;
+    try { lines = lines || fs.readFileSync(transcript, 'utf8').split('\n'); } catch { return false; }
+    const starts = new Set();
+    for (const l of lines) {
+      if (!l.includes('preview_start')) continue;
+      try { const e = JSON.parse(l); for (const b of (e.message && Array.isArray(e.message.content) ? e.message.content : [])) if (b.type === 'tool_use' && /preview_start$/.test(b.name || '')) starts.add(b.id); } catch { /* skip */ }
+    }
+    for (const l of lines) {
+      if (!l.includes(serverId)) continue;
+      try { const e = JSON.parse(l); if (!e.isSidechain && (e.message && Array.isArray(e.message.content) ? e.message.content : []).some(b => b.type === 'tool_result' && starts.has(b.tool_use_id) && JSON.stringify(b.content).includes(serverId))) return true; } catch { /* skip */ }
+    }
+    return false;
+  };
+}
 const READ_ONLY_INPUT = /(screenshot|zoom|read_page|get_page_text|find|tabs_context|tabs_list|read_console|read_network|cursor_position|list_|preview_list|preview_logs|request_access)/;
 const READ_ACTIONS = new Set(['screenshot', 'zoom', 'wait', 'cursor_position', 'scroll', 'scroll_to', 'hover']);
 
@@ -298,6 +344,9 @@ function decide(input, cfg = {}, root = process.env.CLAUDE_PROJECT_DIR || proces
   if (INPUT_TOOL.test(tool)) {
     const ti = input.tool_input || {};
     const name = tool.split('__').pop();
+    const closing = closesTab(tool, ti, serverStartedBy(input.transcript_path));
+    if (closing && !rules.switchOn(activeCfg, 'tabGuard.off', now)) return {decision: 'deny', reason: `tab guard: ${closing}`, targets: ["the person's browser tabs"],
+      message: `Assistants do not close the person's browser tabs or windows (${closing}). Leave the tab open: switch to another tab (tabs_select), open a new one, or reuse this one with navigate. A dev server you started yourself in this session may be stopped with preview_stop. Do not route around this check.`};
     const aim = inputAim(tool, ti, inputTargets(root, input.session_id || '-'));
     const readOnly = !/^(navigate|preview_start|tabs_create|request_access|open_application)$/.test(name) &&
       (READ_ONLY_INPUT.test(name) || (/computer$/.test(tool) && READ_ACTIONS.has(ti.action)));
@@ -334,4 +383,4 @@ function main() {
 }
 if (require.main === module) main();
 
-module.exports = {main, decide, targetsOf, codeTargets, inputAim};
+module.exports = {main, decide, targetsOf, codeTargets, inputAim, closesTab, serverStartedBy};

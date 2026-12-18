@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "name": "@cadence-garden/assistant-base",
-  "version": "0.1.17",
+  "version": "0.1.18",
   "entrypoints": {
     "agent": "AGENTS.md",
     "roles": "agents-library/library.schema.yaml"
@@ -436,12 +436,12 @@
     {
       "path": "agents/base-assistant/context-map.json",
       "owner": "@cadence-garden/assistant-base",
-      "sha256": "97844b439cc94838bc84b9016496df260a45b1b9b3f2bfe14abc2270f7230db6"
+      "sha256": "5c0bcc3b5c3fc97e773eb31afb6a298c6eb3d589435ba6616dc976b578e03f0d"
     },
     {
       "path": "agents/base-assistant/core.md",
       "owner": "@cadence-garden/assistant-base",
-      "sha256": "8be13c5f1c020e87c6f4266629c94565e32d4222ce9d15ecf8474835d0025197"
+      "sha256": "f40fa7a401d56e216de24fd8994f57236c9d012b6f3957d4f54f180baa8bd4e5"
     },
     {
       "path": "agents/base-assistant/modules/cards-and-callbacks.md",

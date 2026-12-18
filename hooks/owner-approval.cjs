@@ -18,9 +18,12 @@
 //      ("<summary>. Approve?") is the last paragraph of the turn's text or its wrap-up box /
 //      AskUserQuestion question (a reply button counts: its click arrives as the person's prompt),
 //      and the turn puts no other question to the person; with several changes shown, a code;
-//   4. the prompt came after the change was proposed and before it expired (PENDING_MINUTES).
-// Each prompt settles at most one change; a settled or expired change is gone, so a replayed or
-// reused approval does nothing. The transcript entry is written after the prompt hook, so the
+//   4. the prompt came after the change was proposed and before it expired: 24 hours, or the
+//      person's ownerApproval.windowHours (1 to 168), so an answer hours later still counts.
+// Each proposal gets a fresh code, never one this garden used before, so an old "\u0434\u0430 cef0" never
+// approves a later proposal of the same change. Each prompt settles at most one change; a settled,
+// withdrawn or expired change is gone, so a replayed or reused approval does nothing, and the person
+// and the assistant are told which (an expired change: when it expired; propose it again and ask again). The transcript entry is written after the prompt hook, so the
 // prompt is recorded as a candidate and settled at the turn's Stop (or a guarded tool call before).
 // Never silent: a prompt that looks like an approval and is not taken, and every outcome, is logged
 // with its reason, and the assistant is told to tell the person at once (prompt context, or a Stop
@@ -30,10 +33,10 @@ const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const {run, log, projectRoot, addContext} = require('./hook-lib.cjs');
-const {applyChange, describe, changeWarnings} = require('./config-rules.cjs');
+const {applyChange, describe, changeWarnings, approvalWindowHours, APPROVAL_WINDOW} = require('./config-rules.cjs');
 const HOOK = 'owner-approval';
 
-const PENDING_MINUTES = 60;
+const PENDING_MINUTES = APPROVAL_WINDOW.default * 60; // the default; the config may set another
 const SETTLE_MINUTES = 30;
 const WORDS = '\u0434\u0430|\u0430\u0433\u0430|\u0443\u0433\u0443|\u043f\u043e\u0434\u0442\u0432\u0435\u0440\u0436\u0434\u0430\u044e|\u043f\u043e\u0434\u0442\u0432\u0435\u0440\u0436\u0434\u0435\u043d\u043e|\u0441\u043e\u0433\u043b\u0430\u0441\u0435\u043d|\u0441\u043e\u0433\u043b\u0430\u0441\u043d\u0430|\u043e\u0434\u043e\u0431\u0440\u044f\u044e|yes|y|ok|okay|\u043e\u043a|\u043e\u043a\u0435\u0439|approve|approved|confirm|confirmed|go';
 const SEP = '[\\s,.:;!\\-]*';
@@ -60,14 +63,18 @@ function readPending(root, now = new Date()) {
   for (const n of names) {
     try {
       const p = JSON.parse(fs.readFileSync(path.join(dirs(root).pending, n), 'utf8'));
-      if (Date.parse(p.expires) < now.getTime()) { try { fs.unlinkSync(path.join(dirs(root).pending, n)); } catch { /* raced */ } continue; }
+      if (Date.parse(p.expires) < now.getTime()) {
+        try { fs.unlinkSync(path.join(dirs(root).pending, n)); record(root, {kind: 'expired', time: p.expires, code: p.code, summary: p.summary}); } catch { /* raced */ }
+        continue;
+      }
       out.push(p);
     } catch { /* unreadable: ignored */ }
   }
   return out;
 }
 
-// Validate a change against the current config and write it as pending. Same change, same code.
+// Validate a change against the current config and write it as pending. The same change while it
+// waits keeps its code; a new proposal gets a fresh random code that this garden never used.
 // The result carries the question to ask and the reply that approves it from any session.
 function propose(root, change, {now = new Date(), proposer = null} = {}) {
   let cfg = {}; try { cfg = JSON.parse(fs.readFileSync(path.join(dirs(root).hooks, 'config.json'), 'utf8')); } catch { /* none yet */ }
@@ -80,19 +87,50 @@ function propose(root, change, {now = new Date(), proposer = null} = {}) {
   const live = readPending(root, now);
   const same = live.find(p => p.hash === hash);
   if (same) return same;
-  let code = hash.slice(0, 4);
-  for (let i = 4; live.some(p => p.code === code) && i < 60; i++) code = hash.slice(i, i + 4);
+  const used = usedCodes(root);
+  let code = null;
+  for (let i = 0; i < 256 && !code; i++) {
+    const c = crypto.createHash('sha256').update(`${hash}\n${now.toISOString()}\n${crypto.randomBytes(16).toString('hex')}`).digest('hex').slice(0, 4);
+    if (!used.has(c) && !live.some(p => p.code === c)) code = c;
+  }
+  if (!code) throw new Error('no unused change code is left; clear old approval records first');
   const summary = `Hook change #${code}: ${what}${warning ? ' ' + warning : ''}`;
   const reply = `\u0414\u0430 ${code}`;
   const p = {code, hash, change, summary, reply, question: `${summary}. Approve? Reply "${reply}" (or "\u0434\u0430" right after this question).`,
-    created: now.toISOString(), expires: new Date(now.getTime() + PENDING_MINUTES * 60000).toISOString(), proposer};
+    created: now.toISOString(), expires: new Date(now.getTime() + approvalWindowHours(cfg) * 3600000).toISOString(), proposer};
   fs.mkdirSync(dirs(root).pending, {recursive: true});
   fs.writeFileSync(path.join(dirs(root).pending, `${code}.json`), JSON.stringify(p, null, 2) + '\n');
+  record(root, {kind: 'proposed', time: p.created, code, hash, summary, expires: p.expires, proposer});
   return p;
 }
 
-function withdraw(root, code) {
-  try { fs.unlinkSync(path.join(dirs(root).pending, `${String(code).replace(/^#/, '').toLowerCase()}.json`)); return true; } catch { return false; }
+function withdraw(root, code, now = new Date()) {
+  const c = String(code).replace(/^#/, '').toLowerCase();
+  try { fs.unlinkSync(path.join(dirs(root).pending, `${c}.json`)); } catch { return false; }
+  try { record(root, {kind: 'withdrawn', time: now.toISOString(), code: c}); } catch { /* best effort */ }
+  return true;
+}
+
+// Every code this garden has used: proposals, outcomes and the codes named in their reasons.
+function usedCodes(root) {
+  const out = new Set();
+  for (const r of records(root)) {
+    if (typeof r.code === 'string') out.add(r.code);
+    for (const m of String(r.reason || '').matchAll(/#([0-9a-f]{4})\b/g)) out.add(m[1]);
+  }
+  try { for (const n of fs.readdirSync(dirs(root).pending)) { const m = /^([0-9a-f]{4})\.json/.exec(n); if (m) out.add(m[1]); } } catch { /* none */ }
+  return out;
+}
+
+// Why a named code is not pending: {kind: approved|withdrawn|expired|unknown, reason}.
+function gone(root, code, now = new Date()) {
+  const rs = records(root).filter(r => r.code === code && ['proposed', 'approved', 'withdrawn', 'expired'].includes(r.kind));
+  const last = rs[rs.length - 1];
+  if (last && last.kind === 'approved') return {kind: 'approved', reason: `#${code} was already approved and applied at ${last.time}`};
+  if (last && last.kind === 'withdrawn') return {kind: 'withdrawn', reason: `#${code} was withdrawn at ${last.time}`};
+  if (last && last.kind === 'expired') return {kind: 'expired', reason: `#${code} expired at ${last.time}`, summary: last.summary};
+  if (last && last.kind === 'proposed' && Date.parse(last.expires) < now.getTime()) return {kind: 'expired', reason: `#${code} expired at ${last.expires}`, summary: last.summary};
+  return {kind: 'unknown', reason: `no pending change #${code} (settled, expired, withdrawn or never proposed)`};
 }
 
 // ---- Approval records: candidates written at UserPromptSubmit, outcomes at settlement, and
@@ -208,7 +246,7 @@ function settle(input, root, {now = new Date(), env = process.env} = {}) {
       code = t.code;
     }
     const p = pending.find(x => x.code === code);
-    if (!p) { finish('rejected', `no pending change #${code} (settled, expired, withdrawn or never proposed)`); continue; }
+    if (!p) { const g = gone(root, code, now); finish('rejected', g.reason, {code, gone: g.kind}); continue; }
     if (!(at >= Date.parse(p.created) && at <= Date.parse(p.expires))) { finish('rejected', `approval outside the change's window (#${code})`); continue; }
     // Claim the change: only one settlement applies it.
     const file = path.join(dirs(root).pending, `${code}.json`), claim = file + `.${process.pid}.applying`;
@@ -231,9 +269,27 @@ function settle(input, root, {now = new Date(), env = process.env} = {}) {
 }
 
 // What to tell the person about an approval that was not taken.
-const howTo = pending => pending.length
+const REPROPOSE = 'The change was not applied. Propose the same change again now; it gets a new code (the old one never approves it). Then, in this same turn, tell the person it expired and ask again with the new reply.';
+const howTo = (pending, why = null) => why === 'expired' ? REPROPOSE : pending.length
   ? `To approve, the person replies "${pending[0].reply || `\u0434\u0430 ${pending[0].code}`}" (with the code it counts in any session)${pending.length > 1 ? `; waiting: #${pending.map(p => p.code).join(', #')}` : ''}.`
   : 'No hook change is waiting now; the assistant that wants one must propose it again.';
+
+// What this session showed right before the prompt (the host writes the prompt after this hook;
+// if it is there already, the turn before it). Null when the transcript cannot be read.
+function shownBefore(input, text) {
+  try {
+    const es = fs.existsSync(input.transcript_path || '') ? transcriptTail(input.transcript_path) : [];
+    let i = es.length;
+    for (let j = es.length - 1; j >= 0; j--) {
+      const e = es[j];
+      if (e.type !== 'user' || isToolResult(e) || e.isMeta) continue;
+      if ((input.prompt_id && e.promptId === input.prompt_id) || norm(stripReminders(textOf(e.message && e.message.content))) === norm(text)) i = j;
+      break;
+    }
+    return turnBefore(es, i);
+  } catch { return null; }
+}
+const showsPending = (found, pending) => !found || pending.some(p => found.shown.includes(`#${p.code}`));
 
 // UserPromptSubmit: settle what is open, then take an approval word as a candidate, or say at
 // once why a prompt that looks like one is not taken.
@@ -243,33 +299,28 @@ function onPrompt(input, root, now = new Date()) {
   const m = APPROVAL.exec(text);
   const pending = readPending(root, now);
   const looks = text.length <= 80 && !!(m || LOOKS.test(text)) && !!(pending.length || codeOf(m) || /#[0-9a-f]{4}\b/i.test(text));
-  const skip = reason => {
+  const skip = (reason, {why = null, quiet = false} = {}) => {
     if (!looks) return {settled, candidate: null, notice: null};
-    try { record(root, {kind: 'not-taken', time: now.toISOString(), session: input.session_id || null, prompt: input.prompt_id || null, reason}); } catch { /* the event log still has it */ }
-    return {settled, candidate: null, notice: {reason, howTo: howTo(pending)}};
+    try { record(root, {kind: 'not-taken', time: now.toISOString(), session: input.session_id || null, prompt: input.prompt_id || null, reason, ...(why ? {gone: why} : {}), ...(quiet ? {quiet} : {})}); } catch { /* the event log still has it */ }
+    return {settled, candidate: null, notice: quiet ? null : {reason, howTo: howTo(pending, why), why}};
   };
   if (!input.session_id) return skip('the host gave no session id');
-  if (!m) return skip('the prompt is not just an approval word (with an optional code)');
+  if (!m) {
+    const named = [...text.matchAll(/#?\b([0-9a-f]{4})\b/gi)].map(x => x[1].toLowerCase()).find(c => pending.some(p => p.code === c));
+    if (named) return skip(`the prompt names #${named} but has other words too; the reply must be sent alone ("${pending.find(p => p.code === named).reply}")`);
+    // A yes with other words and no code, after a turn that showed no hook change ("Yes, create
+    // it" to another question): logged, but the assistant is not told about a change it never asked.
+    const shown = /#[0-9a-f]{4}\b|\bapprov|\bconfirm|\u043f\u043e\u0434\u0442\u0432\u0435\u0440|\u043e\u0434\u043e\u0431\u0440/iu.test(text) || showsPending(shownBefore(input, text), pending);
+    return skip('the prompt is not just an approval word (with an optional code)', {quiet: !shown});
+  }
   const code = codeOf(m);
   if (!pending.length && !code) return skip('no hook change is waiting');
-  if (code && !pending.some(p => p.code === code)) return skip(`no pending change #${code} (settled, expired, withdrawn or never proposed)`);
+  if (code && !pending.some(p => p.code === code)) { const g = gone(root, code, now); return skip(g.reason, {why: g.kind}); }
   const key = input.prompt_id || `${input.session_id}:${now.toISOString()}`;
   if (input.prompt_id && records(root).some(r => r.prompt === input.prompt_id)) return {settled, candidate: null, notice: null}; // a prompt id counts once
   // A bare word: what this session showed right before it is in the transcript already.
   if (!code) {
-    let found = null;
-    try {
-      const es = fs.existsSync(input.transcript_path || '') ? transcriptTail(input.transcript_path) : [];
-      // The host writes the prompt after this hook; if it is there already, the turn before it.
-      let i = es.length;
-      for (let j = es.length - 1; j >= 0; j--) {
-        const e = es[j];
-        if (e.type !== 'user' || isToolResult(e) || e.isMeta) continue;
-        if ((input.prompt_id && e.promptId === input.prompt_id) || norm(stripReminders(textOf(e.message && e.message.content))) === norm(text)) i = j;
-        break;
-      }
-      found = turnBefore(es, i);
-    } catch { /* checked again at settlement */ }
+    const found = shownBefore(input, text);
     const t = found ? bareTarget(found, pending) : {};
     if (found && !t.code) return skip(t.reason);
   }
@@ -289,7 +340,8 @@ function onStop(input, root, now = new Date()) {
   for (const r of news) record(root, {kind: 'told', time: now.toISOString(), session: input.session_id, prompt: r.prompt});
   const pending = readPending(root, now);
   const lines = news.map(r => r.kind === 'approved' ? `Applied: ${r.reason}.` : `Not applied: ${r.reason}.`);
-  return {settled, tell: `Hook config approval: ${lines.join(' ')} ${news.some(r => r.kind === 'rejected') ? howTo(pending) : ''} Tell the person this now, in one or two sentences.`.replace(/\s+/g, ' ').trim()};
+  const expired = news.some(r => r.gone === 'expired');
+  return {settled, tell: `Hook config approval: ${lines.join(' ')} ${news.some(r => r.kind === 'rejected') ? howTo(pending, expired ? 'expired' : null) : ''} ${expired ? '' : 'Tell the person this now, in one or two sentences.'}`.replace(/\s+/g, ' ').trim()};
 }
 
 function main() {
@@ -300,7 +352,9 @@ function main() {
       if (r.candidate) addContext('UserPromptSubmit', `Possible approval of hook change${r.candidate.code ? ` #${r.candidate.code}` : ''}: the hooks check that the person typed it and apply it at the end of this turn, then tell you the outcome.`);
       if (r.notice) {
         log(HOOK, input, 'not-taken', r.notice.reason, {prompt: input.prompt_id || null, promptId: input.prompt_id ? 'present' : 'missing'});
-        addContext('UserPromptSubmit', `This message looks like an approval of a hook config change, but it was not taken: ${r.notice.reason}. ${r.notice.howTo} If the person meant to approve a hook change, tell them this at once, in one sentence.`);
+        addContext('UserPromptSubmit', r.notice.why === 'expired'
+          ? `This message approves a hook config change that is no longer waiting: ${r.notice.reason}. ${r.notice.howTo}`
+          : `This message looks like an approval of a hook config change, but it was not taken: ${r.notice.reason}. ${r.notice.howTo} If the person meant to approve a hook change, tell them this at once, in one sentence.`);
       }
       return;
     }
@@ -310,4 +364,4 @@ function main() {
 }
 if (require.main === module) main();
 
-module.exports = {main, APPROVAL, PENDING_MINUTES, propose, withdraw, readPending, settle, onPrompt, onStop, records, promptInTranscript, humanTyped, stripReminders};
+module.exports = {main, APPROVAL, PENDING_MINUTES, propose, withdraw, gone, usedCodes, readPending, settle, onPrompt, onStop, records, promptInTranscript, humanTyped, stripReminders};

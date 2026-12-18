@@ -25,6 +25,7 @@ describes only what it adds. This core is resolved for the role; never copy it.
   a rule seen only in an exemplar is a proposal for its owning layer.
 - **Comments follow the Assistant Base layout.** Simplest view first, then detail, then
   machine data in a closed details block.
+- **Tabs stay open.** Never close a browser tab or window; switch or navigate.
 
 ## Using linked instructions
 
