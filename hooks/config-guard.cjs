@@ -200,8 +200,9 @@ function targetsOf(input, root, now = new Date()) {
     const args = positional(c.args);
     const handled = ANY_ARG.has(c.p) || DEST.has(c.p) || ((c.p === 'sed' || c.p === 'perl') && !isViewer(c)) || c.p === 'dd';
     if (!handled && !isViewer(c)) {
-      for (const l of namedPaths(c, here, root, vars)) add(l, `${c.p} argument`);
-      if (sourced.length && c.args.some(a => a.includes('$()'))) for (const s of sourced) for (const l of namedPaths(s, s.cwd || cwd, root, vars)) add(l, `${c.p} argument from ${s.p}`);
+      // A transcript handed to a program is usually read (diagnostics, telemetry): for transcripts only writes count.
+      for (const l of namedPaths(c, here, root, vars)) if (l !== rules.TRANSCRIPTS) add(l, `${c.p} argument`);
+      if (sourced.length && c.args.some(a => a.includes('$()'))) for (const s of sourced) for (const l of namedPaths(s, s.cwd || cwd, root, vars)) if (l !== rules.TRANSCRIPTS) add(l, `${c.p} argument from ${s.p}`);
     }
     if (ANY_ARG.has(c.p)) for (const a of args) add(protectedLabel(hostPath(here, a.replace(/[*?].*$/, '') || '.'), root, {destructive: DESTRUCTIVE.has(c.p)}), c.p);
     if (DEST.has(c.p)) {

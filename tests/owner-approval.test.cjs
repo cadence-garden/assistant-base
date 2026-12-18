@@ -165,6 +165,12 @@ test('guard: terminal, transcripts, writer folder, claude launches and input too
     assert.strictEqual(d(term('Get-Content .cadence/hooks/config.json')), 'pass');
     assert.strictEqual(d({tool_name: 'Edit', tool_input: {file_path: path.join(home, '.claude', 'projects', 'D--garden', 'S1.jsonl')}}), 'deny');
     assert.strictEqual(d(bash(`echo '{}' >> "${path.join(home, '.claude', 'projects', 'D--garden', 'S1.jsonl').replace(/\\/g, '/')}"`)), 'deny');
+    const t = path.join(home, '.claude', 'projects', 'D--garden', 'S1.jsonl').replace(/\\/g, '/');
+    assert.strictEqual(d(bash(`python tools/origins.py "${t}"`)), 'pass', 'a transcript handed to a program is read');
+    assert.strictEqual(d(bash(`find "${path.dirname(t)}" -name "*.jsonl"`)), 'pass', 'find over transcripts');
+    assert.strictEqual(d(bash(`sed -i 's/a/b/' "${t}"`)), 'deny', 'sed -i on a transcript');
+    assert.strictEqual(d({tool_name: 'Write', tool_input: {file_path: path.join(home, '.claude', 'projects', 'D--garden', 'memory', 'note.md')}}), 'pass', 'the memory folder is the assistants\' notes');
+    assert.strictEqual(d(bash(`echo "- [x](x.md)" >> "${path.join(home, '.claude', 'projects', 'D--garden', 'memory', 'MEMORY.md').replace(/\\/g, '/')}"`)), 'pass', 'memory index append');
     assert.strictEqual(d({tool_name: 'Write', tool_input: {file_path: path.join(root, 'workspaces', 'publisher-sole', 'CLAUDE.md')}}), 'deny');
     assert.strictEqual(d({tool_name: 'Write', tool_input: {file_path: path.join(root, 'workspaces', 'publisher-sole', '.claude', 'settings.json')}}), 'deny');
     assert.strictEqual(d({tool_name: 'Write', tool_input: {file_path: path.join(root, 'workspaces', 'publisher-sole', 'notes.md')}}), 'pass');

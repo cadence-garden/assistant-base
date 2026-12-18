@@ -195,6 +195,7 @@ const norm = p => { const r = path.resolve(p); return process.platform === 'win3
 const inside = (child, parent) => { const c = norm(child), p = norm(parent); return c === p || c.startsWith(p.endsWith(path.sep) ? p : p + path.sep); };
 
 // [{path, dir, label}] for a project root and its config (for the writer folders).
+const TRANSCRIPTS = 'the session transcripts';
 function protectedPaths(root, env = process.env, cfg = {}) {
   const home = env.CADENCE_HOME_DIR || os.homedir();
   const writer = writerDirs(cfg || {}, root).flatMap(d => [
@@ -205,7 +206,8 @@ function protectedPaths(root, env = process.env, cfg = {}) {
   ]);
   return [
     ...writer,
-    {path: path.join(home, '.claude', 'projects'), dir: true, label: 'the session transcripts'},
+    // Each project's memory folder is the assistants' own notes, not the host's record.
+    {path: path.join(home, '.claude', 'projects'), dir: true, label: TRANSCRIPTS, except: rel => /^[^\\/]+[\\/]memory(?:[\\/]|$)/i.test(rel)},
     {path: path.join(root, '.cadence', 'hooks'), dir: true, label: '.cadence/hooks/'},
     {path: path.join(root, '.claude', 'settings.json'), dir: false, label: '.claude/settings.json'},
     {path: path.join(root, '.claude', 'settings.local.json'), dir: false, label: '.claude/settings.local.json'},
@@ -219,10 +221,11 @@ function protectedPaths(root, env = process.env, cfg = {}) {
 function protectedLabel(target, root, {destructive = false, env = process.env, cfg = {}} = {}) {
   if (!target) return null;
   for (const p of protectedPaths(root, env, cfg)) {
+    if (p.except && inside(target, p.path) && p.except(path.relative(p.path, path.resolve(target)))) continue;
     if (inside(target, p.path)) return p.label;
     if (destructive && inside(p.path, target)) return p.label;
   }
   return null;
 }
 
-module.exports = {MAX_DAYS, WAIVERS, SETTABLE, setKey, waiverProblem, switchOn, patterns, activeWaivers, configProblems, setWriter, setWriterDirs, writerDirs, addWaiver, removeWaiver, applyChange, describe, protectedPaths, protectedLabel, inside, HOOKS_DIR};
+module.exports = {MAX_DAYS, WAIVERS, SETTABLE, setKey, waiverProblem, switchOn, patterns, activeWaivers, configProblems, setWriter, setWriterDirs, writerDirs, addWaiver, removeWaiver, applyChange, describe, protectedPaths, protectedLabel, inside, HOOKS_DIR, TRANSCRIPTS};
