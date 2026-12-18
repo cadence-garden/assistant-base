@@ -9,14 +9,17 @@
 //   soleWriter.allow      [{pattern, expires, reason}]
 //   ownerAskGate.off      {expires, reason}
 //   ownerAskGate.ownerHeld [{pattern, expires, reason}]
-// The writer is pinned by session id (soleWriter.writerSessions). soleWriter.writerRoles is
-// ignored and reported: a role comes from the session's own first prompt, so any session could
-// claim it.
+// The writer is the session that runs in a writer folder (soleWriter.writerDirs: the host sets
+// CLAUDE_PROJECT_DIR when the session starts and no tool call changes it, so a restart needs no
+// re-pin) or a pinned session id (soleWriter.writerSessions). soleWriter.writerRoles is ignored
+// and reported: a role comes from the session's own first prompt, so any session could claim it.
 //
 // Enforcement files. The hook config and records (.cadence/hooks/), the project's Claude settings
 // (.claude/settings.json, .claude/settings.local.json), the user's Claude settings and the
 // installed hook scripts govern the assistants; no assistant tool call may change them. The person
-// changes them from their own terminal through the installing layer's CLI.
+// changes them by approving a proposed change with one word in chat (owner-approval.cjs), or from
+// their own terminal through the installing layer's CLI. The session transcripts, which carry the
+// host's record of who typed a prompt, and the writer folders' instructions are protected too.
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -25,6 +28,8 @@ const MAX_DAYS = 90;
 const WAIVERS = {
   'soleWriter.off': 'switch', 'soleWriter.allow': 'list',
   'ownerAskGate.off': 'switch', 'ownerAskGate.ownerHeld': 'list',
+  // runners that may start a model session: pattern = sha256 of the file that runs the claude CLI
+  'claudeRunners.allow': 'list',
 };
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const DAY = 24 * 3600 * 1000;
@@ -99,6 +104,20 @@ function setWriter(cfg, {sessions = [], add = false, remove = [], clear = false}
   return next;
 }
 
+// Writer folders, relative to the project (or absolute); never the project itself.
+function setWriterDirs(cfg, {dirs = [], add = false, remove = [], clear = false} = {}) {
+  const next = clone(cfg);
+  const sw = section(next, 'soleWriter.writerDirs');
+  let list = clear ? [] : Array.isArray(sw.writerDirs) ? sw.writerDirs.slice() : [];
+  const n = d => String(d).replace(/\\/g, '/').replace(/\/+$/, '');
+  if (dirs.length) list = add ? [...new Set([...list, ...dirs.map(n)])] : dirs.map(n);
+  list = list.filter(d => !remove.map(n).includes(d));
+  for (const d of list) if (!d || d === '.' || d === './' || /(^|\/)\.\.(\/|$)/.test(d)) throw new Error(`not a writer folder: ${d || '(empty)'} (a folder inside the project)`);
+  sw.writerDirs = list;
+  return next;
+}
+const writerDirs = (cfg, root) => ((cfg.soleWriter && Array.isArray(cfg.soleWriter.writerDirs)) ? cfg.soleWriter.writerDirs : []).map(d => path.resolve(root, String(d)));
+
 // Plain settings the person may set: the delegate card lines and channel settings, the redirect
 // target and governed MCP servers. Waivers, the writer pin and layer-registered keys have their own paths.
 const SETTABLE = /^(rulesCard|parentChannel|ticketChannel)(\.\w+)?$|^soleWriter\.(channel|mcpServers)$/;
@@ -139,15 +158,54 @@ function removeWaiver(cfg, key, {pattern} = {}) {
   return next;
 }
 
+// ---- Proposed changes: one shape for the CLI, the approval and the log.
+//   {op: 'writer', sessions, add, remove, clear}       {op: 'writer-dirs', dirs, add, remove, clear}
+//   {op: 'waiver-add', key, pattern, expires, reason}  {op: 'waiver-remove', key, pattern}
+//   {op: 'set', key, value}                            {op: 'unset', key}
+function applyChange(cfg, c, now = new Date()) {
+  switch (c && c.op) {
+    case 'writer': return setWriter(cfg, {sessions: c.sessions || [], add: !!c.add, remove: c.remove || [], clear: !!c.clear});
+    case 'writer-dirs': return setWriterDirs(cfg, {dirs: c.dirs || [], add: !!c.add, remove: c.remove || [], clear: !!c.clear});
+    case 'waiver-add': return addWaiver(cfg, c.key, {pattern: c.pattern, expires: c.expires, reason: c.reason}, now);
+    case 'waiver-remove': return removeWaiver(cfg, c.key, {pattern: c.pattern});
+    case 'set': return setKey(cfg, c.key, c.value);
+    case 'unset': return setKey(cfg, c.key, undefined);
+    default: throw new Error(`unknown change ${JSON.stringify(c && c.op)}`);
+  }
+}
+const list = a => (a || []).join(', ');
+// One plain line the person reads before approving; the approval is bound to it.
+function describe(c) {
+  switch (c.op) {
+    case 'writer': return c.clear && !(c.sessions || []).length ? 'clear the pinned writer sessions'
+      : [(c.sessions || []).length ? `${c.add ? 'add' : 'pin'} writer session ${list(c.sessions)}` : '', (c.remove || []).length ? `remove writer session ${list(c.remove)}` : ''].filter(Boolean).join('; ');
+    case 'writer-dirs': return c.clear && !(c.dirs || []).length ? 'clear the writer folders'
+      : [(c.dirs || []).length ? `${c.add ? 'add' : 'set'} writer folder ${list(c.dirs)}` : '', (c.remove || []).length ? `remove writer folder ${list(c.remove)}` : ''].filter(Boolean).join('; ');
+    case 'waiver-add': return `waiver ${c.key}${c.pattern ? ' for ' + c.pattern : ''} until ${c.expires} (reason: ${c.reason})`;
+    case 'waiver-remove': return `remove waiver ${c.key}${c.pattern ? ' for ' + c.pattern : ''}`;
+    case 'set': return `set ${c.key} to ${JSON.stringify(c.value)}`;
+    case 'unset': return `unset ${c.key}`;
+    default: return JSON.stringify(c);
+  }
+}
+
 // ---- Enforcement files.
 const HOOKS_DIR = __dirname;
 const norm = p => { const r = path.resolve(p); return process.platform === 'win32' ? r.toLowerCase() : r; };
 const inside = (child, parent) => { const c = norm(child), p = norm(parent); return c === p || c.startsWith(p.endsWith(path.sep) ? p : p + path.sep); };
 
-// [{path, dir, label}] for a project root.
-function protectedPaths(root, env = process.env) {
+// [{path, dir, label}] for a project root and its config (for the writer folders).
+function protectedPaths(root, env = process.env, cfg = {}) {
   const home = env.CADENCE_HOME_DIR || os.homedir();
+  const writer = writerDirs(cfg || {}, root).flatMap(d => [
+    {path: path.join(d, 'CLAUDE.md'), dir: false, label: "the writer folder's instructions"},
+    {path: path.join(d, 'CLAUDE.local.md'), dir: false, label: "the writer folder's instructions"},
+    {path: path.join(d, 'AGENTS.md'), dir: false, label: "the writer folder's instructions"},
+    {path: path.join(d, '.claude'), dir: true, label: "the writer folder's Claude settings"},
+  ]);
   return [
+    ...writer,
+    {path: path.join(home, '.claude', 'projects'), dir: true, label: 'the session transcripts'},
     {path: path.join(root, '.cadence', 'hooks'), dir: true, label: '.cadence/hooks/'},
     {path: path.join(root, '.claude', 'settings.json'), dir: false, label: '.claude/settings.json'},
     {path: path.join(root, '.claude', 'settings.local.json'), dir: false, label: '.claude/settings.local.json'},
@@ -158,13 +216,13 @@ function protectedPaths(root, env = process.env) {
 
 // The label of the protected path that target touches, or null. Destructive changes (delete,
 // move) also count when target contains a protected path.
-function protectedLabel(target, root, {destructive = false, env = process.env} = {}) {
+function protectedLabel(target, root, {destructive = false, env = process.env, cfg = {}} = {}) {
   if (!target) return null;
-  for (const p of protectedPaths(root, env)) {
+  for (const p of protectedPaths(root, env, cfg)) {
     if (inside(target, p.path)) return p.label;
     if (destructive && inside(p.path, target)) return p.label;
   }
   return null;
 }
 
-module.exports = {MAX_DAYS, WAIVERS, SETTABLE, setKey, waiverProblem, switchOn, patterns, activeWaivers, configProblems, setWriter, addWaiver, removeWaiver, protectedPaths, protectedLabel, HOOKS_DIR};
+module.exports = {MAX_DAYS, WAIVERS, SETTABLE, setKey, waiverProblem, switchOn, patterns, activeWaivers, configProblems, setWriter, setWriterDirs, writerDirs, addWaiver, removeWaiver, applyChange, describe, protectedPaths, protectedLabel, inside, HOOKS_DIR};

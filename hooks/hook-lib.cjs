@@ -18,7 +18,13 @@ const MARKER = /^Cadence delegate: role=(\S+) parent=(\S+)/;
 const PREAMBLE = /^Background \(from the session that started this one\):[\s\S]*?\nTask:[ \t]*\r?\n/;
 const truthy = v => typeof v === 'string' && /^(1|true|yes)$/i.test(v.trim());
 
-const projectRoot = (env = process.env) => env.CLAUDE_PROJECT_DIR || process.cwd();
+// The project whose .cadence/hooks/ governs this session. A session that runs in a folder of the
+// project (the sole writer's folder) has the hooks registered there with `--garden <project>`.
+function projectRoot(env = process.env, argv = process.argv) {
+  const i = argv.indexOf('--garden');
+  if (i >= 0 && argv[i + 1]) return require('node:path').resolve(env.CLAUDE_PROJECT_DIR || process.cwd(), argv[i + 1]);
+  return env.CLAUDE_PROJECT_DIR || process.cwd();
+}
 const hooksDir = (env = process.env) => path.join(projectRoot(env), '.cadence', 'hooks');
 
 function config(env = process.env) {
@@ -114,4 +120,4 @@ function run(hook, fn) {
   process.exitCode = 0;
 }
 
-module.exports = {MARKER, config, log, stripWrappers, markerOf, firstPrompt, delegateOf, parentName, deny, addContext, run, textOf, hooksDir};
+module.exports = {MARKER, projectRoot, config, log, stripWrappers, markerOf, firstPrompt, delegateOf, parentName, deny, addContext, run, textOf, hooksDir};

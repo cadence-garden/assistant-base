@@ -124,7 +124,7 @@ test('guard: reads, other files and hooks install pass', () => {
 test('guard: the message names the owner-run path', () => {
   const d = guard.decide(edit('Edit', '.cadence/hooks/config.json'), {configGuard: {ownerCommand: 'npx owner-cli hooks config'}}, ROOT);
   assert.match(d.message, /^This call would change \.cadence\/hooks\/, which govern the assistants/);
-  assert.match(d.message, /from their own terminal with npx owner-cli hooks config \(show, writer, waiver\)/);
+  assert.match(d.message, /propose it: npx owner-cli hooks config propose \.\.\. \(writer, waiver, set\); the person approves it with one word in chat/);
   assert.match(guard.decide(edit('Edit', '.claude/settings.json'), {}, ROOT).message, /installing layer's hooks config command/);
 });
 

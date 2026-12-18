@@ -14,9 +14,13 @@
 // This is a speed bump, not a credential boundary: a script that calls the API itself passes.
 // Config (.cadence/hooks/config.json, key soleWriter; the hook is inactive until a writer is named;
 // the person sets it from their own terminal, config-guard keeps assistants from changing it):
-//   writerSessions  session ids of the writer: the host session id (CLAUDE_CODE_HOST_SESSION_ID)
-//                   or the hook input's session_id. A role is not accepted: a session declares
-//                   its own role, so any session could claim it;
+//   writerDirs      writer folders (relative to the project): a session that runs there is the
+//                   writer. The host sets CLAUDE_PROJECT_DIR when the session starts and no tool
+//                   call changes it, so a restarted writer needs nothing from the person;
+//   writerSessions  pinned session ids of the writer: the host session id
+//                   (CLAUDE_CODE_HOST_SESSION_ID, which a `claude -p` child inherits) or the hook
+//                   input's session_id. A role is not accepted: a session declares its own role,
+//                   so any session could claim it;
 //   channel         the redirect target named in the denial (default: rulesCard.writeChannel);
 //   allow           waivers [{pattern, expires, reason}]; a write whose command text matches passes;
 //   mcpServers      regular-expression sources for MCP server names to govern (default: github);
@@ -24,9 +28,9 @@
 // Waivers without expires and reason, or past their date, are ignored (config-rules.cjs).
 const fs = require('node:fs');
 const path = require('node:path');
-const {run, deny, log, config} = require('./hook-lib.cjs');
+const {run, deny, log, config, projectRoot} = require('./hook-lib.cjs');
 const {parseScript, expand, hostPath} = require('./shell-parse.cjs');
-const {switchOn, patterns} = require('./config-rules.cjs');
+const {switchOn, patterns, writerDirs, inside} = require('./config-rules.cjs');
 const HOOK = 'sole-writer';
 
 
@@ -232,15 +236,17 @@ function writesOf(input, opts = {}) {
   return [];
 }
 
-function decide(input, cfg = {}, env = process.env, now = new Date()) {
+function decide(input, cfg = {}, env = process.env, now = new Date(), root = projectRoot(env)) {
   const opts = cfg.soleWriter || {};
   if (switchOn(cfg, 'soleWriter.off', now)) return {decision: 'pass', reason: 'hook off by waiver'};
   const sessions = Array.isArray(opts.writerSessions) ? opts.writerSessions : [];
-  if (!sessions.length) return {decision: 'pass', reason: 'no writer configured'};
+  const dirs = writerDirs(cfg, root);
+  if (!sessions.length && !dirs.length) return {decision: 'pass', reason: 'no writer configured'};
   const writes = writesOf(input, opts);
   if (!writes.length) return {decision: 'pass', reason: 'no outward write'};
   const ids = [env.CLAUDE_CODE_HOST_SESSION_ID, input.session_id].filter(Boolean);
   const kinds = writes.map(x => x.kind);
+  if (env.CLAUDE_PROJECT_DIR && dirs.some(d => inside(env.CLAUDE_PROJECT_DIR, d) && inside(d, env.CLAUDE_PROJECT_DIR))) return {decision: 'allow', reason: 'sole writer (writer folder)', writes: kinds};
   if (ids.some(id => sessions.includes(id))) return {decision: 'allow', reason: 'sole writer', writes: kinds};
   const allow = patterns(cfg, 'soleWriter.allow', now);
   const blocked = writes.filter(x => !allow.some(r => r.test(x.text)));
@@ -254,7 +260,8 @@ function decide(input, cfg = {}, env = process.env, now = new Date()) {
       `External writes go only through ${channel}. Send it a Request card with the exact command or change, its target and its intent; ` +
       'the writer runs its egress scan, makes the write and returns a Callback. Read-only commands, local commits and pushes to local paths are not affected. ' +
       'Do not route around this check.' +
-      (env.CLAUDE_CODE_HOST_SESSION_ID ? ` If this session is the sole writer itself (for example after a restart), the person re-pins it from their own terminal: ${owner} writer --session ${env.CLAUDE_CODE_HOST_SESSION_ID}.` : ''),
+      (dirs.length ? ` The writer is the session started in ${opts.writerDirs.join(', ')}; a writer session that runs elsewhere is not the writer.` : '') +
+      (env.CLAUDE_CODE_HOST_SESSION_ID && !dirs.length ? ` If this session is the sole writer itself (for example after a restart), propose the re-pin for the person's approval: ${owner} propose writer --session ${env.CLAUDE_CODE_HOST_SESSION_ID}.` : ''),
   };
 }
 

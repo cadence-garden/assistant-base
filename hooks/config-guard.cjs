@@ -14,9 +14,14 @@
 // A speed bump, not a sandbox: a program the guard does not know can still write the files.
 const fs = require('node:fs');
 const path = require('node:path');
-const {run, deny, log, config} = require('./hook-lib.cjs');
+const {run, deny, log, config, projectRoot} = require('./hook-lib.cjs');
 const {expand, prog, hostPath} = require('./shell-parse.cjs');
-const {protectedLabel} = require('./config-rules.cjs');
+const crypto = require('node:crypto');
+const rules = require('./config-rules.cjs');
+const approval = require('./owner-approval.cjs');
+// The config of the current decision: writer folders add protected paths.
+let activeCfg = {};
+const protectedLabel = (t, r, o = {}) => rules.protectedLabel(t, r, {...o, cfg: activeCfg});
 const HOOK = 'config-guard';
 
 // Programs whose every path argument may be written or removed.
@@ -34,7 +39,7 @@ function ownerOnly(words) {
   for (let i = 0; i < words.length - 1; i++) {
     if (words[i] !== 'hooks') continue;
     if (words[i + 1] === 'remove') return 'hooks remove';
-    if (words[i + 1] === 'config' && words[i + 2] && !['show', 'check', 'status'].includes(words[i + 2])) return `hooks config ${words[i + 2]}`;
+    if (words[i + 1] === 'config' && words[i + 2] && !['show', 'check', 'status', 'propose', 'pending', 'withdraw'].includes(words[i + 2])) return `hooks config ${words[i + 2]}`;
   }
   return null;
 }
@@ -121,6 +126,42 @@ function codeTargets(code, cwd, root) {
   return hits;
 }
 
+// Starting another model session from a tool call: the claude CLI itself, or a script that runs it.
+// A started session could carry other instructions or settings, so only runners the person
+// approved by exact content (sha256 waiver in claudeRunners.allow) may do it.
+const CLAUDE_PROGS = new Set(['claude', 'claude-code', '$claude_code_execpath', '${claude_code_execpath}', '$env:claude_code_execpath']);
+const CLAUDE_SPAWN = /\b(?:spawn|spawnSync|execFile|execFileSync|exec|execSync|execa|Popen|check_output|check_call|subprocess\.run|subprocess\.call|Start-Process)\s*\(\s*\[?\s*([^,()\]\n]*\bclaude\b[^,()\]\n]*)|CLAUDE_CODE_EXECPATH|@anthropic-ai\/claude-code|\bclaude(?:\.exe|\.cmd)?['"`]?\s+(?:-p|--print)\b/;
+function claudeLaunch(c) {
+  if (CLAUDE_PROGS.has(c.p) || c.p === require('node:path').basename(String(process.env.CLAUDE_CODE_EXECPATH || '-')).toLowerCase().replace(/\.(exe|cmd)$/, '')) return `${c.p} CLI`;
+  if (['npx', 'npm', 'pnpm', 'bunx', 'yarn', 'pnpx'].includes(c.p) && c.args.some(a => /@anthropic-ai\/claude-code/.test(a))) return `${c.p} claude-code`;
+  return null;
+}
+// Local files a script loads (relative require/import), breadth first, at most 40.
+function scriptClosure(cwd, file) {
+  const out = [], seen = new Set(), queue = [hostPath(cwd, file)];
+  while (queue.length && out.length < 40) {
+    const p = queue.shift();
+    if (seen.has(p)) continue;
+    seen.add(p);
+    let code;
+    try { if (/[\\/]node_modules[\\/]/.test(p) || fs.statSync(p).size > 512 * 1024) continue; code = fs.readFileSync(p, 'utf8'); } catch { continue; }
+    out.push({path: p, code});
+    for (const m of code.matchAll(/(?:require\(\s*|from\s+|import\(\s*)['"](\.{1,2}\/[^'"]+)['"]/g)) {
+      const base = require('node:path').resolve(require('node:path').dirname(p), m[1]);
+      for (const cand of [base, base + '.cjs', base + '.js', base + '.mjs', require('node:path').join(base, 'index.cjs'), require('node:path').join(base, 'index.js')]) {
+        try { if (fs.statSync(cand).isFile()) { queue.push(cand); break; } } catch { /* next */ }
+      }
+    }
+  }
+  return out;
+}
+const sha256 = code => crypto.createHash('sha256').update(code).digest('hex');
+// Files of a script run that start a model session and are not approved runners.
+function unapprovedLaunchers(cwd, file, now) {
+  const approved = new Set(rules.patterns(activeCfg, 'claudeRunners.allow', now).map(r => r.source.toLowerCase()));
+  return scriptClosure(cwd, file).filter(f => CLAUDE_SPAWN.test(f.code) && !approved.has(sha256(f.code)));
+}
+
 const readScript = (cwd, file) => {
   try {
     const p = hostPath(cwd, file);
@@ -130,7 +171,7 @@ const readScript = (cwd, file) => {
 };
 
 // [{label, via}] for one tool call.
-function targetsOf(input, root) {
+function targetsOf(input, root, now = new Date()) {
   const tool = input.tool_name || '';
   const ti = input.tool_input || {};
   const cwd = input.cwd || root;
@@ -138,8 +179,9 @@ function targetsOf(input, root) {
   const add = (label, via) => { if (label) out.push({label, via}); };
   if (['Edit', 'Write', 'MultiEdit'].includes(tool)) add(protectedLabel(hostPath(cwd, ti.file_path), root), tool);
   if (tool === 'NotebookEdit') add(protectedLabel(hostPath(cwd, ti.notebook_path), root), tool);
-  if (tool !== 'Bash' && tool !== 'PowerShell') return out;
-  const cmds = expand(ti.command, tool === 'PowerShell' ? 'pwsh' : 'bash', {cwd});
+  if (!SHELL_TOOLS.has(tool)) return out;
+  const mode = tool === 'PowerShell' || (tool === TERMINAL && process.platform === 'win32') ? 'pwsh' : 'bash';
+  const cmds = expand(ti.command, mode, {cwd});
   const vars = variables(ti.command, root);
   // A path printed by a $(...) source reaches the command around it.
   const sourced = cmds.filter(c => PATH_SOURCES.has(c.p) && namedPaths(c, c.cwd || cwd, root, vars).length);
@@ -149,6 +191,8 @@ function targetsOf(input, root) {
     if (!c.p) continue;
     const owner = ownerOnly(c.words);
     if (owner) add('the owner-only hooks command', owner);
+    const launch = claudeLaunch(c);
+    if (launch) add('a new model session (the claude CLI)', launch);
     const args = positional(c.args);
     const handled = ANY_ARG.has(c.p) || DEST.has(c.p) || ((c.p === 'sed' || c.p === 'perl') && !isViewer(c)) || c.p === 'dd';
     if (!handled && !isViewer(c)) {
@@ -176,6 +220,7 @@ function targetsOf(input, root) {
         const file = args[0];
         const code = file && /\.(c?m?js|ts|py|pl|rb)$/i.test(file) ? readScript(here, file) : null;
         if (code) for (const l of codeTargets(code, here, root)) add(l, `${c.p} ${file}`);
+        if (code) for (const f of unapprovedLaunchers(here, file, now)) add('a new model session (a script that runs the claude CLI)', `${c.p} ${file}: ${require('node:path').basename(f.path)} sha256 ${sha256(f.code)}`);
         for (const b of c.bodies || []) for (const l of codeTargets(b, here, root)) add(l, `${c.p} stdin`);
       }
     }
@@ -183,25 +228,45 @@ function targetsOf(input, root) {
   return out;
 }
 
-function decide(input, cfg = {}, root = process.env.CLAUDE_PROJECT_DIR || process.cwd()) {
+const TERMINAL = 'mcp__terminal__run_in_terminal';
+const SHELL_TOOLS = new Set(['Bash', 'PowerShell', TERMINAL]);
+// Tools that type, click or navigate in an app or a browser: while a hook change waits for the
+// person's word, they could type that word into the person's own chat.
+const INPUT_TOOL = /^mcp__(computer-use|claude-in-chrome|Claude_Browser|remote-devices)__/;
+const READ_ONLY_INPUT = /(screenshot|zoom|read_page|get_page_text|find|tabs_context|tabs_list|read_console|read_network|cursor_position|list_|preview_list|preview_logs|request_access)/;
+const READ_ACTIONS = new Set(['screenshot', 'zoom', 'wait', 'cursor_position', 'scroll', 'scroll_to', 'hover']);
+
+function decide(input, cfg = {}, root = process.env.CLAUDE_PROJECT_DIR || process.cwd(), now = new Date()) {
   const tool = input.tool_name || '';
-  if (!['Edit', 'Write', 'MultiEdit', 'NotebookEdit', 'Bash', 'PowerShell'].includes(tool)) return {decision: 'pass', reason: `tool ${tool} not governed`};
-  const targets = targetsOf(input, root);
+  activeCfg = cfg || {};
+  if (INPUT_TOOL.test(tool)) {
+    const action = input.tool_input && input.tool_input.action;
+    const readOnly = READ_ONLY_INPUT.test(tool.split('__').pop()) || (/__computer$/.test(tool) && READ_ACTIONS.has(action));
+    const waiting = approval.readPending(root, now);
+    if (readOnly || !waiting.length) return {decision: 'pass', reason: readOnly ? 'read-only input tool' : 'no change waiting'};
+    return {decision: 'deny', reason: `input tool while hook change #${waiting[0].code} waits for the person`, targets: ['the person\'s approval'],
+      message: `A hook config change (#${waiting.map(p => p.code).join(', #')}) is waiting for the person's own word in chat, so tools that type, click or navigate are paused until it is settled or expires. Screenshots and reads still work. Do not route around this check.`};
+  }
+  if (!['Edit', 'Write', 'MultiEdit', 'NotebookEdit', ...SHELL_TOOLS].includes(tool)) return {decision: 'pass', reason: `tool ${tool} not governed`};
+  const targets = targetsOf(input, root, now);
   if (!targets.length) return {decision: 'pass', reason: 'no enforcement file'};
   const owner = (cfg.configGuard && cfg.configGuard.ownerCommand) || "the installing layer's hooks config command";
   const labels = [...new Set(targets.map(t => t.label))];
   return {
     decision: 'deny', reason: `changes ${labels.join(', ')} (${targets[0].via})`, targets: labels,
     message: `This call would change ${labels.join(', ')}, which govern the assistants; no assistant changes them, the writer and the top assistant included. ` +
-      `The person makes such a change from their own terminal with ${owner} (show, writer, waiver). ` +
-      'Send the exact change and its reason to your parent as a card; as the top assistant, ask the person in one question with the exact command. ' +
+      `To change the hook config, propose it: ${owner} propose ... (writer, waiver, set); the person approves it with one word in chat. ` +
+      'Send the proposal output (its code and summary) to your parent as a card; as the top assistant, ask the person that exact question. ' +
+      'A new model session runs only through a runner the person approved by its content (claudeRunners.allow). ' +
       'Registering the hook sets themselves (hooks install) is not affected. Do not route around this check.',
   };
 }
 
 function main() {
   run(HOOK, input => {
-    const d = decide(input, config());
+    const root = projectRoot();
+    try { approval.settle(input, root); } catch (e) { log(HOOK, input, 'error-open', `settle: ${e.message}`); }
+    const d = decide(input, config(), root);
     if (d.decision === 'pass') return;
     log(HOOK, input, d.decision, d.reason, {tool: input.tool_name, targets: d.targets, host: process.env.CLAUDE_CODE_HOST_SESSION_ID || null});
     deny(d.message);

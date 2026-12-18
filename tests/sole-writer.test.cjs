@@ -131,7 +131,7 @@ test('the writer passes; config gates the hook', () => {
   assert.match(d.message, /^Outward write \(gh issue edit\)/);
   assert.match(d.message, /External writes go only through the Writer \(session local_writer\)\. Send it a Request card/);
   assert.match(d.message, /Read-only commands/);
-  assert.match(d.message, /re-pins it from their own terminal: npx owner-cli hooks config writer --session local_other\./);
+  assert.match(d.message, /propose the re-pin for the person.s approval: npx owner-cli hooks config propose writer --session local_other\./);
   assert.strictEqual(sw.decide(write, {soleWriter: {writerSessions: ['w'], channel: 'X'}}, ENV, NOW).message.includes('only through X.'), true, 'own channel');
 });
 
