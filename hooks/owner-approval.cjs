@@ -2,26 +2,30 @@
 'use strict';
 // Hook - Owner approval (UserPromptSubmit and Stop; settled also by config-guard). A change to the
 // hook config that an assistant proposes (the installing layer's `hooks config propose ...`) waits
-// in .cadence/hooks/pending/<code>.json. The person approves it with one word in chat: "\u0434\u0430", "yes",
-// "ok" or "approve", optionally followed by the change's code. The word counts only when all hold:
-//   1. the whole prompt is the approval word (a message from another session, a task or CI event
-//      arrives wrapped and never matches);
+// in .cadence/hooks/pending/<code>.json. The person approves it with one word in chat ("\u0434\u0430",
+// "yes", "ok", "confirmed", "approve", ...), with or without the change's code. It counts only when:
+//   1. the person's own text in the prompt (host reminders the app adds to it removed) is that word,
+//      with the code before or after it if given (a message from another session, a task or CI
+//      event arrives wrapped and never matches);
 //   2. the host recorded the prompt as typed by the person: its transcript entry, found by the
-//      prompt id the host passed to this hook, has origin.kind "human" and turnOrigin "human"
-//      (peer messages, task notifications, compaction summaries, start briefs and `claude -p`
-//      prompts carry other origins); the hook reads the transcript the host names for this
-//      session, never a path from a file;
-//   3. the assistant turn the person saw right before it carries the change's code (#xxxx) and its
-//      exact summary, its question ("<summary>. Approve?") is the last paragraph of that turn's text
-//      or its wrap-up box / AskUserQuestion question, and the turn puts no other question to the
-//      person, so the word answers that question and nothing else; with several changes pending,
-//      the prompt or that text names one code;
+//      prompt id the host passed to this hook (or, without one, by session, text and time), has
+//      origin.kind "human" and turnOrigin "human" (peer messages, task notifications, compaction
+//      summaries, start briefs and `claude -p` prompts carry other origins); the hook reads the
+//      transcript the host names for this session, never a path from a file;
+//   3. with the code named ("\u0434\u0430 cef0", "approve #cef0"), the change is pending: the person may type it
+//      in any session of the garden. A bare word answers only the question shown right before it in
+//      that session: the turn carries the change's code and exact summary, its question
+//      ("<summary>. Approve?") is the last paragraph of the turn's text or its wrap-up box /
+//      AskUserQuestion question (a reply button counts: its click arrives as the person's prompt),
+//      and the turn puts no other question to the person; with several changes shown, a code;
 //   4. the prompt came after the change was proposed and before it expired (PENDING_MINUTES).
-// Each prompt id settles at most one change; a settled or expired change is gone, so a replayed
-// or reused approval does nothing. The transcript entry is written after this hook runs, so the
-// prompt is recorded as a candidate and settled at the next hook event of the same session (the
-// turn's Stop or its next guarded tool call). Agents cannot write any of these files: config-guard
-// protects .cadence/hooks/ and the session transcripts.
+// Each prompt settles at most one change; a settled or expired change is gone, so a replayed or
+// reused approval does nothing. The transcript entry is written after the prompt hook, so the
+// prompt is recorded as a candidate and settled at the turn's Stop (or a guarded tool call before).
+// Never silent: a prompt that looks like an approval and is not taken, and every outcome, is logged
+// with its reason, and the assistant is told to tell the person at once (prompt context, or a Stop
+// that asks for one more reply). Agents cannot write any of these files: config-guard protects
+// .cadence/hooks/ and the session transcripts.
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
@@ -31,12 +35,21 @@ const HOOK = 'owner-approval';
 
 const PENDING_MINUTES = 60;
 const SETTLE_MINUTES = 30;
-const APPROVAL = /^\s*(\u0434\u0430|\u0430\u0433\u0430|\u0443\u0433\u0443|\u043f\u043e\u0434\u0442\u0432\u0435\u0440\u0436\u0434\u0430\u044e|\u0441\u043e\u0433\u043b\u0430\u0441\u0435\u043d|\u0441\u043e\u0433\u043b\u0430\u0441\u043d\u0430|\u043e\u0434\u043e\u0431\u0440\u044f\u044e|yes|y|ok|okay|\u043e\u043a|\u043e\u043a\u0435\u0439|approve|approved|confirm|go)\s*[.!]*\s*(?:#?([0-9a-f]{4}))?\s*[.!]*\s*$/iu;
+const WORDS = '\u0434\u0430|\u0430\u0433\u0430|\u0443\u0433\u0443|\u043f\u043e\u0434\u0442\u0432\u0435\u0440\u0436\u0434\u0430\u044e|\u043f\u043e\u0434\u0442\u0432\u0435\u0440\u0436\u0434\u0435\u043d\u043e|\u0441\u043e\u0433\u043b\u0430\u0441\u0435\u043d|\u0441\u043e\u0433\u043b\u0430\u0441\u043d\u0430|\u043e\u0434\u043e\u0431\u0440\u044f\u044e|yes|y|ok|okay|\u043e\u043a|\u043e\u043a\u0435\u0439|approve|approved|confirm|confirmed|go';
+const SEP = '[\\s,.:;!\\-]*';
+const APPROVAL = new RegExp(`^\\s*(?:#?([0-9a-f]{4})${SEP})?(${WORDS})${SEP}(?:#?([0-9a-f]{4}))?${SEP}$`, 'iu');
+const codeOf = m => ((m && (m[1] || m[3])) || '').toLowerCase() || null;
+// A short prompt that names a hook change or an approval: never ignored silently while one waits.
+const LOOKS = /(#[0-9a-f]{4}\b|\bapprov|\bconfirm|\u043f\u043e\u0434\u0442\u0432\u0435\u0440|\u043e\u0434\u043e\u0431\u0440|^\s*(\u0434\u0430|yes|ok|\u043e\u043a)(?![\p{L}]))/iu;
 
 const dirs = root => ({hooks: path.join(root, '.cadence', 'hooks'), pending: path.join(root, '.cadence', 'hooks', 'pending')});
 const approvalsFile = root => path.join(dirs(root).hooks, 'approvals.jsonl');
 const norm = s => String(s || '').replace(/[`*_~>|]/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
 const canonical = c => JSON.stringify(c, Object.keys(c).sort());
+const stripReminders = t => String(t || '').replace(/<system-reminder>[\s\S]*?<\/system-reminder>/g, '').trim();
+const textOf = c => typeof c === 'string' ? c : Array.isArray(c) ? c.filter(b => b && b.type === 'text').map(b => b.text).join('\n') : '';
+const isToolResult = e => Array.isArray(e.message && e.message.content) && e.message.content.some(b => b && b.type === 'tool_result');
+const appendEvent = (root, e) => { try { fs.mkdirSync(dirs(root).hooks, {recursive: true}); fs.appendFileSync(path.join(dirs(root).hooks, 'events.jsonl'), JSON.stringify(e) + '\n'); } catch { /* best effort */ } };
 
 // ---- Pending changes.
 function readPending(root, now = new Date()) {
@@ -54,6 +67,7 @@ function readPending(root, now = new Date()) {
 }
 
 // Validate a change against the current config and write it as pending. Same change, same code.
+// The result carries the question to ask and the reply that approves it from any session.
 function propose(root, change, {now = new Date(), proposer = null} = {}) {
   let cfg = {}; try { cfg = JSON.parse(fs.readFileSync(path.join(dirs(root).hooks, 'config.json'), 'utf8')); } catch { /* none yet */ }
   applyChange(cfg, change, now); // throws when invalid
@@ -64,7 +78,8 @@ function propose(root, change, {now = new Date(), proposer = null} = {}) {
   let code = hash.slice(0, 4);
   for (let i = 4; live.some(p => p.code === code) && i < 60; i++) code = hash.slice(i, i + 4);
   const summary = `Hook change #${code}: ${describe(change)}`;
-  const p = {code, hash, change, summary, question: `${summary}. Approve? Reply "\u0434\u0430" or "yes" (with several pending: "\u0434\u0430 ${code}").`,
+  const reply = `\u0414\u0430 ${code}`;
+  const p = {code, hash, change, summary, reply, question: `${summary}. Approve? Reply "${reply}" (or "\u0434\u0430" right after this question).`,
     created: now.toISOString(), expires: new Date(now.getTime() + PENDING_MINUTES * 60000).toISOString(), proposer};
   fs.mkdirSync(dirs(root).pending, {recursive: true});
   fs.writeFileSync(path.join(dirs(root).pending, `${code}.json`), JSON.stringify(p, null, 2) + '\n');
@@ -72,20 +87,17 @@ function propose(root, change, {now = new Date(), proposer = null} = {}) {
 }
 
 function withdraw(root, code) {
-  try { fs.unlinkSync(path.join(dirs(root).pending, `${String(code).replace(/[^0-9a-f]/g, '')}.json`)); return true; } catch { return false; }
+  try { fs.unlinkSync(path.join(dirs(root).pending, `${String(code).replace(/^#/, '').toLowerCase()}.json`)); return true; } catch { return false; }
 }
 
-// ---- Approval records: candidates written at UserPromptSubmit, outcomes at settlement.
+// ---- Approval records: candidates written at UserPromptSubmit, outcomes at settlement, and
+// "told" once the assistant was asked to tell the person the outcome.
 function records(root) {
   try { return fs.readFileSync(approvalsFile(root), 'utf8').split('\n').filter(Boolean).map(l => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean); } catch { return []; }
 }
 const record = (root, r) => { fs.mkdirSync(dirs(root).hooks, {recursive: true}); fs.appendFileSync(approvalsFile(root), JSON.stringify(r) + '\n'); };
 
 // ---- Transcript.
-const textOf = c => typeof c === 'string' ? c : Array.isArray(c) ? c.filter(b => b && b.type === 'text').map(b => b.text).join('\n') : '';
-const stripReminders = t => String(t || '').replace(/<system-reminder>[\s\S]*?<\/system-reminder>/g, '').trim();
-const isToolResult = e => Array.isArray(e.message && e.message.content) && e.message.content.some(b => b && b.type === 'tool_result');
-
 function transcriptTail(file, max = 24 * 1024 * 1024) {
   const size = fs.statSync(file).size;
   const fd = fs.openSync(file, 'r');
@@ -99,14 +111,9 @@ function transcriptTail(file, max = 24 * 1024 * 1024) {
   } finally { fs.closeSync(fd); }
 }
 
-// What the transcript says about one prompt: {entry, shown} or null when it is not there yet.
-function promptInTranscript(file, promptId) {
-  const es = transcriptTail(file);
-  // Meta entries too (the host marks peer messages meta), so they are rejected at once, not left open.
-  const i = es.findIndex(e => e.type === 'user' && (e.promptId === promptId || e.turnPromptId === promptId) && !isToolResult(e));
-  if (i < 0) return null;
-  // The assistant turn before the prompt, back to the previous prompt that is not a tool result:
-  // its text blocks in order, and the questions its wrap-up box and AskUserQuestion put to the person.
+// The assistant turn before entry i (back to the previous prompt that is not a tool result): its
+// text paragraphs in order and the questions of its wrap-up box and AskUserQuestion.
+function turnBefore(es, i) {
   const texts = [], asks = [];
   for (let j = i - 1; j >= 0; j--) {
     const e = es[j];
@@ -119,14 +126,29 @@ function promptInTranscript(file, promptId) {
     }
   }
   const paragraphs = texts.join('\n\n').split(/\n\s*\n/).map(x => x.trim()).filter(Boolean);
-  return {entry: es[i], shown: [...texts, ...asks].join('\n'), paragraphs, asks};
+  return {shown: [...texts, ...asks].join('\n'), paragraphs, asks};
 }
 
-// The approval must answer the change's question and nothing else: its question (the summary and
-// "Approve?") is the last paragraph of the turn's text or the turn's only question to the person
-// (wrap-up box or AskUserQuestion), and no other question is put to the person in that turn. A
-// person says "yes" to ordinary questions many times a day; a change placed earlier in a turn that
-// ends with another question would otherwise ride on that answer.
+// One prompt in the transcript: by its prompt id, or (no id from the host) the latest user entry
+// of that text written at or after the candidate. Meta entries too (peer messages are meta), so
+// they are rejected at once. Null while the host has not written it yet.
+function promptInTranscript(file, promptId, {text = null, after = null} = {}) {
+  const es = transcriptTail(file);
+  let i = -1;
+  if (promptId) i = es.findIndex(e => e.type === 'user' && (e.promptId === promptId || e.turnPromptId === promptId) && !isToolResult(e));
+  else if (text) {
+    for (let j = es.length - 1; j >= 0 && i < 0; j--) {
+      const e = es[j];
+      if (e.type !== 'user' || isToolResult(e)) continue;
+      if (after && Date.parse(e.timestamp || 0) < Date.parse(after) - 120000) break;
+      if (norm(stripReminders(textOf(e.message && e.message.content))) === text) i = j;
+    }
+  }
+  if (i < 0) return null;
+  return {entry: es[i], ...turnBefore(es, i)};
+}
+
+// A bare word answers only the change it was asked about (see 3 above).
 const QUESTION = /\?(?=[\s"')\]*_]|$)/;
 function answersOnly(found, p, pending) {
   const core = norm(`${p.summary}. Approve?`);
@@ -141,38 +163,48 @@ function answersOnly(found, p, pending) {
 
 const humanTyped = e => !!(e && e.origin && e.origin.kind === 'human' && e.turnOrigin === 'human' && !e.isMeta);
 
-// ---- Settlement. Returns [{prompt, outcome, reason, code?}].
+// Which change a bare word answers, from what the session showed: {code} or {reason}.
+function bareTarget(found, pending) {
+  const codes = [...new Set([...found.shown.matchAll(/#([0-9a-f]{4})\b/g)].map(x => x[1]))].filter(code => pending.some(p => p.code === code));
+  if (codes.length !== 1) return {reason: codes.length ? `several changes shown (${codes.join(', ')}); name one code` : 'no pending change was shown right before the approval'};
+  const p = pending.find(x => x.code === codes[0]);
+  if (!norm(found.shown).includes(norm(p.summary))) return {reason: `the summary of #${p.code} was not shown right before the approval`};
+  const other = answersOnly(found, p, pending);
+  return other ? {reason: other} : {code: p.code};
+}
+
+// ---- Settlement. Returns the outcomes it recorded: [{kind, prompt, reason, code?}].
 function settle(input, root, {now = new Date(), env = process.env} = {}) {
   const out = [];
   const session = input.session_id, transcript = input.transcript_path;
   if (!session || !transcript) return out;
   const recs = records(root);
-  const done = new Set(recs.filter(r => r.kind !== 'candidate').map(r => r.prompt));
+  const done = new Set(recs.filter(r => r.kind === 'approved' || r.kind === 'rejected').map(r => r.prompt));
   const open = recs.filter(r => r.kind === 'candidate' && r.session === session && !done.has(r.prompt));
   for (const c of open) {
     const finish = (outcome, reason, extra = {}) => { const r = {kind: outcome, time: now.toISOString(), session, prompt: c.prompt, reason, ...extra}; record(root, r); out.push(r); };
     if (c.transcript !== transcript) { finish('rejected', 'recorded for another transcript'); continue; }
     let found;
-    try { found = fs.existsSync(transcript) ? promptInTranscript(transcript, c.prompt) : null; } catch (e) { found = null; }
+    try { found = fs.existsSync(transcript) ? promptInTranscript(transcript, c.promptId === undefined ? c.prompt : c.promptId, {text: c.text, after: c.time}) : null; } catch { found = null; }
     if (!found) {
       if (now.getTime() - Date.parse(c.time) > SETTLE_MINUTES * 60000) finish('rejected', 'prompt not in the transcript');
       continue;
     }
-    const {entry, shown} = found;
+    const {entry} = found;
     if (!humanTyped(entry)) { finish('rejected', `not typed by the person (origin ${(entry.origin && entry.origin.kind) || 'none'}, turn ${entry.turnOrigin || 'none'})`); continue; }
     const m = APPROVAL.exec(stripReminders(textOf(entry.message && entry.message.content)));
     if (!m) { finish('rejected', 'the recorded prompt is not an approval word'); continue; }
     const at = Date.parse(entry.timestamp || c.time);
     const pending = readPending(root, now);
-    const shownCodes = [...new Set([...shown.matchAll(/#([0-9a-f]{4})\b/g)].map(x => x[1]))].filter(code => pending.some(p => p.code === code));
-    const code = m[2] ? m[2].toLowerCase() : shownCodes.length === 1 ? shownCodes[0] : null;
-    if (!code) { finish('rejected', shownCodes.length ? `several changes shown (${shownCodes.join(', ')}); name one code` : 'no pending change was shown right before the approval'); continue; }
+    let code = codeOf(m);
+    if (!code) {
+      const t = bareTarget(found, pending);
+      if (!t.code) { finish('rejected', t.reason); continue; }
+      code = t.code;
+    }
     const p = pending.find(x => x.code === code);
-    if (!p) { finish('rejected', `no pending change #${code} (settled, expired or never proposed)`); continue; }
+    if (!p) { finish('rejected', `no pending change #${code} (settled, expired, withdrawn or never proposed)`); continue; }
     if (!(at >= Date.parse(p.created) && at <= Date.parse(p.expires))) { finish('rejected', `approval outside the change's window (#${code})`); continue; }
-    if (!norm(shown).includes(norm(p.summary))) { finish('rejected', `the summary of #${code} was not shown right before the approval`); continue; }
-    const other = answersOnly(found, p, pending);
-    if (other) { finish('rejected', other); continue; }
     // Claim the change: only one settlement applies it.
     const file = path.join(dirs(root).pending, `${code}.json`), claim = file + `.${process.pid}.applying`;
     try { fs.renameSync(file, claim); } catch { finish('rejected', `#${code} already settled`); continue; }
@@ -182,26 +214,77 @@ function settle(input, root, {now = new Date(), env = process.env} = {}) {
       const next = applyChange(cfg, p.change, now);
       fs.writeFileSync(cfgFile, JSON.stringify(next, null, 2) + '\n');
       fs.unlinkSync(claim);
-      finish('approved', p.summary, {code, hash: p.hash, change: p.change, host: env.CLAUDE_CODE_HOST_SESSION_ID || null});
-      try { fs.appendFileSync(path.join(dirs(root).hooks, 'events.jsonl'), JSON.stringify({time: now.toISOString(), hook: HOOK, session, decision: 'approved', reason: p.summary, code, change: p.change}) + '\n'); } catch { /* the log is best effort */ }
+      finish('approved', p.summary, {code, hash: p.hash, change: p.change, explicit: !!codeOf(m), host: env.CLAUDE_CODE_HOST_SESSION_ID || null});
+      appendEvent(root, {time: now.toISOString(), hook: HOOK, session, decision: 'approved', reason: p.summary, code, change: p.change});
     } catch (e) {
       try { fs.renameSync(claim, file); } catch { /* keep the claim */ }
       finish('rejected', `could not apply #${code}: ${e.message}`);
     }
   }
+  for (const r of out) if (r.kind === 'rejected') appendEvent(root, {time: now.toISOString(), hook: HOOK, session, decision: 'rejected', reason: r.reason, prompt: r.prompt});
   return out;
 }
 
-// UserPromptSubmit: settle what is open, then record an approval word as a candidate.
+// What to tell the person about an approval that was not taken.
+const howTo = pending => pending.length
+  ? `To approve, the person replies "${pending[0].reply || `\u0434\u0430 ${pending[0].code}`}" (with the code it counts in any session)${pending.length > 1 ? `; waiting: #${pending.map(p => p.code).join(', #')}` : ''}.`
+  : 'No hook change is waiting now; the assistant that wants one must propose it again.';
+
+// UserPromptSubmit: settle what is open, then take an approval word as a candidate, or say at
+// once why a prompt that looks like one is not taken.
 function onPrompt(input, root, now = new Date()) {
   const settled = settle(input, root, {now});
-  const m = APPROVAL.exec(String(input.prompt || ''));
-  if (!m || !input.prompt_id || !input.session_id) return {settled, candidate: null};
-  if (!readPending(root, now).length) return {settled, candidate: null};
-  if (records(root).some(r => r.prompt === input.prompt_id)) return {settled, candidate: null}; // a prompt id counts once
-  const c = {kind: 'candidate', time: now.toISOString(), session: input.session_id, prompt: input.prompt_id, transcript: input.transcript_path || null, code: m[2] ? m[2].toLowerCase() : null};
+  const text = stripReminders(input.prompt);
+  const m = APPROVAL.exec(text);
+  const pending = readPending(root, now);
+  const looks = text.length <= 80 && !!(m || LOOKS.test(text)) && !!(pending.length || codeOf(m) || /#[0-9a-f]{4}\b/i.test(text));
+  const skip = reason => {
+    if (!looks) return {settled, candidate: null, notice: null};
+    try { record(root, {kind: 'not-taken', time: now.toISOString(), session: input.session_id || null, prompt: input.prompt_id || null, reason}); } catch { /* the event log still has it */ }
+    return {settled, candidate: null, notice: {reason, howTo: howTo(pending)}};
+  };
+  if (!input.session_id) return skip('the host gave no session id');
+  if (!m) return skip('the prompt is not just an approval word (with an optional code)');
+  const code = codeOf(m);
+  if (!pending.length && !code) return skip('no hook change is waiting');
+  if (code && !pending.some(p => p.code === code)) return skip(`no pending change #${code} (settled, expired, withdrawn or never proposed)`);
+  const key = input.prompt_id || `${input.session_id}:${now.toISOString()}`;
+  if (input.prompt_id && records(root).some(r => r.prompt === input.prompt_id)) return {settled, candidate: null, notice: null}; // a prompt id counts once
+  // A bare word: what this session showed right before it is in the transcript already.
+  if (!code) {
+    let found = null;
+    try {
+      const es = fs.existsSync(input.transcript_path || '') ? transcriptTail(input.transcript_path) : [];
+      // The host writes the prompt after this hook; if it is there already, the turn before it.
+      let i = es.length;
+      for (let j = es.length - 1; j >= 0; j--) {
+        const e = es[j];
+        if (e.type !== 'user' || isToolResult(e) || e.isMeta) continue;
+        if ((input.prompt_id && e.promptId === input.prompt_id) || norm(stripReminders(textOf(e.message && e.message.content))) === norm(text)) i = j;
+        break;
+      }
+      found = turnBefore(es, i);
+    } catch { /* checked again at settlement */ }
+    const t = found ? bareTarget(found, pending) : {};
+    if (found && !t.code) return skip(t.reason);
+  }
+  const c = {kind: 'candidate', time: now.toISOString(), session: input.session_id, prompt: key, promptId: input.prompt_id || null,
+    text: input.prompt_id ? null : norm(text), transcript: input.transcript_path || null, code};
   record(root, c);
-  return {settled, candidate: c};
+  return {settled, candidate: c, notice: null};
+}
+
+// Stop: settle, then make sure the person hears every outcome of their approvals once.
+function onStop(input, root, now = new Date()) {
+  const settled = settle(input, root, {now});
+  const recs = records(root);
+  const told = new Set(recs.filter(r => r.kind === 'told').map(r => r.prompt));
+  const news = recs.filter(r => (r.kind === 'approved' || r.kind === 'rejected') && r.session === input.session_id && !told.has(r.prompt));
+  if (!news.length || input.stop_hook_active) return {settled, tell: null};
+  for (const r of news) record(root, {kind: 'told', time: now.toISOString(), session: input.session_id, prompt: r.prompt});
+  const pending = readPending(root, now);
+  const lines = news.map(r => r.kind === 'approved' ? `Applied: ${r.reason}.` : `Not applied: ${r.reason}.`);
+  return {settled, tell: `Hook config approval: ${lines.join(' ')} ${news.some(r => r.kind === 'rejected') ? howTo(pending) : ''} Tell the person this now, in one or two sentences.`.replace(/\s+/g, ' ').trim()};
 }
 
 function main() {
@@ -209,13 +292,17 @@ function main() {
     const root = projectRoot();
     if (input.hook_event_name === 'UserPromptSubmit') {
       const r = onPrompt(input, root);
-      for (const s of r.settled) log(HOOK, input, s.kind, s.reason);
-      if (r.candidate) addContext('UserPromptSubmit', 'Possible approval of a pending hook config change: the hooks check that the person typed it and apply it at the end of this turn; check the result with the hooks config pending command.');
+      if (r.candidate) addContext('UserPromptSubmit', `Possible approval of hook change${r.candidate.code ? ` #${r.candidate.code}` : ''}: the hooks check that the person typed it and apply it at the end of this turn, then tell you the outcome.`);
+      if (r.notice) {
+        log(HOOK, input, 'not-taken', r.notice.reason, {prompt: input.prompt_id || null, promptId: input.prompt_id ? 'present' : 'missing'});
+        addContext('UserPromptSubmit', `This message looks like an approval of a hook config change, but it was not taken: ${r.notice.reason}. ${r.notice.howTo} If the person meant to approve a hook change, tell them this at once, in one sentence.`);
+      }
       return;
     }
-    for (const s of settle(input, root)) if (s.kind === 'rejected') log(HOOK, input, 'rejected', s.reason);
+    const r = onStop(input, root);
+    if (r.tell) process.stdout.write(JSON.stringify({decision: 'block', reason: r.tell}));
   });
 }
 if (require.main === module) main();
 
-module.exports = {main, APPROVAL, PENDING_MINUTES, propose, withdraw, readPending, settle, onPrompt, records, promptInTranscript, humanTyped};
+module.exports = {main, APPROVAL, PENDING_MINUTES, propose, withdraw, readPending, settle, onPrompt, onStop, records, promptInTranscript, humanTyped, stripReminders};

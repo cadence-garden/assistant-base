@@ -246,9 +246,49 @@ function targetsOf(input, root, now = new Date()) {
 
 const TERMINAL = 'mcp__terminal__run_in_terminal';
 const SHELL_TOOLS = new Set(['Bash', 'PowerShell', TERMINAL]);
-// Tools that type, click or navigate in an app or a browser: while a hook change waits for the
-// person's word, they could type that word into the person's own chat.
+// Tools that type, click or navigate in an app or a browser. While a hook change waits for the
+// person's word, an agent could type that word into the person's own Claude chat, so input aimed at
+// Claude is paused: a browser on claude.ai or claude.com, and computer use with the Claude app.
+// Other browsing and computer use stay allowed. The guard keeps, per session, the origin each
+// browser tab was sent to and the apps computer use asked for (.cadence/hooks/input-targets.json).
 const INPUT_TOOL = /^mcp__(computer-use|claude-in-chrome|Claude_Browser|remote-devices)__/;
+const BROWSER_TOOL = /claude-in-chrome|Claude_Browser/;
+const CLAUDE_HOST = /(^|\.)(claude\.ai|claude\.com)$/i;
+const CLAUDE_APP = /^\s*claude(\s|\.|$)/i;
+const hostOf = url => { try { return new URL(/^[a-z][\w+.-]*:/i.test(url) ? url : `https://${url}`).hostname.toLowerCase(); } catch { return null; } };
+const targetsFile = root => require('node:path').join(root, '.cadence', 'hooks', 'input-targets.json');
+function inputTargets(root, session) {
+  try { return (JSON.parse(fs.readFileSync(targetsFile(root), 'utf8')).sessions || {})[session] || {tabs: {}, apps: []}; } catch { return {tabs: {}, apps: []}; }
+}
+function saveTargets(root, session, t) {
+  let all = {sessions: {}};
+  try { all = JSON.parse(fs.readFileSync(targetsFile(root), 'utf8')); } catch { /* new */ }
+  all.sessions = all.sessions || {};
+  all.sessions[session] = {...t, at: new Date().toISOString()};
+  const keys = Object.keys(all.sessions).sort((a, b) => String(all.sessions[b].at).localeCompare(String(all.sessions[a].at)));
+  for (const k of keys.slice(200)) delete all.sessions[k];
+  fs.mkdirSync(require('node:path').dirname(targetsFile(root)), {recursive: true});
+  fs.writeFileSync(targetsFile(root), JSON.stringify(all) + '\n');
+}
+// What an input call aims at and how it changes the session's targets: {claude, label, next}.
+function inputAim(tool, ti, t) {
+  const name = tool.split('__').pop(), next = {tabs: {...(t.tabs || {})}, apps: [...(t.apps || [])]};
+  if (BROWSER_TOOL.test(tool)) {
+    const tab = ti.tabId ? String(ti.tabId) : 'front';
+    if (ti.url && /^(navigate|preview_start|tabs_create)$/.test(name)) {
+      if (/^(back|forward)$/i.test(ti.url)) { delete next.tabs[tab]; return {claude: CLAUDE_HOST.test(t.tabs && t.tabs[tab] || ''), label: 'a browser tab on a Claude site', next}; }
+      const host = hostOf(ti.url);
+      next.tabs[tab] = host; if (tab !== 'front') next.tabs.front = host;
+      return {claude: !!host && CLAUDE_HOST.test(host), label: `a browser on ${host}`, next};
+    }
+    if (name === 'tabs_select' && ti.tabId) { next.tabs.front = (t.tabs || {})[String(ti.tabId)] || null; return {claude: false, next}; }
+    const host = (t.tabs || {})[tab] || null;
+    return {claude: !!host && CLAUDE_HOST.test(host), label: `a browser tab on ${host}`, next};
+  }
+  const apps = [].concat(ti.apps || ti.applications || [], ti.app || ti.application || []).map(a => String(a && (a.name || a.app) || a));
+  if (apps.length) { next.apps = [...new Set([...next.apps, ...apps])]; return {claude: apps.some(a => CLAUDE_APP.test(a)), label: 'the Claude app', next}; }
+  return {claude: next.apps.some(a => CLAUDE_APP.test(a)), label: 'computer use with the Claude app granted', next};
+}
 const READ_ONLY_INPUT = /(screenshot|zoom|read_page|get_page_text|find|tabs_context|tabs_list|read_console|read_network|cursor_position|list_|preview_list|preview_logs|request_access)/;
 const READ_ACTIONS = new Set(['screenshot', 'zoom', 'wait', 'cursor_position', 'scroll', 'scroll_to', 'hover']);
 
@@ -256,12 +296,15 @@ function decide(input, cfg = {}, root = process.env.CLAUDE_PROJECT_DIR || proces
   const tool = input.tool_name || '';
   activeCfg = cfg || {};
   if (INPUT_TOOL.test(tool)) {
-    const action = input.tool_input && input.tool_input.action;
-    const readOnly = READ_ONLY_INPUT.test(tool.split('__').pop()) || (/__computer$/.test(tool) && READ_ACTIONS.has(action));
+    const ti = input.tool_input || {};
+    const name = tool.split('__').pop();
+    const aim = inputAim(tool, ti, inputTargets(root, input.session_id || '-'));
+    const readOnly = !/^(navigate|preview_start|tabs_create|request_access|open_application)$/.test(name) &&
+      (READ_ONLY_INPUT.test(name) || (/computer$/.test(tool) && READ_ACTIONS.has(ti.action)));
     const waiting = approval.readPending(root, now);
-    if (readOnly || !waiting.length) return {decision: 'pass', reason: readOnly ? 'read-only input tool' : 'no change waiting'};
-    return {decision: 'deny', reason: `input tool while hook change #${waiting[0].code} waits for the person`, targets: ['the person\'s approval'],
-      message: `A hook config change (#${waiting.map(p => p.code).join(', #')}) is waiting for the person's own word in chat, so tools that type, click or navigate are paused until it is settled or expires. Screenshots and reads still work. Do not route around this check.`};
+    if (readOnly || !aim.claude || !waiting.length) return {decision: 'pass', reason: readOnly ? 'read-only input tool' : !aim.claude ? 'input not aimed at Claude' : 'no change waiting', targets: aim.next};
+    return {decision: 'deny', reason: `input to ${aim.label} while hook change #${waiting[0].code} waits for the person`, targets: ['the person\'s approval'],
+      message: `A hook config change (#${waiting.map(p => p.code).join(', #')}) is waiting for the person's own word, so input aimed at Claude (${aim.label}) is paused until it is settled, withdrawn or expires. Other sites and apps work as usual. Do not route around this check.`};
   }
   if (!['Edit', 'Write', 'MultiEdit', 'NotebookEdit', ...SHELL_TOOLS].includes(tool)) return {decision: 'pass', reason: `tool ${tool} not governed`};
   const targets = targetsOf(input, root, now);
@@ -283,6 +326,7 @@ function main() {
     const root = projectRoot();
     try { approval.settle(input, root); } catch (e) { log(HOOK, input, 'error-open', `settle: ${e.message}`); }
     const d = decide(input, config(), root);
+    if (INPUT_TOOL.test(input.tool_name || '') && d.decision === 'pass' && d.targets && input.session_id) { try { saveTargets(root, input.session_id, d.targets); } catch { /* best effort */ } }
     if (d.decision === 'pass') return;
     log(HOOK, input, d.decision, d.reason, {tool: input.tool_name, targets: d.targets, host: process.env.CLAUDE_CODE_HOST_SESSION_ID || null});
     deny(d.message);
@@ -290,4 +334,4 @@ function main() {
 }
 if (require.main === module) main();
 
-module.exports = {main, decide, targetsOf, codeTargets};
+module.exports = {main, decide, targetsOf, codeTargets, inputAim};
