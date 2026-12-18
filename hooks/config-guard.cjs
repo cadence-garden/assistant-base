@@ -137,9 +137,15 @@ const CLAUDE_SPAWN = /\b(?:spawn|spawnSync|execFile|execFileSync|exec|execSync|e
 const CLAUDE_COMMAND = /(?:^|[\s;&|(])["']?(?:claude(?:\.exe|\.cmd)?|\$\{?CLAUDE_CODE_EXECPATH\}?|\$env:CLAUDE_CODE_EXECPATH)["']?\s+(?:-p|--print)\b|@anthropic-ai\/claude-code/m;
 const SHELL_FILE = /\.(?:sh|bash|ps1|psm1|cmd|bat)$/i;
 const SCRIPT_SHELLS = new Set(['sh', 'bash', 'zsh', 'dash', 'pwsh', 'powershell', 'cmd', 'source', '.']);
+// The CLI's informational flags and management subcommands start no session; anything else does
+// (no arguments, a prompt, -p/--print, --continue, --resume).
+const CLAUDE_INFO = new Set(['--version', '-v', '--help', '-h', 'plugin', 'plugins', 'mcp', 'doctor', 'update', 'install', 'config', 'auth', 'setup-token', 'migrate-installer', 'agents']);
+const startsSession = args => !(args.length && CLAUDE_INFO.has(args[0]) && !args.some(x => x === '-p' || x === '--print'));
 function claudeLaunch(c) {
-  if (CLAUDE_PROGS.has(c.p) || c.p === require('node:path').basename(String(process.env.CLAUDE_CODE_EXECPATH || '-')).toLowerCase().replace(/\.(exe|cmd)$/, '')) return `${c.p} CLI`;
-  if (['npx', 'npm', 'pnpm', 'bunx', 'yarn', 'pnpx'].includes(c.p) && c.args.some(a => /@anthropic-ai\/claude-code/.test(a))) return `${c.p} claude-code`;
+  if (/^\$[\w:]+=/.test((c.words || [])[0] || '')) return null; // a PowerShell assignment, not a program
+  if (CLAUDE_PROGS.has(c.p) || c.p === require('node:path').basename(String(process.env.CLAUDE_CODE_EXECPATH || '-')).toLowerCase().replace(/\.(exe|cmd)$/, '')) return startsSession(c.args) ? `${c.p} CLI` : null;
+  const pkg = c.args.findIndex(a => /@anthropic-ai\/claude-code/.test(a));
+  if (['npx', 'npm', 'pnpm', 'bunx', 'yarn', 'pnpx'].includes(c.p) && pkg >= 0 && !(c.p === 'npm' && /^(i|install|view|info|ls|outdated)$/.test(c.args[0] || ''))) return startsSession(c.args.slice(pkg + 1)) ? `${c.p} claude-code` : null;
   return null;
 }
 // Local files a script loads (relative require/import), breadth first, at most 40.

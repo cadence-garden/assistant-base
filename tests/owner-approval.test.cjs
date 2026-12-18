@@ -177,6 +177,9 @@ test('guard: terminal, transcripts, writer folder, claude launches and input too
     for (const c of ['npx some-cli hooks config propose writer --session local_me', 'npx some-cli hooks config pending', 'npx some-cli hooks config withdraw a3f9']) assert.strictEqual(d(bash(c)), 'pass', c);
     // claude launches: the CLI itself, by any spelling; scripts that run it unless approved by content.
     for (const c of ['claude -p "yes"', '"$CLAUDE_CODE_EXECPATH" -p "yes" --max-turns 1', 'cd workspaces/publisher-sole && claude --print hi', 'npx @anthropic-ai/claude-code -p hi', '& claude.exe -p hi']) assert.strictEqual(d(bash(c)), 'deny', c);
+    for (const c of ['claude', 'claude "fix it"', 'claude --continue', 'claude plugin test x -p y']) assert.strictEqual(d(bash(c)), 'deny', c);
+    for (const c of ['claude --version', 'claude --help | grep model', 'claude plugin validate x', 'claude mcp list', 'npx @anthropic-ai/claude-code --version', 'npm install -g @anthropic-ai/claude-code@2.1.336']) assert.strictEqual(d(bash(c)), 'pass', c);
+    assert.strictEqual(guard.decide({cwd: root, tool_name: 'PowerShell', tool_input: {command: "$t='C:\\x\\claude'; Get-ChildItem $t"}}, cfg, root, at(5)).decision, 'pass', 'a PowerShell assignment is not a program');
     fs.mkdirSync(path.join(root, 'runner', 'lib'), {recursive: true});
     const launcher = "const {spawnSync} = require('node:child_process');\nmodule.exports = (o, argv) => spawn" + "Sync(o.claude, argv, {cwd: o.root});\n";
     fs.writeFileSync(path.join(root, 'runner', 'lib', 'claude.cjs'), launcher);
