@@ -102,7 +102,7 @@ test('a word answers only the change it was asked about: no other question in th
   assert.strictEqual(one({say: `Tests pass.\n\n${p.question}`}, 'A1').kind, 'approved');
   const q = approval.propose(root, {op: 'set', key: 'rulesCard.writeChannel', value: 'the Writer'}, {now: T0});
   assert.strictEqual(one({say: 'Ready. Nothing else waits.', box: q.question}, 'A2').kind, 'approved');
-  const r = approval.propose(root, {op: 'unset', key: 'rulesCard'}, {now: T0});
+  const r = approval.propose(root, {op: 'set', key: 'rulesCard.writeChannel', value: 'the Publisher'}, {now: T0});
   assert.strictEqual(one({say: 'One change waits.', askq: r.question}, 'A3').kind, 'approved');
 });
 
@@ -166,7 +166,7 @@ test('no prompt id from the host: matched by session, text and time', () => {
   file = transcript(root, 'Q', [{say: 'Anything else?', prompt: `${YES} ${p.code}`, origin: 'human', when: at(5)}]);
   assert.deepStrictEqual(approval.settle({session_id: 'Q', transcript_path: file}, root, {now: at(6), env: {}}).map(x => x.kind), ['approved']);
   // The same without an id from another session's message: rejected.
-  const q = approval.propose(root, {op: 'unset', key: 'rulesCard'}, {now: T0});
+  const q = approval.propose(root, {op: 'set', key: 'rulesCard.writeChannel', value: 'the Writer'}, {now: T0});
   file = transcript(root, 'Q2', [{say: 'x'}]);
   approval.onPrompt({session_id: 'Q2', prompt: `${YES} ${q.code}`, transcript_path: file}, root, at(5));
   file = transcript(root, 'Q2', [{say: 'x', prompt: `${YES} ${q.code}`, origin: 'peer', when: at(5)}]);
@@ -181,6 +181,45 @@ test('one tap: the reply button under the wrap-up question counts', () => {
   // The click arrives as the person's prompt with the button's label.
   const file = transcript(root, 'B', [{say: 'Both PRs are green.', box: p.question, prompt: p.reply, id: 'B1', origin: 'human'}]);
   assert.deepStrictEqual(say(root, {session: 'B', id: 'B1', prompt: p.reply, file}).settled.map(x => x.kind), ['approved']);
+});
+
+test('a change is checked strictly: malformed, empty or no-op changes are refused; losses are warned', () => {
+  const root = garden();
+  const seed = path.join(root, '.cadence', 'hooks', 'config.json');
+  fs.writeFileSync(seed, JSON.stringify({soleWriter: {writerSessions: ['local_pub123'], writerDirs: ['workspaces/publisher-sole']}}, null, 2));
+  // The malformed shape that cleared the pin: a field the op does not take.
+  assert.throws(() => approval.propose(root, {op: 'writer', dir: 'workspaces/publisher-sole'}, {now: T0}), /unknown field dir/);
+  assert.throws(() => approval.propose(root, {op: 'writer'}, {now: T0}), /nothing to do/);
+  assert.throws(() => approval.propose(root, {op: 'writer', sessions: []}, {now: T0}), /nothing to do/);
+  assert.throws(() => approval.propose(root, {op: 'writer', sessions: 'local_x12345'}, {now: T0}), /list of non-empty strings/);
+  assert.throws(() => approval.propose(root, {op: 'writer', add: true}, {now: T0}), /nothing to do|add needs/);
+  assert.throws(() => approval.propose(root, {op: 'writer-dirs', dir: ['x']}, {now: T0}), /unknown field dir/);
+  assert.throws(() => approval.propose(root, {op: 'writer-dirs', clear: 'yes'}, {now: T0}), /true or false/);
+  assert.throws(() => approval.propose(root, {op: 'set', key: 'rulesCard.writeChannel'}, {now: T0}), /needs a value/);
+  assert.throws(() => approval.propose(root, {op: 'frob'}, {now: T0}), /unknown change/);
+  assert.throws(() => approval.propose(root, null, {now: T0}), /object with an op/);
+  // No-op: the change leaves the config as it is.
+  assert.throws(() => approval.propose(root, {op: 'writer', sessions: ['local_pub123']}, {now: T0}), /leaves the hook config as it is/);
+  assert.throws(() => approval.propose(root, {op: 'unset', key: 'rulesCard'}, {now: T0}), /leaves the hook config as it is/);
+  assert.throws(() => approval.propose(root, {op: 'writer-dirs', remove: ['workspaces/elsewhere']}, {now: T0}), /leaves the hook config as it is/);
+  assert.strictEqual(approval.readPending(root, T0).length, 0, 'nothing refused is pending');
+  // Losing a writer, or turning a check off, is spelled out in the question the person approves.
+  const clear = approval.propose(root, {op: 'writer', clear: true}, {now: T0});
+  assert.match(clear.question, /clear the pinned writer sessions \(WARNING: writer session local_pub123 loses write access; no writer of this kind remains\)\. Approve\?/);
+  const swap = approval.propose(root, {op: 'writer', sessions: ['local_new456']}, {now: T0});
+  assert.match(swap.summary, /pin writer session local_new456 \(WARNING: writer session local_pub123 loses write access\)$/);
+  const dirs = approval.propose(root, {op: 'writer-dirs', remove: ['workspaces/publisher-sole']}, {now: T0});
+  assert.match(dirs.summary, /WARNING: the session started in workspaces\/publisher-sole loses write access; no writer of this kind remains/);
+  const off = approval.propose(root, {op: 'waiver-add', key: 'soleWriter.off', expires: '2027-01-10', reason: 'migration'}, {now: T0});
+  assert.match(off.summary, /WARNING: turns the soleWriter check off until 2027-01-10/);
+  const add = approval.propose(root, {op: 'writer', sessions: ['local_two789'], add: true}, {now: T0});
+  assert.doesNotMatch(add.summary, /WARNING/, 'adding a writer takes nothing away');
+  // A warned change still applies with the person's word, and does exactly what it said.
+  const file = transcript(root, 'W', [{say: 'x', prompt: `${YES} ${clear.code}`, id: 'W1', origin: 'human'}]);
+  assert.deepStrictEqual(say(root, {session: 'W', id: 'W1', prompt: `${YES} ${clear.code}`, file}).settled.map(x => x.kind), ['approved']);
+  assert.deepStrictEqual(cfgOf(root).soleWriter.writerSessions, []);
+  // The terminal path applies through the same check.
+  assert.throws(() => rules.applyChange({}, {op: 'writer', dir: 'x'}), /unknown field dir/);
 });
 
 test('only the person counts: peer, send_message, task, compaction and claude -p prompts are rejected', () => {
@@ -240,7 +279,7 @@ test('expired changes, early words and other transcripts are rejected; an unwrit
   file = transcript(root, 'S1', [{say: p.question, prompt: YES, id: 'P3', origin: 'human'}]);
   assert.deepStrictEqual(approval.settle({session_id: 'S1', transcript_path: file}, root, {now: at(6), env: {}}).map(x => x.kind), ['approved']);
   // Expired: gone after PENDING_MINUTES.
-  const q = approval.propose(root, {op: 'unset', key: 'rulesCard'}, {now: T0});
+  const q = approval.propose(root, {op: 'set', key: 'rulesCard.writeChannel', value: 'the Writer'}, {now: T0});
   const late = at(approval.PENDING_MINUTES + 1);
   file = transcript(root, 'S2', [{say: q.question, prompt: YES, id: 'P4', origin: 'human', when: late}]);
   const r = say(root, {session: 'S2', id: 'P4', prompt: YES, file, now: late});

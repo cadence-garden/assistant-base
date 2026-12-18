@@ -162,7 +162,52 @@ function removeWaiver(cfg, key, {pattern} = {}) {
 //   {op: 'writer', sessions, add, remove, clear}       {op: 'writer-dirs', dirs, add, remove, clear}
 //   {op: 'waiver-add', key, pattern, expires, reason}  {op: 'waiver-remove', key, pattern}
 //   {op: 'set', key, value}                            {op: 'unset', key}
+// The fields each change takes. A change is checked strictly before it applies: an unknown field,
+// a wrong type or a change that names nothing to do is refused, never read as "clear".
+const FIELDS = {
+  writer: ['sessions', 'add', 'remove', 'clear'], 'writer-dirs': ['dirs', 'add', 'remove', 'clear'],
+  'waiver-add': ['key', 'pattern', 'expires', 'reason'], 'waiver-remove': ['key', 'pattern'],
+  set: ['key', 'value'], unset: ['key'],
+};
+function checkChange(c) {
+  if (!c || typeof c !== 'object' || Array.isArray(c)) throw new Error('a change is an object with an op');
+  const allowed = FIELDS[c.op];
+  if (!allowed) throw new Error(`unknown change ${JSON.stringify(c.op)}`);
+  const extra = Object.keys(c).filter(k => k !== 'op' && !allowed.includes(k));
+  if (extra.length) throw new Error(`change ${c.op}: unknown field ${extra.join(', ')} (takes ${allowed.join(', ')})`);
+  const strings = k => { if (c[k] !== undefined && !(Array.isArray(c[k]) && c[k].every(x => typeof x === 'string' && x.trim()))) throw new Error(`change ${c.op}: ${k} is a list of non-empty strings`); return (c[k] || []).length; };
+  const flag = k => { if (c[k] !== undefined && typeof c[k] !== 'boolean') throw new Error(`change ${c.op}: ${k} is true or false`); return c[k] === true; };
+  if (c.op === 'writer' || c.op === 'writer-dirs') {
+    const what = c.op === 'writer' ? 'sessions' : 'dirs';
+    const named = strings(what), removed = strings('remove'), add = flag('add'), clear = flag('clear');
+    if (!named && !removed && !clear) throw new Error(`change ${c.op}: names no ${what}, remove or clear; nothing to do`);
+    if (add && !named) throw new Error(`change ${c.op}: add needs ${what}`);
+    if (add && clear) throw new Error(`change ${c.op}: add and clear together`);
+    return;
+  }
+  if (typeof c.key !== 'string' || !c.key.trim()) throw new Error(`change ${c.op}: needs a key`);
+  for (const k of ['pattern', 'expires', 'reason']) if (c[k] !== undefined && typeof c[k] !== 'string') throw new Error(`change ${c.op}: ${k} is text`);
+  if (c.op === 'set' && c.value === undefined) throw new Error('change set: needs a value (use unset to remove a key)');
+}
+
+// What the person must know before approving: a writer that loses write access, a check turned
+// off or let through. '' when the change takes nothing away.
+function changeWarnings(before, after, c) {
+  const out = [];
+  const lost = (key, what) => {
+    const a = get(before, key), b = get(after, key);
+    const gone = (Array.isArray(a) ? a : []).filter(x => !(Array.isArray(b) ? b : []).includes(x));
+    if (gone.length) out.push(`${what(gone)} loses write access${(Array.isArray(b) ? b : []).length ? '' : '; no writer of this kind remains'}`);
+  };
+  lost('soleWriter.writerSessions', g => `writer session ${list(g)}`);
+  lost('soleWriter.writerDirs', g => `the session started in ${list(g)}`);
+  if (c.op === 'waiver-add' && WAIVERS[c.key] === 'switch') out.push(`turns the ${c.key.split('.')[0]} check off until ${c.expires}`);
+  if (c.op === 'waiver-add' && WAIVERS[c.key] === 'list') out.push(c.key === 'claudeRunners.allow' ? 'this file may start new model sessions' : `lets matching calls through the ${c.key.split('.')[0]} check until ${c.expires}`);
+  return out.length ? `(WARNING: ${out.join('; ')})` : '';
+}
+
 function applyChange(cfg, c, now = new Date()) {
+  checkChange(c);
   switch (c && c.op) {
     case 'writer': return setWriter(cfg, {sessions: c.sessions || [], add: !!c.add, remove: c.remove || [], clear: !!c.clear});
     case 'writer-dirs': return setWriterDirs(cfg, {dirs: c.dirs || [], add: !!c.add, remove: c.remove || [], clear: !!c.clear});
@@ -234,4 +279,4 @@ function protectedLabel(target, root, {destructive = false, env = process.env, c
   return null;
 }
 
-module.exports = {MAX_DAYS, WAIVERS, SETTABLE, setKey, waiverProblem, switchOn, patterns, activeWaivers, configProblems, setWriter, setWriterDirs, writerDirs, addWaiver, removeWaiver, applyChange, describe, protectedPaths, protectedLabel, inside, HOOKS_DIR, TRANSCRIPTS, WRITE_ONLY};
+module.exports = {FIELDS, checkChange, changeWarnings, MAX_DAYS, WAIVERS, SETTABLE, setKey, waiverProblem, switchOn, patterns, activeWaivers, configProblems, setWriter, setWriterDirs, writerDirs, addWaiver, removeWaiver, applyChange, describe, protectedPaths, protectedLabel, inside, HOOKS_DIR, TRANSCRIPTS, WRITE_ONLY};

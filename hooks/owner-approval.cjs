@@ -30,7 +30,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const {run, log, projectRoot, addContext} = require('./hook-lib.cjs');
-const {applyChange, describe} = require('./config-rules.cjs');
+const {applyChange, describe, changeWarnings} = require('./config-rules.cjs');
 const HOOK = 'owner-approval';
 
 const PENDING_MINUTES = 60;
@@ -46,6 +46,7 @@ const dirs = root => ({hooks: path.join(root, '.cadence', 'hooks'), pending: pat
 const approvalsFile = root => path.join(dirs(root).hooks, 'approvals.jsonl');
 const norm = s => String(s || '').replace(/[`*_~>|]/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
 const canonical = c => JSON.stringify(c, Object.keys(c).sort());
+const sorted = v => JSON.stringify(v, (k, x) => x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.keys(x).sort().map(n => [n, x[n]])) : x);
 const stripReminders = t => String(t || '').replace(/<system-reminder>[\s\S]*?<\/system-reminder>/g, '').trim();
 const textOf = c => typeof c === 'string' ? c : Array.isArray(c) ? c.filter(b => b && b.type === 'text').map(b => b.text).join('\n') : '';
 const isToolResult = e => Array.isArray(e.message && e.message.content) && e.message.content.some(b => b && b.type === 'tool_result');
@@ -70,14 +71,18 @@ function readPending(root, now = new Date()) {
 // The result carries the question to ask and the reply that approves it from any session.
 function propose(root, change, {now = new Date(), proposer = null} = {}) {
   let cfg = {}; try { cfg = JSON.parse(fs.readFileSync(path.join(dirs(root).hooks, 'config.json'), 'utf8')); } catch { /* none yet */ }
-  applyChange(cfg, change, now); // throws when invalid
+  const after = applyChange(cfg, change, now); // throws when invalid
+  const what = describe(change);
+  if (!String(what || '').trim()) throw new Error(`change ${JSON.stringify(change)} has no description; nothing to approve`);
+  if (sorted(after) === sorted(cfg)) throw new Error(`change "${what}" leaves the hook config as it is; nothing to approve`);
+  const warning = changeWarnings(cfg, after, change);
   const hash = crypto.createHash('sha256').update(canonical(change)).digest('hex');
   const live = readPending(root, now);
   const same = live.find(p => p.hash === hash);
   if (same) return same;
   let code = hash.slice(0, 4);
   for (let i = 4; live.some(p => p.code === code) && i < 60; i++) code = hash.slice(i, i + 4);
-  const summary = `Hook change #${code}: ${describe(change)}`;
+  const summary = `Hook change #${code}: ${what}${warning ? ' ' + warning : ''}`;
   const reply = `\u0414\u0430 ${code}`;
   const p = {code, hash, change, summary, reply, question: `${summary}. Approve? Reply "${reply}" (or "\u0434\u0430" right after this question).`,
     created: now.toISOString(), expires: new Date(now.getTime() + PENDING_MINUTES * 60000).toISOString(), proposer};
