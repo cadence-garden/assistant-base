@@ -130,7 +130,11 @@ function codeTargets(code, cwd, root) {
 // A started session could carry other instructions or settings, so only runners the person
 // approved by exact content (sha256 waiver in claudeRunners.allow) may do it.
 const CLAUDE_PROGS = new Set(['claude', 'claude-code', '$claude_code_execpath', '${claude_code_execpath}', '$env:claude_code_execpath']);
-const CLAUDE_SPAWN = /\b(?:spawn|spawnSync|execFile|execFileSync|exec|execSync|execa|Popen|check_output|check_call|subprocess\.run|subprocess\.call|Start-Process)\s*\(\s*\[?\s*([^,()\]\n]*\bclaude\b[^,()\]\n]*)|CLAUDE_CODE_EXECPATH|@anthropic-ai\/claude-code|\bclaude(?:\.exe|\.cmd)?['"`]?\s+(?:-p|--print)\b/;
+const CLAUDE_SPAWN = /\b(?:spawn|spawnSync|execFile|execFileSync|exec|execSync|execa|Popen|check_output|check_call|subprocess\.run|subprocess\.call|Start-Process)\s*\(\s*\[?\s*([^,()\]\n]*\bclaude\b[^,()\]\n]*)|CLAUDE_CODE_EXECPATH|@anthropic-ai\/claude-code/;
+// In shell scripts a plain command line starts it too (in code files that is only text, such as a comment).
+const CLAUDE_COMMAND = /(?:^|[\s;&|(])["']?claude(?:\.exe|\.cmd)?["']?\s+(?:-p|--print)\b/m;
+const SHELL_FILE = /\.(?:sh|bash|ps1|psm1|cmd|bat)$/i;
+const SCRIPT_SHELLS = new Set(['sh', 'bash', 'zsh', 'dash', 'pwsh', 'powershell', 'cmd', 'source', '.']);
 function claudeLaunch(c) {
   if (CLAUDE_PROGS.has(c.p) || c.p === require('node:path').basename(String(process.env.CLAUDE_CODE_EXECPATH || '-')).toLowerCase().replace(/\.(exe|cmd)$/, '')) return `${c.p} CLI`;
   if (['npx', 'npm', 'pnpm', 'bunx', 'yarn', 'pnpx'].includes(c.p) && c.args.some(a => /@anthropic-ai\/claude-code/.test(a))) return `${c.p} claude-code`;
@@ -159,7 +163,7 @@ const sha256 = code => crypto.createHash('sha256').update(code).digest('hex');
 // Files of a script run that start a model session and are not approved runners.
 function unapprovedLaunchers(cwd, file, now) {
   const approved = new Set(rules.patterns(activeCfg, 'claudeRunners.allow', now).map(r => r.source.toLowerCase()));
-  return scriptClosure(cwd, file).filter(f => CLAUDE_SPAWN.test(f.code) && !approved.has(sha256(f.code)));
+  return scriptClosure(cwd, file).filter(f => (CLAUDE_SPAWN.test(f.code) || (SHELL_FILE.test(f.path || '') && CLAUDE_COMMAND.test(f.code))) && !approved.has(sha256(f.code)));
 }
 
 const readScript = (cwd, file) => {
@@ -224,6 +228,9 @@ function targetsOf(input, root, now = new Date()) {
         for (const b of c.bodies || []) for (const l of codeTargets(b, here, root)) add(l, `${c.p} stdin`);
       }
     }
+    // A shell script run by its shell (sh go.sh, pwsh -File go.ps1, cmd /c go.cmd), or by its own path.
+    const script = SCRIPT_SHELLS.has(c.p) ? c.args.find(a => SHELL_FILE.test(a)) : SHELL_FILE.test(c.p) ? c.p : null;
+    if (script && readScript(here, script)) for (const f of unapprovedLaunchers(here, script, now)) add('a new model session (a script that runs the claude CLI)', `${c.p} ${script}: ${require('node:path').basename(f.path)} sha256 ${sha256(f.code)}`);
   }
   return out;
 }

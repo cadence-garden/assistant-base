@@ -178,6 +178,12 @@ test('guard: terminal, transcripts, writer folder, claude launches and input too
     fs.writeFileSync(path.join(root, 'runner', 'other.cjs'), "const {spawnSync} = require('node:child_process');\nspawnSync(process.execPath, ['cli.mjs', 'bootstrap', '--runtimes', 'claude']);\n");
     assert.strictEqual(d(bash('node runner/run.cjs')), 'deny', 'a script that loads a launcher');
     assert.strictEqual(d(bash('node runner/other.cjs')), 'pass', 'a script that names claude as data');
+    fs.writeFileSync(path.join(root, 'runner', 'doc.py'), 'def compare():\n    """Compare a headless `claude -p --output-format json` result."""\n    return 1\n');
+    assert.strictEqual(d(bash('python runner/doc.py')), 'pass', 'claude -p only in a docstring');
+    fs.writeFileSync(path.join(root, 'runner', 'go.sh'), '#!/bin/sh\nclaude -p "x" --max-turns 1\n');
+    assert.strictEqual(d(bash('sh runner/go.sh')), 'deny', 'a shell script that runs claude -p');
+    fs.writeFileSync(path.join(root, 'runner', 'sub.py'), 'import subprocess\nsubprocess.run(["claude", "-p", "x"])\n');
+    assert.strictEqual(d(bash('python runner/sub.py')), 'deny', 'a Python script that runs claude');
     const sha = crypto.createHash('sha256').update(launcher).digest('hex');
     const approved = rules.addWaiver(cfg, 'claudeRunners.allow', {pattern: sha, expires: '2027-01-10', reason: 'Evaluation Stand runner'}, at(0));
     assert.strictEqual(guard.decide({cwd: root, ...bash('node runner/run.cjs')}, approved, root, at(5)).decision, 'pass', 'approved runner by content');
