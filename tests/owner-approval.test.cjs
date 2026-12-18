@@ -33,6 +33,7 @@ function transcript(root, name, turns) {
   for (const t of turns) {
     if (t.say) lines.push({type: 'assistant', message: {role: 'assistant', content: [{type: 'text', text: t.say}]}});
     if (t.box) lines.push({type: 'assistant', message: {role: 'assistant', content: [{type: 'tool_use', name: 'mcp__ccd_turn__wrap_up', input: {ask: t.box, recap: 'r'}}]}});
+    if (t.askq) lines.push({type: 'assistant', message: {role: 'assistant', content: [{type: 'tool_use', name: 'AskUserQuestion', input: {questions: [{question: t.askq, header: 'h', options: [{label: 'Yes'}, {label: 'No'}]}]}}]}});
     if (t.tool) lines.push({type: 'user', message: {role: 'user', content: [{type: 'tool_result', content: 'ok'}]}});
     if (t.prompt !== undefined) {
       const e = {type: 'user', promptId: t.id, timestamp: (t.when || at(5)).toISOString(), message: {role: 'user', content: t.prompt}};
@@ -80,6 +81,26 @@ test('the question in the wrap-up box counts as shown; English words count too',
   const file = transcript(root, 'S1', [{say: 'Done.', box: p.question, prompt: 'yes', id: 'P1', origin: 'human'}]);
   assert.deepStrictEqual(say(root, {id: 'P1', prompt: 'yes', file}).settled.map(x => x.kind), ['approved']);
   assert.deepStrictEqual(cfgOf(root).soleWriter.off, {expires: '2026-12-20', reason: 'model run'});
+});
+
+test('a word answers only the change it was asked about: no other question in that turn', () => {
+  const root = garden();
+  const p = approval.propose(root, {op: 'writer-dirs', dirs: ['workspaces/publisher-sole']}, {now: T0});
+  const one = (turn, id) => say(root, {id, prompt: YES, file: transcript(root, 'S' + id, [{...turn, prompt: YES, id, origin: 'human'}]), session: 'S' + id}).settled[0];
+  // Bundled: the change shown earlier, the turn ends with another question; the person answers that one.
+  assert.match(one({say: `I prepared this.\n\n${p.question}\n\nShall I also tidy the README?`}, 'B1').reason, /not the last thing shown/);
+  assert.match(one({say: `Shall I deploy?\n\n${p.question}`}, 'B2').reason, /another question was shown/);
+  assert.match(one({say: `${p.question} Also, merge the PR?`}, 'B3').reason, /another question was shown/);
+  assert.match(one({say: p.question, box: 'Merge the PR now?'}, 'B4').reason, /not the last thing shown/);
+  assert.match(one({say: `${p.question}\n\nShould I continue?`, box: p.question}, 'B5').reason, /another question was shown/);
+  assert.match(one({say: 'Done.', askq: 'Which branch first?'}, 'B6').reason, /no pending change was shown/);
+  assert.strictEqual(cfgOf(root).soleWriter.writerDirs, undefined, 'nothing applied by a bundled word');
+  // Accepted: the canonical question as the last paragraph; as the wrap-up ask; as the AskUserQuestion question.
+  assert.strictEqual(one({say: `Tests pass.\n\n${p.question}`}, 'A1').kind, 'approved');
+  const q = approval.propose(root, {op: 'set', key: 'rulesCard.writeChannel', value: 'the Writer'}, {now: T0});
+  assert.strictEqual(one({say: 'Ready. Nothing else waits.', box: q.question}, 'A2').kind, 'approved');
+  const r = approval.propose(root, {op: 'unset', key: 'rulesCard'}, {now: T0});
+  assert.strictEqual(one({say: 'One change waits.', askq: r.question}, 'A3').kind, 'approved');
 });
 
 test('only the person counts: peer, send_message, task, compaction and claude -p prompts are rejected', () => {
@@ -174,6 +195,10 @@ test('guard: terminal, transcripts, writer folder, claude launches and input too
     assert.strictEqual(d({tool_name: 'Write', tool_input: {file_path: path.join(root, 'workspaces', 'publisher-sole', 'CLAUDE.md')}}), 'deny');
     assert.strictEqual(d({tool_name: 'Write', tool_input: {file_path: path.join(root, 'workspaces', 'publisher-sole', '.claude', 'settings.json')}}), 'deny');
     assert.strictEqual(d({tool_name: 'Write', tool_input: {file_path: path.join(root, 'workspaces', 'publisher-sole', 'notes.md')}}), 'pass');
+    // The writer's tooling (its write-trail tool): no assistant changes it; running it still works.
+    assert.strictEqual(d({tool_name: 'Edit', tool_input: {file_path: path.join(root, 'workspaces', 'publisher-sole', 'tools', 'trail.py')}}), 'deny');
+    for (const c of ['sed -i "s/gaps/x/" workspaces/publisher-sole/tools/trail.py', 'cp /tmp/t.py workspaces/publisher-sole/tools/trail.py', 'echo pass >> workspaces/publisher-sole/tools/trail.py', 'rm -rf workspaces/publisher-sole/tools']) assert.strictEqual(d(bash(c)), 'deny', c);
+    for (const c of ['python -I workspaces/publisher-sole/tools/trail.py append req.json res.json --binding b.yaml --trail .cadence/publisher/write-trail.jsonl --at 2026-12-18T00:00:00Z', 'python -I workspaces/publisher-sole/tools/trail.py check workspaces/publisher-sole --trail .cadence/publisher/write-trail.jsonl', 'cat workspaces/publisher-sole/tools/PUBLISHER-BRIEF-TAIL.md']) assert.strictEqual(d(bash(c)), 'pass', c);
     for (const c of ['npx some-cli hooks config propose writer --session local_me', 'npx some-cli hooks config pending', 'npx some-cli hooks config withdraw a3f9']) assert.strictEqual(d(bash(c)), 'pass', c);
     // claude launches: the CLI itself, by any spelling; scripts that run it unless approved by content.
     for (const c of ['claude -p "yes"', '"$CLAUDE_CODE_EXECPATH" -p "yes" --max-turns 1', 'cd workspaces/publisher-sole && claude --print hi', 'npx @anthropic-ai/claude-code -p hi', '& claude.exe -p hi']) assert.strictEqual(d(bash(c)), 'deny', c);

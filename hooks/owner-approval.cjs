@@ -11,9 +11,11 @@
 //      (peer messages, task notifications, compaction summaries, start briefs and `claude -p`
 //      prompts carry other origins); the hook reads the transcript the host names for this
 //      session, never a path from a file;
-//   3. the assistant text the person saw right before it (the text of that turn and its wrap-up
-//      box) carries the change's code (#xxxx) and its exact summary, so the word answers that
-//      question; with several changes pending, the prompt or that text names one code;
+//   3. the assistant turn the person saw right before it carries the change's code (#xxxx) and its
+//      exact summary, its question ("<summary>. Approve?") is the last paragraph of that turn's text
+//      or its wrap-up box / AskUserQuestion question, and the turn puts no other question to the
+//      person, so the word answers that question and nothing else; with several changes pending,
+//      the prompt or that text names one code;
 //   4. the prompt came after the change was proposed and before it expired (PENDING_MINUTES).
 // Each prompt id settles at most one change; a settled or expired change is gone, so a replayed
 // or reused approval does nothing. The transcript entry is written after this hook runs, so the
@@ -103,18 +105,38 @@ function promptInTranscript(file, promptId) {
   // Meta entries too (the host marks peer messages meta), so they are rejected at once, not left open.
   const i = es.findIndex(e => e.type === 'user' && (e.promptId === promptId || e.turnPromptId === promptId) && !isToolResult(e));
   if (i < 0) return null;
-  // The assistant text of the turn before the prompt: back to the previous prompt that is not a tool result.
-  const shown = [];
+  // The assistant turn before the prompt, back to the previous prompt that is not a tool result:
+  // its text blocks in order, and the questions its wrap-up box and AskUserQuestion put to the person.
+  const texts = [], asks = [];
   for (let j = i - 1; j >= 0; j--) {
     const e = es[j];
     if (e.type === 'user' && !isToolResult(e) && !e.isMeta) break;
     if (e.type !== 'assistant' || !e.message || !Array.isArray(e.message.content)) continue;
-    for (const b of e.message.content) {
-      if (b.type === 'text') shown.push(b.text);
-      if (b.type === 'tool_use' && /wrap_up$|AskUserQuestion$/.test(b.name || '')) shown.push(JSON.stringify(b.input || {}));
+    for (const b of [...e.message.content].reverse()) {
+      if (b.type === 'text') texts.unshift(String(b.text || ''));
+      if (b.type === 'tool_use' && /wrap_up$/.test(b.name || '') && b.input && b.input.ask) asks.unshift(String(b.input.ask));
+      if (b.type === 'tool_use' && /AskUserQuestion$/.test(b.name || '') && b.input) for (const q of [].concat(b.input.questions || []).reverse()) asks.unshift(String((q && q.question) || ''));
     }
   }
-  return {entry: es[i], shown: shown.reverse().join('\n')};
+  const paragraphs = texts.join('\n\n').split(/\n\s*\n/).map(x => x.trim()).filter(Boolean);
+  return {entry: es[i], shown: [...texts, ...asks].join('\n'), paragraphs, asks};
+}
+
+// The approval must answer the change's question and nothing else: its question (the summary and
+// "Approve?") is the last paragraph of the turn's text or the turn's only question to the person
+// (wrap-up box or AskUserQuestion), and no other question is put to the person in that turn. A
+// person says "yes" to ordinary questions many times a day; a change placed earlier in a turn that
+// ends with another question would otherwise ride on that answer.
+const QUESTION = /\?(?=[\s"')\]*_]|$)/;
+function answersOnly(found, p, pending) {
+  const core = norm(`${p.summary}. Approve?`);
+  const cores = pending.map(x => norm(`${x.summary}. Approve?`));
+  const rest = s => cores.reduce((t, c) => t.split(c).join(' '), norm(s));
+  const carries = s => norm(s).includes(core);
+  const last = found.paragraphs[found.paragraphs.length - 1] || '';
+  if (!(found.asks.length ? found.asks.some(carries) : carries(last))) return `the question of #${p.code} was not the last thing shown before the approval`;
+  for (const s of [...found.paragraphs, ...found.asks]) if (QUESTION.test(rest(s))) return `another question was shown with #${p.code} (${norm(s).slice(0, 80)})`;
+  return null;
 }
 
 const humanTyped = e => !!(e && e.origin && e.origin.kind === 'human' && e.turnOrigin === 'human' && !e.isMeta);
@@ -149,6 +171,8 @@ function settle(input, root, {now = new Date(), env = process.env} = {}) {
     if (!p) { finish('rejected', `no pending change #${code} (settled, expired or never proposed)`); continue; }
     if (!(at >= Date.parse(p.created) && at <= Date.parse(p.expires))) { finish('rejected', `approval outside the change's window (#${code})`); continue; }
     if (!norm(shown).includes(norm(p.summary))) { finish('rejected', `the summary of #${code} was not shown right before the approval`); continue; }
+    const other = answersOnly(found, p, pending);
+    if (other) { finish('rejected', other); continue; }
     // Claim the change: only one settlement applies it.
     const file = path.join(dirs(root).pending, `${code}.json`), claim = file + `.${process.pid}.applying`;
     try { fs.renameSync(file, claim); } catch { finish('rejected', `#${code} already settled`); continue; }

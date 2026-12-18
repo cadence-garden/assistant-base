@@ -196,6 +196,9 @@ const inside = (child, parent) => { const c = norm(child), p = norm(parent); ret
 
 // [{path, dir, label}] for a project root and its config (for the writer folders).
 const TRANSCRIPTS = 'the session transcripts';
+const WRITER_TOOLS = "the writer folder's tools";
+// Protected from writes only: handing one of them to a program (to read or run it) is not a change.
+const WRITE_ONLY = new Set([TRANSCRIPTS, WRITER_TOOLS]);
 function protectedPaths(root, env = process.env, cfg = {}) {
   const home = env.CADENCE_HOME_DIR || os.homedir();
   const writer = writerDirs(cfg || {}, root).flatMap(d => [
@@ -203,6 +206,9 @@ function protectedPaths(root, env = process.env, cfg = {}) {
     {path: path.join(d, 'CLAUDE.local.md'), dir: false, label: "the writer folder's instructions"},
     {path: path.join(d, 'AGENTS.md'), dir: false, label: "the writer folder's instructions"},
     {path: path.join(d, '.claude'), dir: true, label: "the writer folder's Claude settings"},
+    // The writer's tooling (such as its write-trail tool): the trail is the record that only the
+    // writer wrote outward. Running a tool there is not a write.
+    {path: path.join(d, 'tools'), dir: true, label: WRITER_TOOLS},
   ]);
   return [
     ...writer,
@@ -228,4 +234,4 @@ function protectedLabel(target, root, {destructive = false, env = process.env, c
   return null;
 }
 
-module.exports = {MAX_DAYS, WAIVERS, SETTABLE, setKey, waiverProblem, switchOn, patterns, activeWaivers, configProblems, setWriter, setWriterDirs, writerDirs, addWaiver, removeWaiver, applyChange, describe, protectedPaths, protectedLabel, inside, HOOKS_DIR, TRANSCRIPTS};
+module.exports = {MAX_DAYS, WAIVERS, SETTABLE, setKey, waiverProblem, switchOn, patterns, activeWaivers, configProblems, setWriter, setWriterDirs, writerDirs, addWaiver, removeWaiver, applyChange, describe, protectedPaths, protectedLabel, inside, HOOKS_DIR, TRANSCRIPTS, WRITE_ONLY};
