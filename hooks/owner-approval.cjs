@@ -364,4 +364,4 @@ function main() {
 }
 if (require.main === module) main();
 
-module.exports = {main, APPROVAL, PENDING_MINUTES, propose, withdraw, gone, usedCodes, readPending, settle, onPrompt, onStop, records, promptInTranscript, humanTyped, stripReminders};
+module.exports = {main, APPROVAL, PENDING_MINUTES, propose, withdraw, gone, usedCodes, textOf, isToolResult, readPending, settle, onPrompt, onStop, records, promptInTranscript, humanTyped, stripReminders};

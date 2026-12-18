@@ -298,6 +298,38 @@ function inputAim(tool, ti, t) {
 const TAB_CLOSE_TOOL = /tabs?_close/i;
 const CLOSE_KEY = /^(?:(?:ctrl|control|cmd|command|meta|super|win)\+(?:shift\+)?(?:w|f4|q)|alt\+f4)$/i;
 const closeKeys = text => String(text || '').split(/\s+/).map(k => k.toLowerCase().replace(/\s*\+\s*/g, '+')).filter(k => CLOSE_KEY.test(k));
+// The person may ask for it. A close passes in the turn of the person's own latest prompt when that
+// prompt asks to close a tab or window ("close the tab", "close it when done", "clean up the tabs",
+// "\u0437\u0430\u043a\u0440\u043e\u0439 \u0432\u043a\u043b\u0430\u0434\u043a\u0443", "\u0437\u0430\u043a\u0440\u043e\u0439 \u0437\u0430 \u0441\u043e\u0431\u043e\u0439", "\u0437\u0430\u043a\u0440\u044b\u0442\u044c \u0442\u0430\u0431"). The prompt is the session's latest turn start
+// in the host's transcript (protected from writes): typed by the person (origin and turnOrigin human,
+// as for owner approval), host reminders removed. A peer message, task or session event, compaction
+// summary or tool output starts no such turn, and the next prompt of any kind ends the allowance. A
+// negation ("\u043d\u0435 \u0437\u0430\u043a\u0440\u044b\u0432\u0430\u0439 \u0432\u043a\u043b\u0430\u0434\u043a\u0438", "don't close the tabs", "keep them open") never counts. Tabs the
+// assistant opened itself get no exception: the person may be using them.
+const CLOSE_NEG = /(^|[^a-z\u0430-\u044f\u0451])(\u043d\u0435|\u043d\u0438)\s+(?:\u043d\u0430\u0434\u043e\s+|\u043d\u0443\u0436\u043d\u043e\s+|\u0441\u0442\u043e\u0438\u0442\s+|\u0431\u0443\u0434\u0435\u043c\s+|\u0431\u0443\u0434\u0443\s+)?\u0437\u0430\u043a\u0440|\b(don'?t|do\s+not|never|no\s+need\s+to|without)\s+(?:\w+\s+){0,2}clos|\bkeep\s+(?:\w+\s+){0,3}open\b|\bleave\s+(?:\w+\s+){0,3}open\b|\u043e\u0441\u0442\u0430\u0432\u044c\S*\s+(?:\S+\s+){0,3}\u043e\u0442\u043a\u0440\u044b\u0442/;
+const CLOSE_ASK = [
+  /\u0437\u0430\u043a\u0440\S*\s+(?:\S+\s+){0,3}?(\u0432\u043a\u043b\u0430\u0434\u043a|\u0442\u0430\u0431|\u043e\u043a\u043d|\u0431\u0440\u0430\u0443\u0437\u0435\u0440|\u0441\u0442\u0440\u0430\u043d\u0438\u0446)/,
+  /\u0437\u0430\u043a\u0440\S*\s+(?:\S+\s+){0,2}?\u0437\u0430\s+\u0441\u043e\u0431\u043e\u0439/,
+  /(\u0432\u043a\u043b\u0430\u0434\u043a|\u0442\u0430\u0431\u044b|\u043e\u043a\u043d)\S*\s+(?:\S+\s+){0,3}?\u0437\u0430\u043a\u0440/,
+  /\bclos(e|ing)\s+(?:\w+\s+){0,3}?(tabs?|windows?|browser|pages?)\b/,
+  /\bclos(e|ing)\s+(it|them|everything)\b.*\b(when|after|once|behind)\b/,
+  /\b(clean|tidy)\s+up\s+(?:\w+\s+){0,2}?(tabs?|windows?|browser)\b/,
+  /\b(clean|tidy)\s+up\s+(after|behind)\s+(yourself|you)\b/,
+];
+const asksToClose = text => { const t = String(text || '').toLowerCase().replace(/\s+/g, ' '); return !CLOSE_NEG.test(t) && CLOSE_ASK.some(r => r.test(t)); };
+// {prompt} when the session's current turn is the person's prompt asking to close tabs; else null.
+function ownerAskedClose(transcript) {
+  if (!transcript) return null;
+  let lines; try { lines = fs.readFileSync(transcript, 'utf8').split('\n'); } catch { return null; }
+  for (let i = lines.length - 1; i >= 0; i--) {
+    let e; try { e = JSON.parse(lines[i]); } catch { continue; }
+    if (e.type !== 'user' || e.isSidechain || approval.isToolResult(e)) continue;
+    if (e.isMeta && !e.origin) continue; // an attachment of the same prompt (an image), not a turn
+    if (!approval.humanTyped(e)) return null;
+    return asksToClose(approval.stripReminders(approval.textOf(e.message && e.message.content))) ? {prompt: e.promptId || e.uuid || 'unknown'} : null;
+  }
+  return null;
+}
 // What in a call would close a tab or window: a label, or null.
 function closesTab(tool, ti, startedHere) {
   const name = tool.split('__').pop();
@@ -345,8 +377,10 @@ function decide(input, cfg = {}, root = process.env.CLAUDE_PROJECT_DIR || proces
     const ti = input.tool_input || {};
     const name = tool.split('__').pop();
     const closing = closesTab(tool, ti, serverStartedBy(input.transcript_path));
+    const asked = closing && !rules.switchOn(activeCfg, 'tabGuard.off', now) ? ownerAskedClose(input.transcript_path) : null;
+    if (asked) return {decision: 'pass', reason: `owner asked (prompt ${asked.prompt}): ${closing}`, logPass: true};
     if (closing && !rules.switchOn(activeCfg, 'tabGuard.off', now)) return {decision: 'deny', reason: `tab guard: ${closing}`, targets: ["the person's browser tabs"],
-      message: `Assistants do not close the person's browser tabs or windows (${closing}). Leave the tab open: switch to another tab (tabs_select), open a new one, or reuse this one with navigate. A dev server you started yourself in this session may be stopped with preview_stop. Do not route around this check.`};
+      message: `Assistants do not close the person's browser tabs or windows (${closing}) unless the person's own latest message asks for it. Leave the tab open: switch to another tab (tabs_select), open a new one, or reuse this one with navigate. A dev server you started yourself in this session may be stopped with preview_stop. Do not route around this check.`};
     const aim = inputAim(tool, ti, inputTargets(root, input.session_id || '-'));
     const readOnly = !/^(navigate|preview_start|tabs_create|request_access|open_application)$/.test(name) &&
       (READ_ONLY_INPUT.test(name) || (/computer$/.test(tool) && READ_ACTIONS.has(ti.action)));
@@ -376,11 +410,11 @@ function main() {
     try { approval.settle(input, root); } catch (e) { log(HOOK, input, 'error-open', `settle: ${e.message}`); }
     const d = decide(input, config(), root);
     if (INPUT_TOOL.test(input.tool_name || '') && d.decision === 'pass' && d.targets && input.session_id) { try { saveTargets(root, input.session_id, d.targets); } catch { /* best effort */ } }
-    if (d.decision === 'pass') return;
+    if (d.decision === 'pass') { if (d.logPass) log(HOOK, input, 'allowed', d.reason, {tool: input.tool_name}); return; }
     log(HOOK, input, d.decision, d.reason, {tool: input.tool_name, targets: d.targets, host: process.env.CLAUDE_CODE_HOST_SESSION_ID || null});
     deny(d.message);
   });
 }
 if (require.main === module) main();
 
-module.exports = {main, decide, targetsOf, codeTargets, inputAim, closesTab, serverStartedBy};
+module.exports = {main, decide, targetsOf, codeTargets, inputAim, closesTab, serverStartedBy, asksToClose, ownerAskedClose};
