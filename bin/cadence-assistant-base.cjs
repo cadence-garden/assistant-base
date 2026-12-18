@@ -3,8 +3,14 @@
 process.stdout.on('error', error => { if (error.code === 'EPIPE') process.exit(0); throw error; });
 const [command = 'info', value, ...flags] = process.argv.slice(2);
 const print = result => console.log(typeof result === 'string' ? result : JSON.stringify(result, null, 2));
-const COMMANDS = 'info, path <resource>, verify, capabilities, context <id>, patterns, ticket-check <card.json> <ticket.md>, size-check <context-map.json> [root]';
-if (command === 'ticket-check') {
+const COMMANDS = 'info, path <resource>, verify, capabilities, context <id>, patterns, ticket-check <card.json> <ticket.md>, size-check <context-map.json> [root], python [<script.py> [args...]]';
+if (command === 'python') {
+  // python: which interpreter the package's scripts use (exit 1 when none fits);
+  // python <script.py> [args...]: runs the script with it and returns its exit status.
+  const py = require('../lib/python-runtime.cjs');
+  if (value === undefined) { const found = py.findPython(); print(found); if (!found.ok) process.exitCode = 1; }
+  else process.exitCode = py.runPython(value, flags);
+} else if (command === 'ticket-check') {
   // ticket-check <card.json> <ticket.md>: card gate; exit 0 ok, 1 missing field, 2 path out of scope.
   const fs = require('node:fs');
   try {

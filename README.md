@@ -20,6 +20,26 @@ base.roles();             // ['base-assistant']
 
 Authoring tools for new assistants are not part of this package.
 
+## Requirements
+
+- **Node.js 22** or later.
+- **Python 3.11 or later with PyYAML**, for the Publisher: its egress check and the publication
+  validators are Python scripts (they use `tomllib` and `yaml`). Without it a garden cannot
+  publish anything. Install it with:
+  - macOS: `brew install python pyyaml` (macOS has no `python` command of its own, and its
+    `/usr/bin/python3` is older than 3.11 or only asks to install the developer tools);
+  - Debian or Ubuntu: `sudo apt install python3 python3-yaml` (Debian 12, Ubuntu 23.04 or later);
+  - Fedora: `sudo dnf install python3 python3-pyyaml`;
+  - Windows: `winget install Python.Python.3.12`, then `py -3 -m pip install pyyaml`.
+
+  The scripts never call a bare `python`. They run through one resolver,
+  `cadence-assistant-base python <script> [args]`, which uses `CADENCE_PYTHON` when it is set,
+  else `python3`, then `python` (on Windows `python`, `py -3`, then `python3`), and takes the
+  first that is 3.11+ with PyYAML. `cadence-assistant-base python` alone prints what it found and
+  exits 1 when nothing fits; `npx cadence-gardener doctor` reports the same as a problem, with the
+  install steps for your system. The resolver is also exported as
+  `@cadence-garden/assistant-base/python` (`findPython()`).
+
 ## Communication hooks
 
 Assistants talk to each other only with cards, and a delegate asks only its parent. The

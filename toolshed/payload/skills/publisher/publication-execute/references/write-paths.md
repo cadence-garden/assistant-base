@@ -23,7 +23,7 @@ never runs a write command, never fills an Instance CRUD card and never keeps an
 
 ## Rendering a request
 
-1. Run `python <assistant-base>/scripts/validate-publication-contract.py request <request>`. Any error
+1. Run `node <assistant-base root>/bin/cadence-assistant-base.cjs python <assistant-base root>/payload/scripts/validate-publication-contract.py request <request>`. Any error
    (`marker_without_media`, `media_without_marker`, `duplicate_marker`, a hash mismatch,
    `missing_section`, `section_order`, `missing_field`, `unknown_label`, `secret_in_request`) goes back
    to the requester exactly as reported. Publisher never guesses, completes or reorders content.

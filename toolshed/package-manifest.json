@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "name": "@cadence-garden/assistant-base/toolshed",
-  "version": "0.1.19",
+  "version": "0.1.20",
   "entrypoints": {},
   "contextualConduct": {
     "version": 1,
@@ -596,7 +596,7 @@
     {
       "path": "skills/publisher/publication-draft/SKILL.md",
       "owner": "@cadence-garden/assistant-base/toolshed",
-      "sha256": "1b80c08372f463a8aab1d90855031d79f1eb6de808e430586bc9d10fbb02cce0"
+      "sha256": "5b3846d9133f72cbc67b4d6aeecd6c367ac4a5096688dc34716733993de30fa5"
     },
     {
       "path": "skills/publisher/publication-draft/ticket.md",
@@ -606,7 +606,7 @@
     {
       "path": "skills/publisher/publication-execute/SKILL.md",
       "owner": "@cadence-garden/assistant-base/toolshed",
-      "sha256": "18a15893b92b1155ff0e388b1e03143f685f203c584cb477618aff3c29518608"
+      "sha256": "30d3d585e8b1aabeaec85a1695ce81291f7bd98a8dd2adbb32ab924ba3f75d0f"
     },
     {
       "path": "skills/publisher/publication-execute/references/development-ship.md",
@@ -616,12 +616,12 @@
     {
       "path": "skills/publisher/publication-execute/references/package-contract.md",
       "owner": "@cadence-garden/assistant-base/toolshed",
-      "sha256": "f24fb96335cb19b28e497fe30b499e08ac9e6f0e0339eaef38a0a3f1da127184"
+      "sha256": "5771f92a04be92284feb20a8bb0b0cdd965eb835f5ab01d4dd78d394099e89de"
     },
     {
       "path": "skills/publisher/publication-execute/references/write-paths.md",
       "owner": "@cadence-garden/assistant-base/toolshed",
-      "sha256": "14a9fc953301d7592c5d91c17dfce59aba45bd547657b36b51cb155e61f8c836"
+      "sha256": "e54de3bebfb1b47418e9f7eb7978208ad8bc67eeaa4d6b999c7232208ba4bda0"
     },
     {
       "path": "skills/publisher/publication-execute/references/write-trail.md",
@@ -656,7 +656,7 @@
     {
       "path": "skills/publisher/publisher-target-setup/SKILL.md",
       "owner": "@cadence-garden/assistant-base/toolshed",
-      "sha256": "465d2a077a22b4cae5d82474a3796e1409bffe6c84b0a7a31052c0dd94b89c7a"
+      "sha256": "083c86f6e08f47de77944dd6c3bd1a9eb28fea9fd0836e6be7a3672036d9b50b"
     },
     {
       "path": "skills/publisher/publisher-target-setup/templates/publisher-binding.template.yaml",
