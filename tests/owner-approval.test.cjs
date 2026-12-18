@@ -37,7 +37,7 @@ function transcript(root, name, turns) {
     if (t.prompt !== undefined) {
       const e = {type: 'user', promptId: t.id, timestamp: (t.when || at(5)).toISOString(), message: {role: 'user', content: t.prompt}};
       if (t.origin === 'human') Object.assign(e, {origin: {kind: 'human'}, turnOrigin: 'human', clientPlatform: 'android'});
-      if (t.origin === 'peer') Object.assign(e, {origin: {kind: 'peer', from: 'local_x', hostInjected: true}, turnOrigin: 'peer', promptSource: 'system'});
+      if (t.origin === 'peer') Object.assign(e, {isMeta: true, origin: {kind: 'peer', from: 'local_x', hostInjected: true}, turnOrigin: 'peer', promptSource: 'system'});
       if (t.origin === 'task') Object.assign(e, {origin: {kind: 'task-notification'}, turnOrigin: 'task_notification'});
       if (t.origin === 'compaction') Object.assign(e, {turnOrigin: 'human'});
       if (t.origin === 'sdk') Object.assign(e, {turnOrigin: 'sdk', promptSource: 'sdk', entrypointInherited: true});

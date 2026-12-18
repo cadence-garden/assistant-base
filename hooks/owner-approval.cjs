@@ -100,7 +100,8 @@ function transcriptTail(file, max = 24 * 1024 * 1024) {
 // What the transcript says about one prompt: {entry, shown} or null when it is not there yet.
 function promptInTranscript(file, promptId) {
   const es = transcriptTail(file);
-  const i = es.findIndex(e => e.type === 'user' && (e.promptId === promptId || e.turnPromptId === promptId) && !isToolResult(e) && !e.isMeta);
+  // Meta entries too (the host marks peer messages meta), so they are rejected at once, not left open.
+  const i = es.findIndex(e => e.type === 'user' && (e.promptId === promptId || e.turnPromptId === promptId) && !isToolResult(e));
   if (i < 0) return null;
   // The assistant text of the turn before the prompt: back to the previous prompt that is not a tool result.
   const shown = [];
