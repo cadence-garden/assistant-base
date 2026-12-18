@@ -76,10 +76,10 @@ test('an approval word typed by the person, right after the question, applies th
 
 test('the question in the wrap-up box counts as shown; English words count too', () => {
   const root = garden();
-  const p = approval.propose(root, {op: 'waiver-add', key: 'soleWriter.off', expires: '2026-12-20', reason: 'stand run'}, {now: T0});
+  const p = approval.propose(root, {op: 'waiver-add', key: 'soleWriter.off', expires: '2026-12-20', reason: 'model run'}, {now: T0});
   const file = transcript(root, 'S1', [{say: 'Done.', box: p.question, prompt: 'yes', id: 'P1', origin: 'human'}]);
   assert.deepStrictEqual(say(root, {id: 'P1', prompt: 'yes', file}).settled.map(x => x.kind), ['approved']);
-  assert.deepStrictEqual(cfgOf(root).soleWriter.off, {expires: '2026-12-20', reason: 'stand run'});
+  assert.deepStrictEqual(cfgOf(root).soleWriter.off, {expires: '2026-12-20', reason: 'model run'});
 });
 
 test('only the person counts: peer, send_message, task, compaction and claude -p prompts are rejected', () => {
@@ -194,7 +194,7 @@ test('guard: terminal, transcripts, writer folder, claude launches and input too
     fs.writeFileSync(path.join(root, 'runner', 'sub.py'), 'import subprocess\nsubprocess.' + 'run(["claude", "-p", "x"])\n');
     assert.strictEqual(d(bash('python runner/sub.py')), 'deny', 'a Python script that runs claude');
     const sha = crypto.createHash('sha256').update(launcher).digest('hex');
-    const approved = rules.addWaiver(cfg, 'claudeRunners.allow', {pattern: sha, expires: '2027-01-10', reason: 'Evaluation Stand runner'}, at(0));
+    const approved = rules.addWaiver(cfg, 'claudeRunners.allow', {pattern: sha, expires: '2027-01-10', reason: 'model-run runner'}, at(0));
     assert.strictEqual(guard.decide({cwd: root, ...bash('node runner/run.cjs')}, approved, root, at(5)).decision, 'pass', 'approved runner by content');
     fs.appendFileSync(path.join(root, 'runner', 'lib', 'claude.cjs'), '// changed\n');
     assert.strictEqual(guard.decide({cwd: root, ...bash('node runner/run.cjs')}, approved, root, at(5)).decision, 'deny', 'a changed runner needs a new approval');
@@ -218,7 +218,7 @@ test('writer folder: the session started there writes; the same id elsewhere or 
   const other = sw.decide(push, cfg, {CLAUDE_PROJECT_DIR: root, CLAUDE_CODE_HOST_SESSION_ID: 'local_any'}, at(5), root);
   assert.strictEqual(other.decision, 'deny');
   assert.match(other.message, /the session started in workspaces\/publisher-sole/);
-  assert.strictEqual(sw.decide(push, cfg, {CLAUDE_PROJECT_DIR: path.join(folder, 'stand', 'garden')}, at(5), root).decision, 'deny', 'a child in a subfolder is not the writer');
+  assert.strictEqual(sw.decide(push, cfg, {CLAUDE_PROJECT_DIR: path.join(folder, 'runs', 'garden')}, at(5), root).decision, 'deny', 'a child in a subfolder is not the writer');
   // The registered command names the project: hooks in the writer folder read the project's config.
   const lib = require('../hooks/hook-lib.cjs');
   assert.strictEqual(lib.projectRoot({CLAUDE_PROJECT_DIR: folder}, ['node', 'x.cjs', '--garden', '../..']), path.resolve(folder, '../..'));
