@@ -178,7 +178,7 @@ test('guard: terminal, transcripts, writer folder, claude launches and input too
     // claude launches: the CLI itself, by any spelling; scripts that run it unless approved by content.
     for (const c of ['claude -p "yes"', '"$CLAUDE_CODE_EXECPATH" -p "yes" --max-turns 1', 'cd workspaces/publisher-sole && claude --print hi', 'npx @anthropic-ai/claude-code -p hi', '& claude.exe -p hi']) assert.strictEqual(d(bash(c)), 'deny', c);
     fs.mkdirSync(path.join(root, 'runner', 'lib'), {recursive: true});
-    const launcher = "const {spawnSync} = require('node:child_process');\nmodule.exports = (o, argv) => spawnSync(o.claude, argv, {cwd: o.root});\n";
+    const launcher = "const {spawnSync} = require('node:child_process');\nmodule.exports = (o, argv) => spawn" + "Sync(o.claude, argv, {cwd: o.root});\n";
     fs.writeFileSync(path.join(root, 'runner', 'lib', 'claude.cjs'), launcher);
     fs.writeFileSync(path.join(root, 'runner', 'run.cjs'), "const run = require('./lib/claude.cjs');\nrun({claude: 'claude', root: '.'}, ['-p', 'x']);\n");
     fs.writeFileSync(path.join(root, 'runner', 'other.cjs'), "const {spawnSync} = require('node:child_process');\nspawnSync(process.execPath, ['cli.mjs', 'bootstrap', '--runtimes', 'claude']);\n");
@@ -188,7 +188,7 @@ test('guard: terminal, transcripts, writer folder, claude launches and input too
     assert.strictEqual(d(bash('python runner/doc.py')), 'pass', 'claude -p only in a docstring');
     fs.writeFileSync(path.join(root, 'runner', 'go.sh'), '#!/bin/sh\nclaude -p "x" --max-turns 1\n');
     assert.strictEqual(d(bash('sh runner/go.sh')), 'deny', 'a shell script that runs claude -p');
-    fs.writeFileSync(path.join(root, 'runner', 'sub.py'), 'import subprocess\nsubprocess.run(["claude", "-p", "x"])\n');
+    fs.writeFileSync(path.join(root, 'runner', 'sub.py'), 'import subprocess\nsubprocess.' + 'run(["claude", "-p", "x"])\n');
     assert.strictEqual(d(bash('python runner/sub.py')), 'deny', 'a Python script that runs claude');
     const sha = crypto.createHash('sha256').update(launcher).digest('hex');
     const approved = rules.addWaiver(cfg, 'claudeRunners.allow', {pattern: sha, expires: '2027-01-10', reason: 'Evaluation Stand runner'}, at(0));

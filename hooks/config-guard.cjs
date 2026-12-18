@@ -130,9 +130,11 @@ function codeTargets(code, cwd, root) {
 // A started session could carry other instructions or settings, so only runners the person
 // approved by exact content (sha256 waiver in claudeRunners.allow) may do it.
 const CLAUDE_PROGS = new Set(['claude', 'claude-code', '$claude_code_execpath', '${claude_code_execpath}', '$env:claude_code_execpath']);
-const CLAUDE_SPAWN = /\b(?:spawn|spawnSync|execFile|execFileSync|exec|execSync|execa|Popen|check_output|check_call|subprocess\.run|subprocess\.call|Start-Process)\s*\(\s*\[?\s*([^,()\]\n]*\bclaude\b[^,()\]\n]*)|CLAUDE_CODE_EXECPATH|@anthropic-ai\/claude-code/;
+// A call that starts a process whose program is the claude CLI (by name or the host's path to it), or
+// npx-style with the package; a mention elsewhere (a comment, a test's text) is not a launch.
+const CLAUDE_SPAWN = /\b(?:spawn|spawnSync|execFile|execFileSync|exec|execSync|execa|Popen|check_output|check_call|subprocess\.run|subprocess\.call|Start-Process)\s*\(\s*\[?\s*(?:[^,()\]\n]*\bclaude\b|[^,()\]\n]*CLAUDE_CODE_EXECPATH)[^,()\]\n]*|\b(?:spawn|spawnSync|execFile|execFileSync|exec|execSync|execa|Popen|check_output|check_call|subprocess\.run|subprocess\.call|Start-Process)\s*\([^)\n]{0,200}@anthropic-ai\/claude-code/;
 // In shell scripts a plain command line starts it too (in code files that is only text, such as a comment).
-const CLAUDE_COMMAND = /(?:^|[\s;&|(])["']?claude(?:\.exe|\.cmd)?["']?\s+(?:-p|--print)\b/m;
+const CLAUDE_COMMAND = /(?:^|[\s;&|(])["']?(?:claude(?:\.exe|\.cmd)?|\$\{?CLAUDE_CODE_EXECPATH\}?|\$env:CLAUDE_CODE_EXECPATH)["']?\s+(?:-p|--print)\b|@anthropic-ai\/claude-code/m;
 const SHELL_FILE = /\.(?:sh|bash|ps1|psm1|cmd|bat)$/i;
 const SCRIPT_SHELLS = new Set(['sh', 'bash', 'zsh', 'dash', 'pwsh', 'powershell', 'cmd', 'source', '.']);
 function claudeLaunch(c) {
