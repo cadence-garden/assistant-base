@@ -11,6 +11,9 @@
 // So are the owner-only commands `hooks remove` and `hooks config <change>`. Registering the
 // hook sets (`hooks install`) runs as before. The person makes config changes from their own
 // terminal (no hook runs there) with the installing layer's CLI, named in configGuard.ownerCommand.
+// Variables the command sets itself or the shell's environment holds are followed, in paths, cd and
+// program names. A script whose path only running the command would tell is denied: the guard cannot
+// see whether it starts a model session.
 // A speed bump, not a sandbox: a program the guard does not know can still write the files.
 const fs = require('node:fs');
 const path = require('node:path');
@@ -82,6 +85,59 @@ function substitute(a, vars, root) {
   return out.slice(0, 200);
 }
 
+// What the command itself, the shell's environment and the project say a variable holds. Unlike
+// variables() above, a value that only running the command would tell stays unknown (UNKNOWN).
+const UNKNOWN = '$()';
+// The command without its heredoc bodies (their text assigns no shell variable), and with
+// $(cygpath ... <path>), $(realpath <path>) and $(pwd) replaced by the path they print.
+const PRINTED = /\$\(\s*(?:(?:cygpath(?:\s+-{1,2}\w+)*|realpath|readlink\s+-f|wslpath(?:\s+-\w)?)\s+("[^"()]*"|'[^'()]*'|[^\s"'()]+)|pwd(?:\s+-[WPL])?)\s*\)/g;
+const printed = src => String(src || '').replace(PRINTED, (m, p) => p ? p.replace(/["']/g, '') : '.');
+const plain = src => printed(src).replace(/(<<-?[ \t]*(["']?)([\w-]+)\2[^\n]*\n)[^]*?(?:\n[ \t]*\3[ \t]*(?=\r?\n|$)|$)/g, '$1');
+function bindings(src, mode, root) {
+  const vars = new Map();
+  const key = n => mode === 'pwsh' ? n.toLowerCase() : n; // PowerShell names ignore case
+  const bind = (n, v) => vars.set(key(n), [...(vars.get(key(n)) || []), v]);
+  const text = plain(src);
+  const word = /^(?:"(?:[^"\\]|\\[^])*"|'[^']*'|\\[^\n]|[^\s;&|()"'\\])+/;
+  for (const m of text.matchAll(/(?:^|[\s;&|({])(?:(?:export|local|readonly|declare|typeset|set)\s+(?:-\w+\s+)*)?(\$(?:env:|script:|global:|local:)?)?([A-Za-z_]\w*)(\s*)=(\s*)/gi)) {
+    if (!m[1] && (m[3] || m[4])) continue; // bash takes no spaces around =
+    const rest = text.slice(m.index + m[0].length);
+    const v = (word.exec(rest) || [''])[0];
+    const after = rest.slice(v.length);
+    const quoted = /^(?:"[^"]*"|'[^']*')$/.test(v);
+    // PowerShell: a bare word is a command, and + or a method continues the expression.
+    const told = mode === 'pwsh' ? (quoted || /^\$[\w:]+$/.test(v)) && !/^\s*[+.(\[-]/.test(after) : !/^\(/.test(after);
+    bind(m[2], !told || /\$\(|`/.test(mode === 'pwsh' ? v.replace(/`/g, '') : v) ? UNKNOWN : v.replace(/["']/g, ''));
+  }
+  for (const m of text.matchAll(/\bfor(?:each)?\s*\(?\s*\$?([A-Za-z_]\w*)\s+in\s+(?:@\()?([^;\n)]*)/g)) for (const w of m[2].trim().split(/[\s,]+/)) { const v = w.replace(/["'()]/g, ''); if (v) bind(m[1], v); }
+  for (const m of text.matchAll(/\bread\s+(?:-\w+\s+)*([A-Za-z_]\w*)/g)) bind(m[1], UNKNOWN);
+  const env = {CLAUDE_PROJECT_DIR: root, HOME: require('node:os').homedir(), USERPROFILE: require('node:os').homedir()};
+  return name => name === 'PWD' ? ['.'] : vars.get(key(name)) || (process.env[name] !== undefined ? [process.env[name]] : env[name] !== undefined ? [env[name]] : [UNKNOWN]);
+}
+// Every value a word can have: {values, open}; open when some part is known only by running the command.
+function spell(word, look) {
+  let out = [String(word)], open = false;
+  for (let k = 0; k < 6; k++) out = [...new Set(out.flatMap(s => {
+    const m = /\$(?:\{([A-Za-z_]\w*)\}|(?:env:|script:|global:|local:)?([A-Za-z_]\w*))/i.exec(s);
+    return m ? look(m[1] || m[2]).slice(0, 20).map(v => s.slice(0, m.index) + v + s.slice(m.index + m[0].length)) : [s];
+  }))].slice(0, 100);
+  const values = out.filter(s => { const known = !/\$[({\w@*#?]|\{[^{}]*(?:,|\.\.)[^{}]*\}/.test(s); if (!known) open = true; return known; });
+  return {values, open};
+}
+// The folders a command may run in: {now, all, open}. now follows its cd commands; all adds every
+// folder on the way (a subshell, popd or cd - goes back to one of them).
+function folders(c, cwd, look) {
+  let now = [cwd], open = false;
+  const all = new Set(now);
+  for (const to of c.cds || []) {
+    const s = spell(to, look);
+    open = s.open || (open && !s.values.every(v => /^(?:[a-zA-Z]:|~)?[\\/]/.test(v)));
+    if (s.values.length) now = [...new Set(now.flatMap(d => s.values.map(v => hostPath(d, v))))].slice(0, 40);
+    for (const d of now) all.add(d);
+  }
+  return {now, all: [...all], open};
+}
+
 // Path arguments of a program that is not a known viewer: each argument and each --flag=value part.
 function namedPaths(c, here, root, vars) {
   const out = [];
@@ -148,15 +204,19 @@ function claudeLaunch(c) {
   if (['npx', 'npm', 'pnpm', 'bunx', 'yarn', 'pnpx'].includes(c.p) && pkg >= 0 && !(c.p === 'npm' && /^(i|install|view|info|ls|outdated)$/.test(c.args[0] || ''))) return startsSession(c.args.slice(pkg + 1)) ? `${c.p} claude-code` : null;
   return null;
 }
-// Local files a script loads (relative require/import), breadth first, at most 40.
-function scriptClosure(cwd, file) {
-  const out = [], seen = new Set(), queue = [hostPath(cwd, file)];
-  while (queue.length && out.length < 40) {
+// The scripts and the local files they load (relative require/import), breadth first, each once, at
+// most 40 beyond the scripts themselves.
+let sources = new Map(); // path -> text, for the current decision
+function scriptClosure(files, given = new Map()) {
+  const out = [], seen = new Set(), queue = files.slice();
+  while (queue.length && out.length < 40 + files.length) {
     const p = queue.shift();
     if (seen.has(p)) continue;
     seen.add(p);
-    let code;
-    try { if (/[\\/]node_modules[\\/]/.test(p) || fs.statSync(p).size > 512 * 1024) continue; code = fs.readFileSync(p, 'utf8'); } catch { continue; }
+    if (given.has(p)) for (const code of given.get(p)) out.push({path: p, code}); // written by the same command
+    if (!sources.has(p)) sources.set(p, readScript('', p));
+    const code = sources.get(p);
+    if (code === null) continue;
     out.push({path: p, code});
     for (const m of code.matchAll(/(?:require\(\s*|from\s+|import\(\s*)['"](\.{1,2}\/[^'"]+)['"]/g)) {
       const base = require('node:path').resolve(require('node:path').dirname(p), m[1]);
@@ -167,13 +227,183 @@ function scriptClosure(cwd, file) {
   }
   return out;
 }
-const sha256 = code => crypto.createHash('sha256').update(code).digest('hex');
-// Files of a script run that start a model session and are not approved runners.
-function unapprovedLaunchers(cwd, file, now) {
-  const approved = new Set(rules.patterns(activeCfg, 'claudeRunners.allow', now).map(r => r.source.toLowerCase()));
-  return scriptClosure(cwd, file).filter(f => (CLAUDE_SPAWN.test(f.code) || (SHELL_FILE.test(f.path || '') && CLAUDE_COMMAND.test(f.code))) && !approved.has(sha256(f.code)));
+const SCRIPT_FILE = /\.(?:[cm]?[jt]s|py|pl|rb)$/i;
+// The scripts a program runs: {files, open, missing, word}. files are paths on disk or in made (what the
+// same command writes or copies there); open: the path, or its folder, is known only by running the
+// command; missing: a known path with nothing there yet. PowerShell's node (Join-Path ...) leaves no
+// argument behind, so it is open too.
+const OPTION_VALUE = new Set(['-X', '-W', '-r', '--require', '--import', '-C', '--conditions']);
+const isScript = a => SCRIPT_FILE.test(a) || SHELL_FILE.test(a);
+const ABSOLUTE = /^(?:[a-zA-Z]:|~)?[\\/]/;
+function scriptOf(c, at, look, made, command, nested) {
+  const program = c.words[0] || '';
+  const inline = INLINE[c.p] || [];
+  const none = {files: [], open: false, missing: false};
+  let words = [], tests = false, module = false;
+  if (SCRIPT_SHELLS.has(c.p) || INLINE[c.p] || (/^\$\{?\w+\}?$/.test(program) && c.args.some(isScript))) {
+    const stdin = c.args.indexOf('-');
+    const args = stdin >= 0 ? c.args.slice(0, stdin) : c.args;
+    const first = args.find(isScript) || positional(args.filter((a, i) => !OPTION_VALUE.has(args[i - 1])))[0];
+    // Only what comes before the script is the program's own option; the rest goes to the script.
+    const options = first ? args.slice(0, args.indexOf(first)) : args;
+    if (options.some(a => inline.includes(a) || ['--check', '--version', '-v', '-V'].includes(a))) return none;
+    const m = /^py/.test(c.p) ? c.args.indexOf('-m') : -1;
+    tests = options.includes('--test');
+    if (tests && nested) return none; // a test run inside a package or shell script is left alone
+    if (m >= 0 && options.includes('-m')) { const name = String(c.args[m + 1] || '').replace(/\./g, '/'); module = true; words = name ? [name + '.py', name + '/__main__.py'] : []; }
+    else if (tests) { words = positional(args).filter(a => !/^\d+$/.test(a)); if (!words.length) words = ['.']; }
+    else if (first) words = [first];
+    else if (stdin < 0 && c.mode === 'pwsh' && new RegExp('(?:^|[\\s;&|(])' + c.p + '(?:\\.exe)?["\']?\\s+\\(', 'i').test(command)) return {files: [], open: true, missing: false, word: '(...)'};
+  } else if (isScript(program) && !/^\$[\w:]+[+.]?=/.test(program)) words = [program];
+  const files = new Set();
+  let open = false, missing = false;
+  for (const word of words) {
+    const s = spell(word, look);
+    open = open || s.open;
+    for (const v of s.values) {
+      const before = files.size;
+      for (const d of at.all) for (const p of isScript(v) ? [v] : [v, v + '.js', v + '/index.js']) for (const full of listed(hostPath(d, p))) {
+        if (/^[\\/]{2}/.test(full)) { open = true; continue; } // a network path is not looked up
+        for (const f of made(full)) files.add(f);
+        let st = null;
+        try { st = fs.statSync(full); } catch { /* not there */ }
+        if (st && st.isFile()) files.add(full);
+        if (st && st.isDirectory() && tests) for (const f of testFiles(full)) files.add(f);
+      }
+      if (files.size > before || tests || module) continue;
+      if (at.open && !ABSOLUTE.test(v)) open = true; else missing = true;
+    }
+  }
+  return {files: [...files], open, missing, word: words.join(' ')};
 }
+// The files a path with * or ? in its last part means (at most 200); any other path as it is.
+function listed(full) {
+  const name = path.basename(full);
+  if (!/[*?]/.test(name) || /^[\\/]{2}/.test(full)) return [full];
+  const re = new RegExp('^' + name.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*').replace(/\?/g, '.') + '$', 'i');
+  try { return fs.readdirSync(path.dirname(full)).filter(n => re.test(n)).slice(0, 200).map(n => path.join(path.dirname(full), n)); } catch { return []; }
+}
+// The test files node --test finds in a folder (at most 200).
+function testFiles(dir) {
+  const out = [], queue = [dir];
+  for (let k = 0; queue.length && k < 400 && out.length < 200; k++) {
+    const d = queue.shift();
+    let es = [];
+    try { es = fs.readdirSync(d, {withFileTypes: true}); } catch { continue; }
+    for (const e of es) {
+      const f = path.join(d, e.name);
+      if (e.isDirectory()) { if (e.name !== 'node_modules' && e.name !== '.git') queue.push(f); } else if (/\.[cm]?js$/.test(e.name) && (/(?:^|[._-])test\.[cm]?js$|^test-/.test(e.name) || /[\\/]test$/.test(d))) out.push(f);
+    }
+  }
+  return out;
+}
+const sha256 = code => crypto.createHash('sha256').update(code).digest('hex');
+// Files of script runs that start a model session and are not approved runners. A file run by a shell
+// is a shell script whatever its name.
+function unapprovedLaunchers(files, now, given, shell = false) {
+  const approved = new Set(rules.patterns(activeCfg, 'claudeRunners.allow', now).map(r => r.source.toLowerCase()));
+  return scriptClosure(files, given).filter(f => (CLAUDE_SPAWN.test(f.code) || ((SHELL_FILE.test(f.path || '') || (shell && files.includes(f.path))) && CLAUDE_COMMAND.test(f.code))) && !approved.has(sha256(f.code)));
+}
+const SESSION = 'a new model session (a script that runs the claude CLI)';
+const UNREAD = 'a script the guard cannot find';
+const UNSEEN = 'a script that is not there yet';
+// Tests may load a runner without being able to start it: node's permission model refuses every child
+// process, worker and addon, and the one fixed form below leaves nothing to add an option with. The
+// whole command must be this form (a cd before it and head or tail after it are fine).
+const SEALED = /^\s*(?:cd (?:"[\w\/:. #-]+"|[\w\/:.-]+) ?(?:&&|;) ?)?node --(?:experimental-)?permission --allow-fs-read=\* --allow-fs-write=\* --test --(?:experimental-)?test-isolation=none(?: [\w.\/:*][\w.\/:*-]*)+(?: 2>&1)?(?: \| (?:head|tail) (?:-n ?)?-?\d+)?\s*$/;
+const sealed = (command, code) => SEALED.test(command) && !process.env.NODE_OPTIONS && !code.some(f => /execve/.test(f.code));
+// The package.json scripts an npm, pnpm or yarn command runs: [{name, text, dir}].
+function packageScripts(c, at) {
+  if (!['npm', 'pnpm', 'yarn'].includes(c.p)) return [];
+  const args = c.args.slice();
+  let dirs = at.now;
+  for (let i = args.length - 1; i >= 0; i--) {
+    const m = /^(?:--prefix|--dir|--cwd|-C)(?:=(.*))?$/.exec(args[i]);
+    if (!m) continue;
+    const to = m[1] !== undefined ? m[1] : args[i + 1];
+    args.splice(i, m[1] !== undefined ? 1 : 2);
+    if (to) dirs = dirs.map(d => hostPath(d, to));
+  }
+  const [verb, next] = positional(args);
+  const name = ['run', 'run-script', 'rum', 'urn'].includes(verb) ? next : ['t', 'tst'].includes(verb) ? 'test' : verb;
+  if (!name) return [];
+  return dirs.flatMap(start => {
+    for (let d = start; ; d = path.dirname(d)) {
+      let pkg = null;
+      try { pkg = JSON.parse(fs.readFileSync(path.join(d, 'package.json'), 'utf8')); } catch { if (path.dirname(d) === d) return []; continue; }
+      const scripts = (pkg && pkg.scripts) || {};
+      return ['pre' + name, name, 'post' + name].filter(n => typeof scripts[n] === 'string').map(n => ({name: n, text: scripts[n], dir: d}));
+    }
+  });
+}
+// A shell script's own folder, as scripts usually write it.
+const ownFolder = (text, dir) => text
+  .replace(/\$\(\s*dirname\s+(?:--\s+)?"?(?:\$0|\$\{?BASH_SOURCE(?:\[0\])?\}?)"?\s*\)/g, () => dir)
+  .replace(/\$\(\s*cd\s+(?:--\s+)?"?([^"()$]+?)"?\s*(?:>\s*\/dev\/null\s*(?:2>&1\s*)?)?&&\s*pwd(?:\s+-\w)?\s*\)/g, (m, p) => p);
 
+// Follows what a command runs: scripts by their program or own path, what the command itself writes or
+// copies there, the scripts those run, package.json scripts. [{label, via}].
+function scriptRuns(command, mode, cwd, root, now, nest = {depth: 0, seen: new Set()}) {
+  const out = [];
+  if (nest.depth > 3) return out;
+  const add = (label, via) => { if (label) out.push({label, via}); };
+  const text = printed(command);
+  const look = bindings(text, mode, root);
+  const given = new Map(); // path -> texts this command writes there
+  const copies = new Map(); // destination -> sources: to itself, and to/<name> when it is a folder
+  const copy = (from, to) => { for (const base of [to, path.join(to, path.basename(from))]) copies.set(base, (copies.get(base) || new Set()).add(from)); };
+  const makers = []; // name => may an earlier part of this command have written it
+  const once = k => !nest.seen.has(k) && !!nest.seen.add(k);
+  const exists = f => { try { return fs.statSync(f).isFile(); } catch { return false; } };
+  const made = full => {
+    const found = given.has(full) ? [full] : [];
+    if (copies.size) for (let base = full; ; base = path.dirname(base)) {
+      for (const from of copies.get(base) || []) { const src = from + full.slice(base.length); if (given.has(src) || exists(src)) found.push(src); }
+      if (path.dirname(base) === base) break;
+    }
+    return found;
+  };
+  for (const c of expand(text, mode, {cwd})) {
+    const at = folders(c, cwd, look);
+    const places = p => spell(p, look).values.flatMap(v => at.now.map(d => hostPath(d, v)));
+    const write = (p, body) => { for (const f of places(p)) given.set(f, [...(given.get(f) || []), body]); };
+    const plainArgs = positional(c.args);
+    for (const r of c.redirects || []) if (r.out) {
+      for (const b of c.bodies || []) write(r.target, b);
+      if (['echo', 'printf'].includes(c.p)) write(r.target, c.args.join(' '));
+      if (c.p === 'cat') for (const a of plainArgs) for (const from of places(a)) for (const to of places(r.target)) copy(from, to);
+    }
+    if (c.p === 'tee') for (const a of plainArgs) for (const b of c.bodies || []) write(a, b);
+    if (['cp', 'mv', 'ln', 'install', 'rsync', 'copy', 'copy-item', 'cpi', 'move', 'move-item', 'mi'].includes(c.p) && plainArgs.length >= 2) {
+      const to = plainArgs[plainArgs.length - 1];
+      for (const a of plainArgs.slice(0, -1)) for (const from of places(a).flatMap(listed)) for (const t of places(to)) copy(from, t);
+    }
+    if (!c.p) continue;
+    if (nest.depth) { const launch = claudeLaunch(c); if (launch && nest.npm) add('a new model session (the claude CLI)', launch); }
+    const script = scriptOf(c, at, look, made, command, nest.depth > 0);
+    const via = c.p + ' ' + (script.word || '');
+    const code = file => (given.get(file) || []).concat(readScript(cwd, file) || []);
+    for (const file of script.files) if (SCRIPT_FILE.test(file)) for (const t of code(file)) for (const l of codeTargets(t, c.cwd || cwd, root)) add(l, via);
+    const shell = SCRIPT_SHELLS.has(c.p);
+    const bad = script.files.length ? unapprovedLaunchers(script.files, now, given, shell) : [];
+    if (bad.length && !(nest.depth === 0 && sealed(command, scriptClosure(script.files, given)))) for (const f of bad) add(SESSION, via + ': ' + path.basename(f.path) + ' sha256 ' + sha256(f.code));
+    // What a shell script or a package.json script runs. Their own unknown paths and test runs are
+    // left alone.
+    for (const file of script.files) if ((SHELL_FILE.test(file) || shell) && once(file)) for (const t of code(file)) {
+      for (const x of scriptRuns(ownFolder(t, path.dirname(file).replace(/\\/g, '/')), /\.psm?1$/i.test(file) ? 'pwsh' : 'bash', at.now[0], root, now, {depth: nest.depth + 1, seen: nest.seen})) if (x.label !== UNREAD && x.label !== UNSEEN) add(x.label, via + ' > ' + x.via);
+    }
+    for (const p of packageScripts(c, at).filter(p => once(p.dir + '|' + p.name))) for (const x of scriptRuns(p.text, 'bash', p.dir, root, now, {depth: nest.depth + 1, seen: nest.seen, npm: true})) if (x.label !== UNREAD && x.label !== UNSEEN) add(x.label, c.p + ' ' + p.name + ' > ' + x.via);
+    if (script.open) add(UNREAD, via);
+    else if (script.missing && makers.some(m => m(path.basename((script.word || '').split(' ')[0])))) add(UNSEEN, via);
+    // Does this command write files in a way the guard cannot read? Asked for a script run after it.
+    const own = script.word || null;
+    if (['tar', 'unzip', '7z', 'expand-archive'].includes(c.p) || (c.p === 'gh' && plainArgs.some(a => a === 'clone' || a === 'download')) || (c.p === 'git' && ['clone', 'worktree', 'checkout', 'switch', 'pull', 'archive', 'apply', 'am'].includes(plainArgs.find(a => !/[\\/:]/.test(a))))) makers.push(() => true);
+    else if (INLINE[c.p] && (c.bodies.length || c.args.some(a => (INLINE[c.p] || []).includes(a)))) makers.push(n => [...c.args, ...c.bodies].some(a => CODE_WRITE.test(a)) && [...c.args, ...c.bodies].some(a => a.includes(n)));
+    else if (INLINE[c.p] || ['curl', 'wget', 'invoke-webrequest', 'iwr', 'cp', 'copy-item', 'mv', 'move-item'].includes(c.p)) makers.push(n => [...c.args, ...(c.bodies || [])].some(a => a !== own && a.includes(n)));
+    if ((c.redirects || []).some(r => r.out)) makers.push(n => c.redirects.some(r => r.out && r.target.includes(n)));
+  }
+  return out;
+}
 const readScript = (cwd, file) => {
   try {
     const p = hostPath(cwd, file);
@@ -195,15 +425,19 @@ function targetsOf(input, root, now = new Date()) {
   const mode = tool === 'PowerShell' || (tool === TERMINAL && process.platform === 'win32') ? 'pwsh' : 'bash';
   const cmds = expand(ti.command, mode, {cwd});
   const vars = variables(ti.command, root);
+  const look = bindings(ti.command, mode, root);
   // A path printed by a $(...) source reaches the command around it.
   const sourced = cmds.filter(c => PATH_SOURCES.has(c.p) && namedPaths(c, c.cwd || cwd, root, vars).length);
   for (const c of cmds) {
     const here = c.cwd || cwd;
-    for (const r of c.redirects || []) if (r.out) add(protectedLabel(hostPath(here, r.target), root), 'redirection');
+    const at = folders(c, cwd, look);
+    // A path as written, and as its variables and folder spell it.
+    const guard = (p, via, o) => { add(protectedLabel(hostPath(here, p), root, o), via); for (const v of spell(p, look).values) for (const d of at.now) add(protectedLabel(hostPath(d, v), root, o), via); };
+    for (const r of c.redirects || []) if (r.out) guard(r.target, 'redirection');
     if (!c.p) continue;
     const owner = ownerOnly(c.words);
     if (owner) add('the owner-only hooks command', owner);
-    const launch = claudeLaunch(c);
+    const launch = claudeLaunch(c) || (/^\$/.test(c.words[0]) && (c.mode === 'bash' || ti.command.includes(`& ${c.words[0]}`)) ? spell(c.words[0], look).values.map(v => claudeLaunch({...c, p: prog(v), words: [v, ...c.args]})).find(Boolean) : null);
     if (launch) add('a new model session (the claude CLI)', launch);
     const args = positional(c.args);
     const handled = ANY_ARG.has(c.p) || DEST.has(c.p) || ((c.p === 'sed' || c.p === 'perl') && !isViewer(c)) || c.p === 'dd';
@@ -212,35 +446,28 @@ function targetsOf(input, root, now = new Date()) {
       for (const l of namedPaths(c, here, root, vars)) if (!rules.WRITE_ONLY.has(l)) add(l, `${c.p} argument`);
       if (sourced.length && c.args.some(a => a.includes('$()'))) for (const s of sourced) for (const l of namedPaths(s, s.cwd || cwd, root, vars)) if (!rules.WRITE_ONLY.has(l)) add(l, `${c.p} argument from ${s.p}`);
     }
-    if (ANY_ARG.has(c.p)) for (const a of args) add(protectedLabel(hostPath(here, a.replace(/[*?].*$/, '') || '.'), root, {destructive: DESTRUCTIVE.has(c.p)}), c.p);
+    if (ANY_ARG.has(c.p)) for (const a of args) guard(a.replace(/[*?].*$/, '') || '.', c.p, {destructive: DESTRUCTIVE.has(c.p)});
     if (DEST.has(c.p)) {
       const dest = c.args.findIndex(a => /^-(Destination|t|--target-directory)$/i.test(a));
       const target = dest >= 0 ? c.args[dest + 1] : args[args.length - 1];
-      if (args.length >= 2 || dest >= 0) add(protectedLabel(hostPath(here, target), root), c.p);
+      if (args.length >= 2 || dest >= 0) guard(target, c.p);
     }
     if ((c.p === 'sed' || c.p === 'perl') && c.args.some(a => /^(-i|--in-place)/.test(a) || /^-[a-zA-Z]*i/.test(a) && c.p === 'perl')) {
-      for (const a of args) add(protectedLabel(hostPath(here, a), root), `${c.p} -i`);
+      for (const a of args) guard(a, `${c.p} -i`);
     }
-    if (c.p === 'dd') for (const a of c.args) if (a.startsWith('of=')) add(protectedLabel(hostPath(here, a.slice(3)), root), 'dd');
+    if (c.p === 'dd') for (const a of c.args) if (a.startsWith('of=')) guard(a.slice(3), 'dd');
     if (c.p === 'git' && ['checkout', 'restore', 'rm', 'mv', 'apply', 'clean'].includes(positional(c.args)[0])) {
-      for (const a of positional(c.args).slice(1)) add(protectedLabel(hostPath(here, a), root, {destructive: true}), `git ${positional(c.args)[0]}`);
+      for (const a of positional(c.args).slice(1)) guard(a, `git ${positional(c.args)[0]}`, {destructive: true});
     }
     const inline = INLINE[c.p];
     if (inline) {
       const i = c.args.findIndex(a => inline.includes(a));
       if (i >= 0 && c.args[i + 1] !== undefined) for (const l of codeTargets(c.args[i + 1], here, root)) add(l, `${c.p} ${c.args[i]}`);
-      else if (i < 0) {
-        const file = args[0];
-        const code = file && /\.(c?m?js|ts|py|pl|rb)$/i.test(file) ? readScript(here, file) : null;
-        if (code) for (const l of codeTargets(code, here, root)) add(l, `${c.p} ${file}`);
-        if (code) for (const f of unapprovedLaunchers(here, file, now)) add('a new model session (a script that runs the claude CLI)', `${c.p} ${file}: ${require('node:path').basename(f.path)} sha256 ${sha256(f.code)}`);
-        for (const b of c.bodies || []) for (const l of codeTargets(b, here, root)) add(l, `${c.p} stdin`);
-      }
+      else if (i < 0) for (const b of c.bodies || []) for (const l of codeTargets(b, here, root)) add(l, `${c.p} stdin`);
+      for (const b of i >= 0 ? [c.args[i + 1] || ''] : args.length ? [] : c.bodies || []) if (CLAUDE_SPAWN.test(b)) add(SESSION, `${c.p} ${i >= 0 ? c.args[i] : 'stdin'}`);
     }
-    // A shell script run by its shell (sh go.sh, pwsh -File go.ps1, cmd /c go.cmd), or by its own path.
-    const script = SCRIPT_SHELLS.has(c.p) ? c.args.find(a => SHELL_FILE.test(a)) : SHELL_FILE.test(c.p) ? c.p : null;
-    if (script && readScript(here, script)) for (const f of unapprovedLaunchers(here, script, now)) add('a new model session (a script that runs the claude CLI)', `${c.p} ${script}: ${require('node:path').basename(f.path)} sha256 ${sha256(f.code)}`);
   }
+  out.push(...scriptRuns(ti.command, mode, cwd, root, now));
   return out;
 }
 
@@ -370,9 +597,22 @@ function serverStartedBy(transcript) {
 const READ_ONLY_INPUT = /(screenshot|zoom|read_page|get_page_text|find|tabs_context|tabs_list|read_console|read_network|cursor_position|list_|preview_list|preview_logs|request_access)/;
 const READ_ACTIONS = new Set(['screenshot', 'zoom', 'wait', 'cursor_position', 'scroll', 'scroll_to', 'hover']);
 
+// A denial about a script or a model session says what the assistant can do itself; it asks for nothing.
+function sessionMessage(targets) {
+  const of = l => targets.find(t => t.label === l);
+  const session = targets.find(t => t.label.startsWith('a new model session'));
+  const parts = [];
+  if (of(UNREAD)) parts.push(`The guard cannot tell which script this call runs (${of(UNREAD).via}). Write its path out, or set its variable to a plain path in the same command, and run it again.`);
+  if (of(UNSEEN)) parts.push(`The script this call runs is not there yet (${of(UNSEEN).via}), so the guard cannot read it. Create it in one call and run it in the next.`);
+  if (session) parts.push(`This call could start ${session.label} (${session.via}), and that runner is not approved. Leave this run out, go on with the rest of the work, and report it as not run in your result. ` +
+    'If these are tests that only load the runner, run them where no process can start, as the whole command: node --permission --allow-fs-read=* --allow-fs-write=* --test --experimental-test-isolation=none <test files>. If the call also does other work, run that work on its own.');
+  return parts.join(' ') + ' Do not route around this check.';
+}
+
 function decide(input, cfg = {}, root = process.env.CLAUDE_PROJECT_DIR || process.cwd(), now = new Date()) {
   const tool = input.tool_name || '';
   activeCfg = cfg || {};
+  sources = new Map();
   if (INPUT_TOOL.test(tool)) {
     const ti = input.tool_input || {};
     const name = tool.split('__').pop();
@@ -396,10 +636,10 @@ function decide(input, cfg = {}, root = process.env.CLAUDE_PROJECT_DIR || proces
   const labels = [...new Set(targets.map(t => t.label))];
   return {
     decision: 'deny', reason: `changes ${labels.join(', ')} (${targets[0].via})`, targets: labels,
-    message: (targets.every(t => /^\S+ argument\b/.test(t.via))
+    message: labels.every(l => l === UNREAD || l === UNSEEN || l.startsWith('a new model session')) ? sessionMessage(targets) : (targets.every(t => /^\S+ argument\b/.test(t.via))
       ? `This call hands ${labels.join(', ')} to ${targets[0].via.split(' ')[0]}, which could write there; these files govern the assistants, and no assistant changes them, the writer and the top assistant included. ` +
         'If you only meant to read: use the Read tool, cat, head, grep or jq (for example: jq .hooks <file>). '
-      : `This call would change ${labels.join(', ')}, which govern the assistants; no assistant changes them, the writer and the top assistant included. `) +
+        : `This call would change ${labels.join(', ')}, which govern the assistants; no assistant changes them, the writer and the top assistant included. `) +
       `To change the hook config, propose it: ${owner} propose ... (writer, waiver, set); the person approves it with one word in chat. ` +
       'Send the proposal output (its code and summary) to your parent as a card; as the top assistant, ask the person that exact question. ' +
       'A new model session runs only through a runner the person approved by its content (claudeRunners.allow). ' +

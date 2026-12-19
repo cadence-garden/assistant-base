@@ -134,17 +134,18 @@ const WRAPPER_VAL = new Set(['-n', '-u', '-g', '-C', '-p', '-o', '-e', '-i', '-F
 const XARGS_VAL = new Set(['-I', '-i', '-n', '-P', '-L', '-l', '-d', '-s', '-a', '-E', '-e', '--max-args', '--max-procs', '--delimiter', '--arg-file', '--replace', '--max-lines']);
 const WSL_VAL = new Set(['-d', '--distribution', '-u', '--user', '--cd']);
 
-// A path as the shell gives it (Git Bash /c/... on Windows), resolved against a directory.
+// A path as the shell gives it (Git Bash /c/..., WSL /mnt/c/... on Windows), resolved against a directory.
 function hostPath(base, p) {
   let q = String(p || '');
-  if (process.platform === 'win32') q = q.replace(/^\/([a-zA-Z])(\/|$)/, (m, d) => d.toUpperCase() + ':/');
+  if (process.platform === 'win32') q = q.replace(/^(?:\/mnt)?\/([a-zA-Z])(\/|$)/, (m, d) => d.toUpperCase() + ':/');
   else q = q.replace(/\\/g, '/'); // PowerShell takes \ as a separator on every platform
   if (q === '~' || q.startsWith('~/')) q = require('node:os').homedir() + q.slice(1);
   return path.resolve(base || process.cwd(), q);
 }
 
 // The simple commands a script runs, after wrappers, with nested shell strings expanded:
-// [{p, args, words, bodies, redirects, cwd, mode}]. cwd follows cd within the script.
+// [{p, args, words, bodies, redirects, cwd, cds, mode}]. cwd follows cd within the script, with
+// variables left as written; cds lists the cd targets so far, for a caller that knows the variables.
 function expand(src, mode = 'bash', ctx = {}, depth = 0) {
   if (depth > MAX_DEPTH) return [];
   const local = {...ctx};
@@ -152,7 +153,7 @@ function expand(src, mode = 'bash', ctx = {}, depth = 0) {
 }
 
 function expandCommand({words, bodies, redirects}, mode, ctx, depth) {
-  const here = {p: '', args: [], words: [], bodies, redirects, cwd: ctx.cwd, mode};
+  const here = {p: '', args: [], words: [], bodies, redirects, cwd: ctx.cwd, cds: ctx.cds || [], mode};
   const w = words.slice();
   for (let guard = 0; guard < 12 && w.length; guard++) {
     const p = prog(w[0]);
@@ -216,11 +217,11 @@ function expandCommand({words, bodies, redirects}, mode, ctx, depth) {
   }
   if (['cd', 'pushd', 'chdir', 'set-location', 'sl'].includes(p)) {
     const to = args.filter(a => !a.startsWith('-'))[0];
-    if (to) ctx.cwd = hostPath(ctx.cwd, to);
+    if (to) { ctx.cwd = hostPath(ctx.cwd, to); ctx.cds = [...(ctx.cds || []), to]; }
     return [self];
   }
   if (p === 'cmd') {
-    const ci = args.findIndex(a => /^\/[ck]$/i.test(a));
+    const ci = args.findIndex(a => /^\/{1,2}[ck]$/i.test(a)); // Git Bash writes cmd //c
     return ci >= 0 ? expand(args.slice(ci + 1).join(' '), 'bash', ctx, depth + 1) : [self];
   }
   if (p === 'eval' || p === 'invoke-expression' || p === 'iex') return expand(args.join(' '), mode, ctx, depth + 1);
