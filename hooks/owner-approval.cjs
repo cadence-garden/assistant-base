@@ -32,7 +32,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
-const {run, log, projectRoot, addContext} = require('./hook-lib.cjs');
+const {run, log, projectRoot, addContext, logTimeouts} = require('./hook-lib.cjs');
 const {applyChange, describe, changeWarnings, approvalWindowHours, APPROVAL_WINDOW} = require('./config-rules.cjs');
 const HOOK = 'owner-approval';
 
@@ -347,6 +347,7 @@ function onStop(input, root, now = new Date()) {
 function main() {
   run(HOOK, input => {
     const root = projectRoot();
+    logTimeouts('host', input); // here because this hook runs at every prompt and Stop
     if (input.hook_event_name === 'UserPromptSubmit') {
       const r = onPrompt(input, root);
       if (r.candidate) addContext('UserPromptSubmit', `Possible approval of hook change${r.candidate.code ? ` #${r.candidate.code}` : ''}: the hooks check that the person typed it and apply it at the end of this turn, then tell you the outcome.`);

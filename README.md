@@ -60,6 +60,7 @@ registers them with the garden owner's consent.
 
 - **Delegate session.** The brief's first line is `Cadence delegate: role=<role> parent=<id>`. As a fallback, `CADENCE_DELEGATE=1` with `CADENCE_ROLE` and `CADENCE_PARENT` marks a delegate. A session with neither is the top assistant: it is not touched, except that `ticket-channel` checks its messages too.
 - **Redirect, don't wall.** A hook denies only the call that breaks the contract, and says which card to send instead. If the hook itself fails, it allows the call.
+- **Time limit.** Every hook has 30 seconds; on a loaded computer, starting a process can take most of that. A run the host cancels at the limit checks nothing and the call goes on; it is logged as `timed-out` at the next prompt or the end of the turn.
 - **Log.** Every decision (for `sole-writer`, every detected outward write, allowed or denied) is one JSON line in `.cadence/hooks/events.jsonl` with time, hook, session, decision and reason.
 - **Config.** `.cadence/hooks/config.json` is optional:
   - `parentChannel.askTools` and `parentChannel.fieldTools`: which tools and fields ask the person;
