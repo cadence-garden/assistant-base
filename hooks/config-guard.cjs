@@ -437,8 +437,9 @@ const UNREAD = 'a script the guard cannot find';
 const UNSEEN = 'a script that is not there yet';
 // Tests may load a runner without being able to start it: node's permission model refuses every child
 // process, worker and addon, and the one fixed form below leaves nothing to add an option with. The
-// whole command must be this form (a cd before it and head or tail after it are fine).
-const SEALED = /^\s*(?:cd (?:"[\w\/:. #-]+"|[\w\/:.][\w\/:.#-]*) ?(?:&&|;) ?)?node --(?:experimental-)?permission --allow-fs-read=\* --allow-fs-write=\* --test --(?:experimental-)?test-isolation=none(?: (?:"[\w.\/:][\w\/:. #-]*"|[\w.\/:][\w.\/:*#-]*))+(?: 2>&1)?(?: \| (?:head|tail) (?:-n ?)?-?\d+)?\s*$/;
+// whole command must be this form (a cd before it and head or tail after it are fine). A ~ is taken only
+// inside a name and before a digit (RUNNER~1, a short Windows name): there no shell replaces it.
+const SEALED = /^\s*(?:cd (?:"(?:[\w\/:. #-]|(?<=[\w#-])~\d)+"|[\w\/:.](?:[\w\/:.#-]|(?<=[\w#-])~\d)*) ?(?:&&|;) ?)?node --(?:experimental-)?permission --allow-fs-read=\* --allow-fs-write=\* --test --(?:experimental-)?test-isolation=none(?: (?:"[\w.\/:](?:[\w\/:. #-]|(?<=[\w#-])~\d)*"|[\w.\/:](?:[\w.\/:*#-]|(?<=[\w#-])~\d)*))+(?: 2>&1)?(?: \| (?:head|tail) (?:-n ?)?-?\d+)?\s*$/;
 const sealed = (command, code) => SEALED.test(command) && !process.env.NODE_OPTIONS && !code.some(f => /execve/.test(f.code));
 // The package.json scripts an npm, pnpm or yarn command runs: [{name, text, dir}].
 function packageScripts(c, at) {
