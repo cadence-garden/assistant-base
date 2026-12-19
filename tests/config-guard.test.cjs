@@ -219,9 +219,8 @@ test('guard: a program handed an enforcement file is denied also when its code l
   for (const command of ['cat .claude/settings.json', 'jq .hooks .claude/settings.json']) assert.strictEqual(decision(bash(command)), 'pass', command);
 });
 
-// A fake runner: the guard reads it, nothing runs it. Its folder has its long name: the temporary folder
-// of some Windows machines is a short one (C:/Users/NAME~1/...), and the fixed form for tests takes no ~.
-const RUN = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'config-guard-runner-'))).replace(/\\/g, '/');
+// A fake runner: the guard reads it, nothing runs it.
+const RUN = fs.mkdtempSync(path.join(os.tmpdir(), 'config-guard-runner-')).replace(/\\/g, '/');
 for (const d of ['tool/bin', 'tool/lib', 'tool/spec', 'tool/unit', 'plain']) fs.mkdirSync(`${RUN}/${d}`, {recursive: true});
 fs.writeFileSync(`${RUN}/tool/lib/claude.cjs`, "const {spawnSync} = require('node:child_process');\nmodule.exports = (o, argv) => spawn" + 'Sync(o.claude, argv);\n');
 fs.writeFileSync(`${RUN}/tool/bin/run.cjs`, "require('../lib/claude.cjs');\n");
@@ -468,4 +467,29 @@ test('guard: short Windows names and a second spelling of the project folder cha
   for (const p of spelled(kit + '\\.claude')) { judge('cp -r ' + p + ' .', 'deny'); judge('rsync -a ' + p + '/ .claude/', 'deny'); }
   for (const p of spelled(project + '\\documents-folder')) judge('rm -rf ' + p, 'pass');
   for (const p of spelled(kit + '\\documents-folder')) judge('cp -r ' + p + ' .', 'pass');
+});
+
+test('guard: a call for the contents of a folder link counts for the folder behind it; removing the link does not', () => {
+  const base = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'config-guard-links-'))), project = path.join(base, 'garden'), other = path.join(base, 'other');
+  for (const d of ['.cadence/hooks', '.claude', 'docs']) fs.mkdirSync(path.join(project, d), {recursive: true});
+  fs.mkdirSync(other);
+  for (const [to, link] of [['.', 'l-garden'], ['.claude', 'l-claude'], ['docs', 'l-docs']]) fs.symlinkSync(path.join(project, to), path.join(other, link), 'junction');
+  const judge = (tool_name, command) => guard.decide({tool_name, tool_input: {command}, cwd: other}, {}, project).decision;
+  for (const link of ['l-garden', 'l-claude']) {
+    for (const c of [`rm -rf ${link}/`, `rm -rf "${link}/"`, `rm -rf ./${link}//`, `rm -rf ${link}/.`, `rm -rf ${link}/*`, `D=${link}; rm -rf "$D/"`, `cd ${link} && rm -rf *`, `cd ${link} && rm -rf ./*`]) assert.strictEqual(judge('Bash', c), 'deny', c);
+    for (const c of [`Remove-Item -Recurse -Force ${link}\\`, `Remove-Item -Recurse ${link}\\*`]) assert.strictEqual(judge('PowerShell', c), 'deny', c);
+    for (const c of [`rm ${link}`, `rm -rf ${link}`, `D=${link}; rm "$D"`, `mv ${link} moved`]) assert.strictEqual(judge('Bash', c), 'pass', c);
+    assert.strictEqual(judge('PowerShell', `Remove-Item ${link}`), 'pass');
+  }
+  for (const c of ['rm -rf l-docs/', 'rm -rf l-docs/*', 'cd l-docs && rm -rf *', 'cd l-garden && rm -rf docs/', 'touch l-garden/', 'ls l-garden/']) assert.strictEqual(judge('Bash', c), 'pass', c);
+});
+
+test('guard: the fixed form for tests takes a short name, and no other ~', () => {
+  const form = 'node --permission --allow-fs-read=* --allow-fs-write=* --test --experimental-test-isolation=none', dir = RUN + '/SHORT-~1/NAME~1', was = process.env.NODE_OPTIONS;
+  fs.mkdirSync(dir, {recursive: true}); fs.writeFileSync(dir + '/run.test.cjs', "require('../../tool/bin/run.cjs');\n");
+  delete process.env.NODE_OPTIONS;
+  try {
+    for (const c of [`${form} ${dir}/run.test.cjs`, `${form} "${dir}/run.test.cjs"`, `cd ${dir} && ${form} run.test.cjs`, `cd "${dir}" && ${form} run.test.cjs`]) assert.strictEqual(decision(bash(c)), 'pass', c);
+    for (const c of [`${form} ~/x.test.cjs ${dir}/run.test.cjs`, `${form} ~1/x.test.cjs ${dir}/run.test.cjs`, `${form} ~user/x.test.cjs ${dir}/run.test.cjs`, `${form} x/~1/x.test.cjs ${dir}/run.test.cjs`, `${form} "~1/x.test.cjs" ${dir}/run.test.cjs`, `${form} a~b/x.test.cjs ${dir}/run.test.cjs`, `${form} ${dir}/run.test.cjs --allow-child-process`, `cd ~ && ${form} ${dir}/run.test.cjs`]) assert.strictEqual(decision(bash(c)), 'deny', c);
+  } finally { if (was !== undefined) process.env.NODE_OPTIONS = was; }
 });
