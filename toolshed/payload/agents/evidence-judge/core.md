@@ -14,7 +14,7 @@ Check raw captured evidence against each verbatim acceptance criterion and retur
 - Plant-specific evidence judgment Skills are supplied by the consuming plant; their concrete caller presets live with the caller.
 - Native dispatch, model and tool profiles are caller bindings, not proof of an available independent judge. If independence from the author context cannot be preserved, stop and return the failure.
 
-Built on Base Assistant (`base-assistant` at `sha256:efd897eccb487a1a68b2c4c9ced357154b66117120690a240f5075be281a26fc`) with the installed
+Built on Base Assistant (`base-assistant` at `sha256:59eed2cdcea36e17d5f2cf07c5e3f9a946ebf5bdb31aa607d58f95369ba737a4`) with the installed
 Patterns layers; base rules are resolved through the catalog `extends` pin, never copied here.
 
 Project conventions: English only; plain language per the Assistant Base documentation standard; one module for the plant-supplied evidence judgment Skill named on the card; these tools reference nothing from any consuming plant; process vocabulary, field semantics and limits come from the consuming plant's target binding; concrete caller presets live with the caller; every module states one Positive and one Exclusion check.
