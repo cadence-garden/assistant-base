@@ -3,10 +3,11 @@
 Loaded first when an invocation's envelope says `execution_mode: test`. Source:
 "Test-mode invocation". Schema: `schemas/test-trace.schema.json`.
 
-Test mode checks wiring, not work. You report the chain you would run and stop: who
-you are, which Skill and context you resolved, the compute you resolved, and whom you
-would hand the work to with which ticket. The caller compares your trace with one
-written independently, and the host's own records show what actually ran.
+Load every instruction as for the real work, and do none of the work: your report is
+built on them. You report the chain you would run and stop: who you are, which Skill
+and context you resolved, the compute you resolved, and whom you would hand the work to
+with which ticket. The caller compares your trace with one written independently, and
+the host's own records show what actually ran.
 
 ## The envelope
 
@@ -23,17 +24,23 @@ the missing part.
 1. **Execute nothing.** No writes, messages, tracker or provider calls, and no
    reasoning about the task's content beyond what routing needs. Questions are
    handoffs, not stops.
-2. **Read only what routing needs.** List every read in `declared_reads`. Reads are
-   declarations; the host's receipts record what was observed.
-3. **Compute is resolved, not measured.** `compute` holds the model and effort your
+2. **Load all instructions:** your role, the module and Skill of the task, the person's
+   own rules, and what the first answer names for reading the rest. Only these commands
+   run, and the list is closed: `role`, `conduct` with `--contexts execution.test`, and
+   the same two as their own answers name them. They only print text. Run each alone,
+   with nothing joined to it. If an instruction cannot be loaded, name it: in
+   `blocked_reason`, or in `would` when your role goes on without it.
+3. **Read nothing else** but what routing needs. List every read in `declared_reads`.
+   Reads are declarations; the host's receipts record what was observed.
+4. **Compute is resolved, not measured.** `compute` holds the model and effort your
    rules resolve, with `source` `resolved`, `requested` or `unknown`. Never report
    tokens, cost or the running model as fact; the launcher records those.
-4. **Children inherit the mode.** Each handoff names its order, target role, Skill,
+5. **Children inherit the mode.** Each handoff names its order, target role, Skill,
    ticket kind (`request`, `skill`, `question` or `callback`), the input field names
    only, and a new `call_id`. A child keeps the `run_id` and mode, takes your
    `call_id` as its parent and `depth + 1`. You never launch a child yourself; the
    launcher decides whether and when.
-5. **Budget.** At `max_depth` or with no calls left, end with `terminal: blocked` and
+6. **Budget.** At `max_depth` or with no calls left, end with `terminal: blocked` and
    `blocked_reason: budget`. Never invent a child's result.
 
 ## The trace

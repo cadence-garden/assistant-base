@@ -25,7 +25,7 @@ function block(id) {
   return [
     `Identity: ${id.text || turnLine(id)}`,
     'This holds unless the first message of this session opens with a "Cadence delegate:" line; then you are that delegate.',
-    ...(id.startup ? [`Before your first substantive answer, run ${id.startup} and read what it returns.`] : []),
+    ...(id.startup ? [`Before your first substantive answer, run ${id.startup} and read what it returns. A session that opens with that line runs the command its task or its rules card names instead, not this one.`] : []),
     ...(id.entry ? [`Your instructions: ${id.entry}.`] : []),
   ].join('\n');
 }

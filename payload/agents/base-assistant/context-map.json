@@ -80,7 +80,7 @@
     }
   ],
   "budget": {
-    "maxCoreBytes": 3072,
+    "maxCoreBytes": 3840,
     "maxCoreResources": 1,
     "maxModuleBytes": 4096
   },
@@ -97,10 +97,19 @@
     "definition": {
       "source": "cadence-garden/assistant-base",
       "url": "https://github.com/cadence-garden/assistant-base",
-      "updatedAt": "2026-12-13T00:00:00Z",
-      "revision": "sha256:ac1da916338811ae8293352c7dfd416ec396820d67826f9c389e1b1bc05b31a8"
+      "updatedAt": "2026-12-18T00:00:00Z",
+      "revision": "sha256:c75fb9c0be2de2651854ef7c6bc2a462003f67bd9bd6c39a5f7a33fdbd98dd14"
     },
-    "priorRevisions": [],
+    "priorRevisions": [
+      {
+        "revision": "sha256:59eed2cdcea36e17d5f2cf07c5e3f9a946ebf5bdb31aa607d58f95369ba737a4",
+        "note": "Definition of 2026-12-18T00:00:00Z; superseded by base-create."
+      },
+      {
+        "revision": "sha256:ac1da916338811ae8293352c7dfd416ec396820d67826f9c389e1b1bc05b31a8",
+        "note": "Definition of 2026-12-13T00:00:00Z; superseded by base-create."
+      }
+    ],
     "sections": [
       {
         "section": "Standing rules for every Assistant · Documentation · Using linked instructions",
@@ -139,7 +148,7 @@
       {
         "layer": "public",
         "owner": "@cadence-garden/assistant-base",
-        "version": "0.1.20",
+        "version": "0.1.22",
         "sources": [
           "cadence-garden/assistant-base"
         ],
