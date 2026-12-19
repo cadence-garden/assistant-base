@@ -621,7 +621,7 @@
     {
       "path": "cadence-patterns/patterns/19-ask-only-what-the-human-holds.md",
       "owner": "@cadence-garden/assistant-base",
-      "sha256": "b60766c4234bf9da19c228f07a63f123548c4f1179bbc400eb12ebb6bd6498ba"
+      "sha256": "d80fe61369d40689cf6ddc133884820934365fa0ce8c8095635e696d2116fe7d"
     },
     {
       "path": "cadence-patterns/patterns/20-question-climbs-the-owner-chain.md",
@@ -906,7 +906,7 @@
     {
       "path": "instructions/assistant-core.md",
       "owner": "@cadence-garden/assistant-base",
-      "sha256": "e8ca5a5774a5ae042017319e2ac5038d1d064aa06738360d905e3488e2e89070"
+      "sha256": "de640ac270f2e0a34a804b7401b8043ddaa50e0d59b3a5c994212d8e4c9443f5"
     },
     {
       "path": "instructions/compute-budget.md",
@@ -941,7 +941,7 @@
     {
       "path": "instructions/human-questions.md",
       "owner": "@cadence-garden/assistant-base",
-      "sha256": "64155a13c4b9e75791f87c6ec357092d16e4f861b47d0c37386053ef559c5d20"
+      "sha256": "fac16f4fb8a69328b6a4bedb9706323e8f1319516a9c982e00b73a3ae3bb96ac"
     },
     {
       "path": "instructions/parallel-agents.md",

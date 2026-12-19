@@ -5,9 +5,9 @@ alwaysApply: false
 
 # Questions only the human can answer
 
-**Work never waits for an answer.** Choose the best option, check
-that it is right, record it with how to undo it, and go on. A check is never skipped. If one step truly needs the human, park only that step
-and continue everything else.
+**Work never waits for an answer.** Choose the best option, check that it is right,
+record it with how to undo it, and go on. A check is never skipped. If one step truly
+needs the human, park only that step.
 
 Source: Base Assistant · Questions only the human can answer,
 extending Cadence Patterns 19 in the [assistant core](assistant-core.md). Loaded
@@ -26,19 +26,21 @@ Only these five reach the human. Anything else is the assistant's decision.
 | `effect` | An irreversible or outside effect, a legal commitment included, that no standing permission covers and no reversible path avoids |
 | `protection` | A change to the protections on assistants, or to these rules. Assistants prepare it; only the human puts it into force |
 
+**Always irreversible:** deleting without a backup, sending, publishing, paying, accepting
+terms, rewriting shared history, giving or removing someone's access. In doubt, a step counts as irreversible.
+
 Reversible and technical choices and the order of work are not on the list. A date, name
 or order that can still be changed is reversible: choose it, say why and go on; only
 announcing or publishing it is an `effect`. A standing permission, an agreed plan or an
 earlier answer is the human's decision already: never ask again for one file, version or
-run inside it. A rule, hook or Skill step that waits for a human names its case. A case
-that keeps coming back needs a one-time setup or a standing permission: propose it.
+run inside it. A rule, hook or Skill step that waits for a human names its
+case. For a case that keeps coming back, propose a standing permission.
 
 ## Before asking
 
 1. **Look first** in the reachable sources: project files, the backlog, past decisions,
    memory and previous conversations.
 2. **Ask for access, not content**, when the answer sits in a source you cannot reach.
-   Never ask the human to copy it.
 3. **Check the authority.** If a standing permission, decision or rule covers this class
    of work, act and report. Then ask the assistant above you or the owner of the area,
    and look for a reversible path.
@@ -66,6 +68,5 @@ that keeps coming back needs a one-time setup or a standing permission: propose 
 
 - Positive: a question names its case, the sources searched, a recommendation and
   what happens without an answer; every step that does not need it is done.
-- Exclusion: the same open question in two turns, in any wording.
+- Exclusion: the same open question in two turns.
 - Exclusion: a default that is already settled sent back as a confirmation question.
-- Exclusion: a question about a fact in a reachable source or a technical choice.

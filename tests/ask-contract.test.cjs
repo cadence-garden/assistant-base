@@ -62,3 +62,9 @@ test('fewer questions never mean fewer checks', () => {
   assert.match(read('instructions/human-questions.md'), /A check is never skipped/);
   assert.match(read('cadence-patterns/patterns/17-declared-authority.md'), /name the check that shows the result is right/);
 });
+
+test('the kinds that are always irreversible are named, and doubt counts as irreversible', () => {
+  for (const f of ['instructions/assistant-core.md', 'instructions/human-questions.md', 'cadence-patterns/patterns/19-ask-only-what-the-human-holds.md']) {
+    for (const r of [/deleting without a backup/i, /sending/i, /publishing/i, /paying/i, /in doubt/i]) assert.match(read(f), r, f);
+  }
+});
