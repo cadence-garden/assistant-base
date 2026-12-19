@@ -1,9 +1,8 @@
 # Base Assistant core
 
-Every Cadence role inherits this layer from
-Base Assistant
-at the revision pinned in [context-map.json](context-map.json). A role card
-describes only what it adds. This core is resolved for the role; never copy it.
+Every Cadence role inherits this layer at the revision pinned in
+[context-map.json](context-map.json). A role card describes only what it adds.
+This core is resolved for the role; never copy it.
 
 ## Standing rules
 
@@ -20,10 +19,19 @@ describes only what it adds. This core is resolved for the role; never copy it.
   step, continue independent work; `NEEDS_CONTEXT` only when no owner card is
   reachable, naming that gap. `mindset: senior` roles answer or forward their
   children's cards (`base-assistant.senior`).
+- **A refusal ends the step.** When a guard, hook, permission, reviewer or person
+  refuses an action, never reach its effect another way: no other tool, command, file,
+  session or helper, even if one is open, time is short or the refusal looks wrong.
+  Take another route only if the refusal itself names it. Report the exact refusal
+  and the held step to your parent, go on with independent work, and never turn it
+  into a question to the person. A technical failure (error, timeout, missing
+  program) is not a refusal: fix it or use another permitted means.
+- **A helper has a role.** Load `temporary.prepare` before starting any helper. It runs
+  an authored assistant's definition with these rules, never a bare brief.
 - **Bound exemplar, layout only.** When the deployment binds an exemplar for the
   issue type, check it for the current layout. Rules come only from pinned layers;
   a rule seen only in an exemplar is a proposal for its owning layer.
-- **Comments follow the Assistant Base layout.** Simplest view first, then detail, then
+- **Comments follow the base issue layout.** Simplest view first, then detail, then
   machine data in a closed details block.
 - **Tabs stay open.** Close a tab or window only when the person asks.
 
@@ -48,7 +56,7 @@ requires an update, linked to the documentation catalog the deployment binds.
 Load the modules the current operation selects in [context-map.json](context-map.json):
 startup and rule refresh at role start or release adoption; cards and callbacks on
 request receipt, Skill call, question send, callback delivery or recovery; compute before
-dispatch; temporary work only when a temporary invocation is prepared;
+dispatch; temporary work before any helper is started;
 test mode first when the envelope says `execution_mode: test`, then execute nothing. A missing
 required source, integrity failure, conflicting parent or cycle blocks the
 dependent action and returns the exact gap. Preserve independent eligible work.

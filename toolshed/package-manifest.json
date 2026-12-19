@@ -145,7 +145,7 @@
       ],
       "extends": {
         "id": "base-assistant",
-        "revision": "sha256:ac1da916338811ae8293352c7dfd416ec396820d67826f9c389e1b1bc05b31a8",
+        "revision": "sha256:45daf19520e5408558ef17a1e32bda1cf221a5c195cc3a582330ae0ea2720df9",
         "patterns": "installed"
       },
       "contextual": {
@@ -175,7 +175,7 @@
       ],
       "extends": {
         "id": "base-assistant",
-        "revision": "sha256:ac1da916338811ae8293352c7dfd416ec396820d67826f9c389e1b1bc05b31a8",
+        "revision": "sha256:45daf19520e5408558ef17a1e32bda1cf221a5c195cc3a582330ae0ea2720df9",
         "patterns": "installed"
       },
       "contextual": {
@@ -204,7 +204,7 @@
       ],
       "extends": {
         "id": "base-assistant",
-        "revision": "sha256:ac1da916338811ae8293352c7dfd416ec396820d67826f9c389e1b1bc05b31a8",
+        "revision": "sha256:45daf19520e5408558ef17a1e32bda1cf221a5c195cc3a582330ae0ea2720df9",
         "patterns": "installed"
       },
       "contextual": {
@@ -240,7 +240,7 @@
       ],
       "extends": {
         "id": "base-assistant",
-        "revision": "sha256:ac1da916338811ae8293352c7dfd416ec396820d67826f9c389e1b1bc05b31a8",
+        "revision": "sha256:45daf19520e5408558ef17a1e32bda1cf221a5c195cc3a582330ae0ea2720df9",
         "patterns": "installed"
       },
       "contextual": {
@@ -278,7 +278,7 @@
       ],
       "extends": {
         "id": "base-assistant",
-        "revision": "sha256:ac1da916338811ae8293352c7dfd416ec396820d67826f9c389e1b1bc05b31a8",
+        "revision": "sha256:45daf19520e5408558ef17a1e32bda1cf221a5c195cc3a582330ae0ea2720df9",
         "patterns": "installed"
       },
       "contextual": {
@@ -406,7 +406,7 @@
     {
       "path": "agents/documentation-maintainer/core.md",
       "owner": "@cadence-garden/assistant-base/toolshed",
-      "sha256": "12a9963cfddf01fb2635909a13a51f164c432358b83604b492995559cd84f535"
+      "sha256": "5575cdf467d71c68c607e507b7dccf3737c9443df81552367a066d797204c789"
     },
     {
       "path": "agents/documentation-maintainer/interface.md",
@@ -426,7 +426,7 @@
     {
       "path": "agents/evidence-judge/core.md",
       "owner": "@cadence-garden/assistant-base/toolshed",
-      "sha256": "e8c06a2b92dad40ec8bbd4e4b1b6515396eff19e33dfd52134a1c606f81e8fbc"
+      "sha256": "f17a0f9472e3e8ca344dee3349f8890c7e5ae9791b2e5d31f428005ac0da10fb"
     },
     {
       "path": "agents/evidence-judge/interface.md",
@@ -446,7 +446,7 @@
     {
       "path": "agents/instance-crud/core.md",
       "owner": "@cadence-garden/assistant-base/toolshed",
-      "sha256": "1a7f38850c3ddc5abf9cbd3a803d68d2206b21d36bd0c41174fb4dc4d1cab94a"
+      "sha256": "ae18a1b57b546a8dce8c2c0da173d17f135ea8f3fdc5e68812c3e32f1c252b58"
     },
     {
       "path": "agents/instance-crud/interface.md",
@@ -481,7 +481,7 @@
     {
       "path": "agents/publisher/core.md",
       "owner": "@cadence-garden/assistant-base/toolshed",
-      "sha256": "891d8f3deb22e039bc405a73cbf5446e3359cd9e00b35b3e6d82aedfc7fedcd4"
+      "sha256": "8d766b8b183ac20ee68b5347e76af85e1b2ce0c74e7a65266df77ecc9c250bb1"
     },
     {
       "path": "agents/publisher/interface.md",
@@ -516,7 +516,7 @@
     {
       "path": "agents/source-reader/core.md",
       "owner": "@cadence-garden/assistant-base/toolshed",
-      "sha256": "3d8e5e17e7824ad5a898e723023ec6cda3f4732de693f66a1888f931ba134181"
+      "sha256": "725941b222c848cdf07d7fcb550ff7ea027e850dcc40af521946239aebcb12b7"
     },
     {
       "path": "agents/source-reader/interface.md",
