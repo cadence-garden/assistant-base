@@ -10,7 +10,7 @@
 // not on it gets the card without the command, but only while roleCommand.rolesFrom (file -> sha256: what
 // the list was made from) still matches. After an install nobody is left without the command. A role that is not
 // on it may be a custom assistant of the garden (.cadence/custom/agents/<role>/core.md): the card then names
-// that file. The card stays at most 10 lines; the log says how many were cut.
+// that file, or the command when the folder has a context-map.json, because the command then loads it. The card stays at most 10 lines; the log says how many were cut.
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
@@ -60,16 +60,20 @@ const listHolds = (from, garden) => {
   const files = from && typeof from === 'object' ? Object.entries(from) : [];
   try { return files.length > 0 && files.every(([f, sha]) => crypto.createHash('sha256').update(fs.readFileSync(path.resolve(garden, f))).digest('hex') === sha); } catch { return false; }
 };
+// A file of a custom assistant, from the garden; null without it.
+function customFile(role, garden, name) {
+  const file = `.cadence/custom/agents/${role}/${name}`;
+  try { return ID.test(role || '') && fs.statSync(path.join(garden, file)).isFile() ? file : null; } catch { return null; }
+}
 function roleCommand(cfg, role, garden) {
   const own = cfg.rulesCard && cfg.rulesCard.roleCommand, {command, roles, rolesFrom} = cfg.roleCommand || {};
   if (own !== undefined && own !== null) return own;
-  return Array.isArray(roles) && !roles.includes(role) && listHolds(rolesFrom, garden) ? null : command;
+  return Array.isArray(roles) && !roles.includes(role) && !customFile(role, garden, 'context-map.json') && listHolds(rolesFrom, garden) ? null : command;
 }
-// The file of a custom assistant, as a session in `where` opens it; null for an installed role.
+// The core of a custom assistant, as a session in `where` opens it; null for an installed role.
 function customRole(cfg, role, garden, where) {
-  const {roles} = cfg.roleCommand || {}, file = `.cadence/custom/agents/${role}/core.md`;
-  if (!ID.test(role || '') || (Array.isArray(roles) && roles.includes(role))) return null;
-  try { return fs.statSync(path.join(garden, file)).isFile() ? (where ? `${where}/` : '') + file : null; } catch { return null; }
+  const {roles} = cfg.roleCommand || {}, file = Array.isArray(roles) && roles.includes(role) ? null : customFile(role, garden, 'core.md');
+  return file && (where ? `${where}/` : '') + file;
 }
 // A session in a folder of the garden (the sole writer's) runs the garden's command in the garden.
 function gardenElsewhere(env = process.env) {

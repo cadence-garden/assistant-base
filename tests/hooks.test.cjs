@@ -242,3 +242,23 @@ test('rules card: a custom assistant of the garden is told to read its own file;
   const named = /read (.+?): it says/.exec(hook(folder, '--garden', '../..'))[1];
   assert.ok(path.isAbsolute(named) && fs.readFileSync(named, 'utf8') === '# cook', named);
 });
+
+test('rules card: a custom assistant with a context map gets the role command; one without it gets its file', () => {
+  const garden = fs.mkdtempSync(path.join(os.tmpdir(), 'custom-map-')), made = path.join(garden, 'installed.json'); fs.writeFileSync(made, 'one');
+  const put = (role, ...names) => { const dir = path.join(garden, '.cadence/custom/agents', role); fs.mkdirSync(dir, {recursive: true}); for (const n of names) fs.writeFileSync(path.join(dir, n), '{}'); };
+  put('cook', 'core.md', 'context-map.json'); put('baker', 'core.md'); put('map-only', 'context-map.json'); put('qa', 'core.md', 'context-map.json');
+  fs.mkdirSync(path.join(garden, '.cadence/custom/agents/folder/context-map.json'), {recursive: true});
+  const roleCommand = {command: 'steward role {role}', roles: ['qa'], rolesFrom: {[made]: require('node:crypto').createHash('sha256').update('one').digest('hex')}, layer: 'steward'};
+  const text = (role, cfg = {roleCommand}, where = null) => rules.decide({hook_event_name: 'UserPromptSubmit'}, {role, parent: 'p', operation: 'menu.plan'}, cfg, where, garden).text;
+  const second = (...a) => text(...a).split('\n')[1];
+  assert.match(second('cook'), /^- Before your first action run: steward role cook --operation menu\.plan \(.*; if it does not know this role, read \.cadence\/custom\/agents\/cook\/core\.md first\)\./);
+  assert.match(second('cook', {roleCommand}, 'C:/garden'), /^- Before your first action run in C:\/garden: .* read C:\/garden\/\.cadence\/custom\/agents\/cook\/core\.md first\)/);
+  assert.match(second('map-only'), /role map-only --operation menu\.plan \(.*your brief is enough\)/, 'no core to read');
+  assert.match(second('baker'), /^- Before your first action read \.cadence\/custom\/agents\/baker\/core\.md: /);
+  for (const role of ['made-up', 'folder', '..', '../agents/cook', 'Cook']) assert.ok(!/steward role|custom/.test(text(role)), role + ' gets no command and no file');
+  assert.match(second('qa'), /role qa --operation menu\.plan \(.*your brief is enough\)/, 'an installed role as before');
+  assert.match(second('cook', {}), /^- Before your first action read /, 'no command registered');
+  assert.match(second('cook', {roleCommand, rulesCard: {roleCommand: false}}), /^- Before your first action read /, 'the garden switched the command off');
+  const lines = text('cook', {roleCommand, rulesCard: {writeChannel: 'the writer', commitIdentity: 'a <a@example.com>', lines: ['one', 'two']}}).split('\n');
+  assert.strictEqual(lines.length, rules.MAX_LINES);
+});
