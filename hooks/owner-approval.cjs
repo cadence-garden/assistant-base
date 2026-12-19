@@ -32,7 +32,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
-const {run, log, projectRoot, addContext} = require('./hook-lib.cjs');
+const {run, log, projectRoot, addContext, logTimeouts, readConfig, writeConfig} = require('./hook-lib.cjs');
 const {applyChange, describe, changeWarnings, approvalWindowHours, APPROVAL_WINDOW} = require('./config-rules.cjs');
 const HOOK = 'owner-approval';
 
@@ -77,7 +77,7 @@ function readPending(root, now = new Date()) {
 // waits keeps its code; a new proposal gets a fresh random code that this garden never used.
 // The result carries the question to ask and the reply that approves it from any session.
 function propose(root, change, {now = new Date(), proposer = null} = {}) {
-  let cfg = {}; try { cfg = JSON.parse(fs.readFileSync(path.join(dirs(root).hooks, 'config.json'), 'utf8')); } catch { /* none yet */ }
+  const cfg = readConfig(path.join(dirs(root).hooks, 'config.json')); // throws when it cannot be read
   const after = applyChange(cfg, change, now); // throws when invalid
   const what = describe(change);
   if (!String(what || '').trim()) throw new Error(`change ${JSON.stringify(change)} has no description; nothing to approve`);
@@ -253,9 +253,8 @@ function settle(input, root, {now = new Date(), env = process.env} = {}) {
     try { fs.renameSync(file, claim); } catch { finish('rejected', `#${code} already settled`); continue; }
     try {
       const cfgFile = path.join(dirs(root).hooks, 'config.json');
-      let cfg = {}; try { cfg = JSON.parse(fs.readFileSync(cfgFile, 'utf8')); } catch { /* none yet */ }
-      const next = applyChange(cfg, p.change, now);
-      fs.writeFileSync(cfgFile, JSON.stringify(next, null, 2) + '\n');
+      // A config that cannot be read stays as it is, and the change goes on waiting.
+      writeConfig(cfgFile, applyChange(readConfig(cfgFile), p.change, now));
       fs.unlinkSync(claim);
       finish('approved', p.summary, {code, hash: p.hash, change: p.change, explicit: !!codeOf(m), host: env.CLAUDE_CODE_HOST_SESSION_ID || null});
       appendEvent(root, {time: now.toISOString(), hook: HOOK, session, decision: 'approved', reason: p.summary, code, change: p.change});
@@ -347,6 +346,7 @@ function onStop(input, root, now = new Date()) {
 function main() {
   run(HOOK, input => {
     const root = projectRoot();
+    logTimeouts('host', input); // here because this hook runs at every prompt and Stop
     if (input.hook_event_name === 'UserPromptSubmit') {
       const r = onPrompt(input, root);
       if (r.candidate) addContext('UserPromptSubmit', `Possible approval of hook change${r.candidate.code ? ` #${r.candidate.code}` : ''}: the hooks check that the person typed it and apply it at the end of this turn, then tell you the outcome.`);

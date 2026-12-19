@@ -114,10 +114,15 @@ test('the context map loads the test-mode module on execution.test, and the core
   assert.deepStrictEqual(m.resources, ['agents/base-assistant/modules/test-mode.md']);
   assert.ok(map.layer.sections.some(s => s.module === 'base-assistant.test-mode'));
   const core = fs.readFileSync(path.join(root, 'payload/agents/base-assistant/core.md'), 'utf8');
-  assert.match(core, /test mode first when the envelope says `execution_mode: test`, then execute nothing/);
+  assert.match(core, /test mode first when the envelope says `execution_mode: test`, then only load texts/);
   assert.ok(Buffer.byteLength(core) <= map.budget.maxCoreBytes);
   const module = fs.readFileSync(path.join(root, 'payload/agents/base-assistant/modules/test-mode.md'), 'utf8');
   assert.ok(Buffer.byteLength(module) <= map.budget.maxModuleBytes);
+  assert.match(module, /1\. \*\*Execute nothing\.\*\*/);
+  const said = module.replace(/\s+/g, ' ');
+  // The meaning first, as a duty, then the closed list.
+  assert.ok(said.indexOf('Load every instruction as for the real work, and do none of the work') < said.indexOf('## The envelope') && said.includes('Load every instruction as for the real work'));
+  assert.match(said, /\*\*Load all instructions:\*\* your role, the module and Skill of the task, the person's own rules, and what the first answer names for reading the rest\. Only these commands run, and the list is closed: `role`, `conduct` with `--contexts execution\.test`, and the same two as their own answers name them\. They only print text\. Run each alone, with nothing joined to it\. If an instruction cannot be loaded, name it: in `blocked_reason`, or in `would` when your role goes on without it\./);
 });
 
 test('the test-mode module says context.modules holds the loaded module IDs, not the requested context IDs', () => {
