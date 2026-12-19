@@ -88,7 +88,7 @@ jobs:
           npm install --no-audit --no-fund
           printf '# Garden\n\nThis project is a garden.\n' > AGENTS.md
           npx cadence-gardener doctor > ../only-doctor.json
-          npx cadence-gardener conduct --profile contextual --contexts extension.add > ../only-conduct.json
+          npx cadence-gardener conduct --profile contextual --contexts extension.add --full > ../only-conduct.json
           npx cadence-gardener role product-owner > ../only-role.json || true
           node -e "const d=require('../only-doctor.json'),c=require('../only-conduct.json'),r=require('../only-role.json');if(!d.ok)throw Error('doctor: '+JSON.stringify(d.problems));if(!c.ok||c.gardenerOnly?.route!=='cadence-gardener add <extension>'||!c.gardenerContext.selected.includes('gardener.setup'))throw Error('conduct: '+JSON.stringify(c).slice(0,400));if(r.ok||!/cadence-gardener add agentic-scrum/.test(r.error))throw Error('role: '+JSON.stringify(r));console.log('gardener-only garden ok')"
       # Smoke tests in test mode: the assistants run as installed, every git/gh/npm call reaches a
