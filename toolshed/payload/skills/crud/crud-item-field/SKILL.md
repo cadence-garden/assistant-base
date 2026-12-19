@@ -1,6 +1,6 @@
 ---
 name: crud-item-field
-description: Called only by Publisher. Set one or more board fields of one item from exact caller-accepted values with current-value guards and settle read-back; selected for any board field write.
+description: Set one or more board fields of one item from exact caller-accepted values with current-value guards and settle read-back; selected for any board field write.
 ---
 
 # crud-item-field

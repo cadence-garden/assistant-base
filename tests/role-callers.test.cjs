@@ -13,11 +13,8 @@ test('the catalog marks every Instance CRUD module as called only by Publisher, 
   assert.deepStrictEqual(catalog.filter(m => m.callers && !crud.includes(m)), []);
 });
 
-test('the role entry and its Skills say it too', () => {
+test('only the Instance CRUD role entry declares callers', () => {
   assert.deepStrictEqual(tools.roles().filter(r => r.callers).map(r => [r.id, r.callers]), [['instance-crud', ['publisher']]]);
-  const skills = tools.capabilities().filter(c => c.actor === 'instance-crud');
-  assert.strictEqual(skills.length, 4);
-  for (const s of skills) assert.match(s.description, /^Called only by Publisher\. /, s.id);
 });
 
 test('invalid callers are refused', () => {

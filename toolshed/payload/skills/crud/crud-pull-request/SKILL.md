@@ -1,6 +1,6 @@
 ---
 name: crud-pull-request
-description: Called only by Publisher. Create (as draft), update or read one pull request, or submit one hosted review on it under a reviewer identity distinct from the author, from an exact caller-accepted payload verified by read-back; selected for any single pull request write or review.
+description: Create (as draft), update or read one pull request, or submit one hosted review on it under a reviewer identity distinct from the author, from an exact caller-accepted payload verified by read-back; selected for any single pull request write or review.
 ---
 
 # crud-pull-request

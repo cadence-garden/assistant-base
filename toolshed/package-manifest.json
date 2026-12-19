@@ -305,7 +305,7 @@
   "capabilities": [
     {
       "id": "crud-comment",
-      "description": "Called only by Publisher. Create, update, delete or verify one comment on an item or pull request from exact caller-accepted bytes, deduplicated by a hidden marker and proven by exact read-back; selected for any single comment publication.",
+      "description": "Create, update, delete or verify one comment on an item or pull request from exact caller-accepted bytes, deduplicated by a hidden marker and proven by exact read-back; selected for any single comment publication.",
       "actor": "instance-crud",
       "status": "planned",
       "public": false,
@@ -315,7 +315,7 @@
     },
     {
       "id": "crud-instance",
-      "description": "Called only by Publisher. Base operator that performs one exact caller-accepted create, read, update or delete on any resource of the target tool and proves it by read-back; selected for any write that no aligned specialized CRUD Skill covers.",
+      "description": "Base operator that performs one exact caller-accepted create, read, update or delete on any resource of the target tool and proves it by read-back; selected for any write that no aligned specialized CRUD Skill covers.",
       "actor": "instance-crud",
       "status": "planned",
       "public": false,
@@ -325,7 +325,7 @@
     },
     {
       "id": "crud-item-field",
-      "description": "Called only by Publisher. Set one or more board fields of one item from exact caller-accepted values with current-value guards and settle read-back; selected for any board field write.",
+      "description": "Set one or more board fields of one item from exact caller-accepted values with current-value guards and settle read-back; selected for any board field write.",
       "actor": "instance-crud",
       "status": "planned",
       "public": false,
@@ -335,7 +335,7 @@
     },
     {
       "id": "crud-pull-request",
-      "description": "Called only by Publisher. Create (as draft), update or read one pull request, or submit one hosted review on it under a reviewer identity distinct from the author, from an exact caller-accepted payload verified by read-back; selected for any single pull request write or review.",
+      "description": "Create (as draft), update or read one pull request, or submit one hosted review on it under a reviewer identity distinct from the author, from an exact caller-accepted payload verified by read-back; selected for any single pull request write or review.",
       "actor": "instance-crud",
       "status": "planned",
       "public": false,
@@ -544,7 +544,7 @@
     {
       "path": "skills/crud/crud-comment/SKILL.md",
       "owner": "@cadence-garden/assistant-base/toolshed",
-      "sha256": "bc529efc662a0adb297c226a8fccf6880ec09460da9443e0817a4b4a8a0c5c82"
+      "sha256": "39f435637d0fcfc2537808db0015b9e02da3731a324cc483b77334c927bc6280"
     },
     {
       "path": "skills/crud/crud-comment/ticket.md",
@@ -554,7 +554,7 @@
     {
       "path": "skills/crud/crud-instance/SKILL.md",
       "owner": "@cadence-garden/assistant-base/toolshed",
-      "sha256": "662913be5e89b053e83a343885b4065a0fc28e1c844c95db409600dc16783a5a"
+      "sha256": "06e81325499639f766751ad87cf7edbbc2df6eb8774197b1c8aa75bf171410c1"
     },
     {
       "path": "skills/crud/crud-instance/ticket.md",
@@ -564,7 +564,7 @@
     {
       "path": "skills/crud/crud-item-field/SKILL.md",
       "owner": "@cadence-garden/assistant-base/toolshed",
-      "sha256": "7bfe2f61e0b33511e05b06ceb9bf7d128d56ab08d6e53ba8b364e0ef9fd53b34"
+      "sha256": "8078fe0662077fcae2e51d0a3d612c99c84a35a902e155dec2f8daba0764acc7"
     },
     {
       "path": "skills/crud/crud-item-field/ticket.md",
@@ -574,7 +574,7 @@
     {
       "path": "skills/crud/crud-pull-request/SKILL.md",
       "owner": "@cadence-garden/assistant-base/toolshed",
-      "sha256": "b04e549abde81ccfa049cf8a352fa49a244cab62ab2dc2661010df7e328c8693"
+      "sha256": "3991a1c93fe99ce6e929e4ba2f1ab73cb1592a787a5bde5ed7c6800322882f80"
     },
     {
       "path": "skills/crud/crud-pull-request/ticket.md",
