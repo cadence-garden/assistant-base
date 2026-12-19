@@ -87,6 +87,7 @@ function configProblems(cfg, now = new Date()) {
   }
   const win = get(cfg, 'ownerApproval.windowHours');
   if (win !== undefined && !validWindow(win)) out.push({key: 'ownerApproval.windowHours', problem: `ignored: a whole number of hours from 1 to ${APPROVAL_WINDOW.max}; ${APPROVAL_WINDOW.default} is used`});
+  for (const [id, v] of Object.entries(get(cfg, 'hookFailure') || {})) if (id !== 'config-guard' || !validFailure(v)) out.push({key: `hookFailure.${id}`, problem: 'ignored: only hookFailure.config-guard, with the value "block"'});
   const roles = get(cfg, 'soleWriter.writerRoles');
   if (Array.isArray(roles) && roles.length) out.push({key: 'soleWriter.writerRoles', problem: 'ignored: a role is declared by the session itself; pin the writer by session id (soleWriter.writerSessions)'});
   return out;
@@ -124,7 +125,13 @@ const writerDirs = (cfg, root) => ((cfg.soleWriter && Array.isArray(cfg.soleWrit
 
 // Plain settings the person may set: the delegate card lines and channel settings, the redirect
 // target and governed MCP servers. Waivers, the writer pin and layer-registered keys have their own paths.
-const SETTABLE = /^(rulesCard|parentChannel|ticketChannel)(\.\w+)?$|^soleWriter\.(channel|mcpServers)$|^ownerApproval\.windowHours$/;
+const SETTABLE = /^(rulesCard|parentChannel|ticketChannel)(\.\w+)?$|^soleWriter\.(channel|mcpServers)$|^ownerApproval\.windowHours$|^hookFailure\.config-guard$/;
+
+// What the host does with a call when the guard itself gives no answer (it timed out or could not
+// start): hookFailure.config-guard "block" refuses the call. Unset, the call goes on, the host's
+// default. The installing layer writes it as the hook's `onFailure`. Only config-guard takes it:
+// when the approval hook fails no change is applied, and blocking there would drop the person's message.
+const validFailure = v => v === 'block';
 
 // How long a proposed hook change waits for the person's word: ownerApproval.windowHours, a whole
 // number of hours from 1 to 168 (a week); 24 when unset or invalid. A person may answer hours later:
@@ -137,8 +144,9 @@ function approvalWindowHours(cfg) {
 }
 
 function setKey(cfg, key, value) {
-  if (!SETTABLE.test(key)) throw new Error(`${key} is not a plain setting; settable: rulesCard[.x], parentChannel[.x], ticketChannel[.x], soleWriter.channel, soleWriter.mcpServers, ownerApproval.windowHours (waivers and the writer have their own subcommands)`);
+  if (!SETTABLE.test(key)) throw new Error(`${key} is not a plain setting; settable: rulesCard[.x], parentChannel[.x], ticketChannel[.x], soleWriter.channel, soleWriter.mcpServers, ownerApproval.windowHours, hookFailure.config-guard (waivers and the writer have their own subcommands)`);
   if (key === 'ownerApproval.windowHours' && value !== undefined && !validWindow(value)) throw new Error(`ownerApproval.windowHours is a whole number of hours from 1 to ${APPROVAL_WINDOW.max}`);
+  if (key === 'hookFailure.config-guard' && value !== undefined && !validFailure(value)) throw new Error('hookFailure.config-guard is "block", or unset to let a call go on');
   const next = clone(cfg);
   const parts = key.split('.');
   if (parts.length === 1) { if (value === undefined) delete next[key]; else next[key] = value; return next; }
@@ -218,6 +226,8 @@ function changeWarnings(before, after, c) {
   lost('soleWriter.writerDirs', g => `the session started in ${list(g)}`);
   if (c.op === 'waiver-add' && WAIVERS[c.key] === 'switch') out.push(`turns the ${c.key.split('.')[0]} check off until ${c.expires}`);
   if (c.op === 'waiver-add' && WAIVERS[c.key] === 'list') out.push(c.key === 'claudeRunners.allow' ? 'this file may start new model sessions' : `lets matching calls through the ${c.key.split('.')[0]} check until ${c.expires}`);
+  if (c.op === 'set' && c.key === 'hookFailure.config-guard') out.push('while the computer is overloaded, ordinary commands and edits are refused too; in force after the next hooks install');
+  if (c.op === 'unset' && c.key === 'hookFailure.config-guard') out.push('a call goes on unchecked when the guard gives no answer');
   return out.length ? `(WARNING: ${out.join('; ')})` : '';
 }
 

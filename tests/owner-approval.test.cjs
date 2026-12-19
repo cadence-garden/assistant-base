@@ -479,3 +479,18 @@ test('script: the hook settles at Stop and logs the approval', () => {
   const fail = spawnSync(process.execPath, [hook], {input: '{}', env: {...env, CADENCE_HOOK_FORCE_ERROR: 'owner-approval'}, encoding: 'utf8'});
   assert.strictEqual(fail.status, 0, 'fails open');
 });
+
+test('hookFailure.config-guard: off unless the person sets it to block; no other hook or value', () => {
+  const rules = require('../hooks/config-rules.cjs');
+  const on = {op: 'set', key: 'hookFailure.config-guard', value: 'block'};
+  const cfg = rules.applyChange({}, on);
+  assert.deepStrictEqual(cfg, {hookFailure: {'config-guard': 'block'}});
+  assert.deepStrictEqual(rules.configProblems(cfg), []);
+  assert.match(rules.changeWarnings({}, cfg, on), /ordinary commands and edits are refused too/);
+  const off = {op: 'unset', key: 'hookFailure.config-guard'};
+  assert.deepStrictEqual(rules.applyChange(cfg, off), {hookFailure: {}});
+  assert.match(rules.changeWarnings(cfg, {}, off), /goes on unchecked/);
+  for (const v of ['continue', true, 'BLOCK']) assert.throws(() => rules.setKey({}, 'hookFailure.config-guard', v), /is "block", or unset/);
+  assert.throws(() => rules.setKey({}, 'hookFailure.owner-approval', 'block'), /not a plain setting/);
+  assert.deepStrictEqual(rules.configProblems({hookFailure: {'owner-approval': 'block', 'config-guard': 'x'}}).map(p => p.key), ['hookFailure.owner-approval', 'hookFailure.config-guard']);
+});

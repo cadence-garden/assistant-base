@@ -70,6 +70,7 @@ registers them with the garden owner's consent.
   - `ticketChannel.tools` and `ticketChannel.scope` (`all` or `delegates`);
   - `rulesCard.writeChannel`, `rulesCard.commitIdentity` and `rulesCard.lines`: the garden's own lines on the delegate card (its write channel, its commit identity, anything else). Without them the card holds only the contract's generic rules. It stays at most 10 lines;
   - `identity`: `{name, text, turn?, startup?, entry?, layer?}`, the top assistant's identity. The layer that owns the top assistant registers it; without it `identity-anchor` does nothing.
+- **When a hook gives no answer.** The host lets the call go on when a hook times out or cannot start. The setting `hookFailure.config-guard` = `"block"` (off by default; the person approves it like any other hook change) makes the host refuse the call instead, once the installing layer has registered the hooks again. It needs Claude Code 2.1.295 or later. On an overloaded computer it also refuses ordinary commands and edits. An error inside the hook script still lets the call go on and is logged as `error-open`.
 
 ## Test mode
 
