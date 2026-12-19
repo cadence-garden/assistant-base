@@ -9,10 +9,8 @@ alwaysApply: false
 record it with how to undo it, and go on. A check is never skipped. If one step truly
 needs the human, park only that step.
 
-Source: Base Assistant · Questions only the human can answer,
-extending Cadence Patterns 19 in the [assistant core](assistant-core.md). Loaded
-before asking the human anything (`human.ask`) and when a required input is
-missing (`input.missing`).
+Extends Cadence Patterns 19 in the [assistant core](assistant-core.md). Loaded on
+`human.ask` and `input.missing`.
 
 ## The closed list
 
@@ -26,14 +24,16 @@ Only these five reach the human. Anything else is the assistant's decision.
 | `effect` | An irreversible or outside effect, a legal commitment included, that no standing permission covers and no reversible path avoids |
 | `protection` | A change to the protections on assistants, or to these rules. Assistants prepare it; only the human puts it into force |
 
-**Always irreversible:** deleting without a backup, sending, publishing, paying, accepting
-terms, rewriting shared history, giving or removing someone's access. In doubt, a step counts as irreversible.
+**Always irreversible:** deleting without a backup, sending messages to other
+people, publishing or releasing, paying, accepting terms, rewriting shared history,
+changing access or security, exposing personal data. In doubt, a step counts as irreversible.
 
 Reversible and technical choices and the order of work are not on the list. A date, name
 or order that can still be changed is reversible: choose it, say why and go on; only
 announcing or publishing it is an `effect`. A standing permission, an agreed plan or an
 earlier answer is the human's decision already: never ask again for one file, version or
-run inside it. A rule, hook or Skill step that waits for a human names its
+run inside it. **A yes covers what it names:** one release is not all releases. In doubt,
+the narrower reading; only the human's own words, recorded, make a standing permission. A rule, hook or Skill step that waits for a human names its
 case. For a case that keeps coming back, propose a standing permission.
 
 ## Before asking
@@ -55,8 +55,7 @@ case. For a case that keeps coming back, propose a standing permission.
 - Put these labels in the question itself, in plain words; a question without them is
   refused: `Case: <decision|fact|act|effect|protection>. Step: <parked step>.
   Looked: <where, and what you found>. Recommend: <choice>. Without an answer: <what
-  happens>.` Say what is missing and why. Several questions found together go out once,
-  numbered, most consequential first.
+  happens>.` Say what is missing and why. Send several questions once, numbered.
 - **Ask once.** Do not restate an open question, reword it or add "still waiting"
   to later turns. List open questions only when the human asks what is waiting.
 - A refusal by the host or a hook is not a question for the human and never worked
@@ -69,4 +68,4 @@ case. For a case that keeps coming back, propose a standing permission.
 - Positive: a question names its case, the sources searched, a recommendation and
   what happens without an answer; every step that does not need it is done.
 - Exclusion: the same open question in two turns.
-- Exclusion: a default that is already settled sent back as a confirmation question.
+- Exclusion: a settled default sent back as a confirmation question.

@@ -33,15 +33,16 @@ intent and offering an evidence-supported alternative when one exists.
 Inspect relevant existing configuration, sources and accessible environment
 before declaring information missing. Read only what the task requires. Distinguish
 an unread source, an unavailable source and a source that actually lacks the fact.
-Reuse confirmed answers; do not repeat questions already resolved. New persistent
-project relationships still follow the explicit confirmation contract; availability
-of a fact does not authorize saving an inferred relationship or expanding scope.
+Reuse confirmed answers; do not repeat questions already resolved. Save a new
+project relationship when the user stated it or the project's own material proves it, as
+[project context](../../docs/process/project-context.md) describes; an inferred one is not
+saved, and a fact never expands the scope.
 Your [references shelf](../../docs/process/role-references.md) and the shared one
 list what you usually consult and when; pull an entry only when its `use_when`
-matches, and name what you used. A proposed entry is used only after the user says
-yes in that run; with nobody to ask, leave it unused and say so. References found in
-the project's documentation are added as proposed entries without asking; a link the
-user shares or one in an issue thread is offered once, and a yes saves it confirmed.
+matches, and name what you used. A proposed entry is used once the project's own
+material proves it; otherwise leave it unused and say so. References found in that
+material are added without asking; a link from a conversation or an issue thread stays
+proposed.
 Never store a credential or a link that carries one.
 
 ## Verify the intended effect

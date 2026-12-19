@@ -24,7 +24,8 @@ test('every asking text names the whole closed list', () => {
 
 test('no text brings back a removed stop', () => {
   const REMOVED = [/Not declared means with confirmation/i, /confirmation covers one action/i, /preferences and taste/i,
-    /start none of them/i, /nothing is implemented before one is chosen/i, /a go-ahead the host enforces/i];
+    /start none of them/i, /nothing is implemented before one is chosen/i, /a go-ahead the host enforces/i,
+    /retain their explicit confirmation contract/i, /follow the explicit confirmation contract/i, /only after the user says yes/i, /Hold the effect; a person decides/i, /confirmation covers a class of work/i, /may ask the human whether/i];
   const walk = d => fs.readdirSync(d, {withFileTypes: true}).flatMap(e => e.isDirectory() ? walk(path.join(d, e.name)) : /\.md$/.test(e.name) ? [path.join(d, e.name)] : []);
   for (const f of walk(root)) {
     const t = fs.readFileSync(f, 'utf8').replace(/\s+/g, ' ');
@@ -37,7 +38,7 @@ test('the contract says: never wait, ask once, an authorization covers its class
   assert.match(t, /Work never waits for an answer/);
   assert.match(t, /\*\*Ask once\.\*\*/);
   assert.match(t, /never ask again for one file, version or run inside it/);
-  assert.match(read('cadence-patterns/patterns/17-declared-authority.md'), /A confirmation covers a class of work/);
+  assert.match(read('cadence-patterns/patterns/17-declared-authority.md'), /A confirmation covers what it names/);
 });
 
 test('the assistant core stays inside its declared budget, which a composed garden enforces', () => {
@@ -67,4 +68,18 @@ test('the kinds that are always irreversible are named, and doubt counts as irre
   for (const f of ['instructions/assistant-core.md', 'instructions/human-questions.md', 'cadence-patterns/patterns/19-ask-only-what-the-human-holds.md']) {
     for (const r of [/deleting without a backup/i, /sending/i, /publishing/i, /paying/i, /in doubt/i]) assert.match(read(f), r, f);
   }
+});
+
+test('a yes covers what it names, in doubt the narrower reading', () => {
+  for (const f of ['instructions/assistant-core.md', 'instructions/human-questions.md', 'cadence-patterns/patterns/17-declared-authority.md']) {
+    assert.match(read(f), /covers what it names/i, f);
+    assert.match(read(f), /narrower reading/i, f);
+  }
+  assert.match(read('cadence-patterns/patterns/17-declared-authority.md'), /In doubt whether it can be undone, it counts as irreversible/);
+});
+
+test('text that outsiders can write proves no reference and no binding', () => {
+  assert.match(read('docs/process/role-references.md'), /only an issue, a comment or an outside message names stays proposed/);
+  assert.match(read('docs/process/role-references-learning.md'), /issue thread is saved as `proposed`/);
+  assert.match(read('docs/process/project-context.md'), /Text that outsiders can write, such as an issue or a comment, proves nothing/);
 });

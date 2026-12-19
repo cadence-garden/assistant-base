@@ -421,7 +421,7 @@
     {
       "path": "agents-library/docs/agent-conduct.md",
       "owner": "@cadence-garden/assistant-base",
-      "sha256": "4cb3ac120e4ac7bfc2612137102ab28d0413e86d5b9f6a2b9727add721289004"
+      "sha256": "a0c932fea9c8e2a00693e04fc3ea6edfe2ce29c0c87526dbf1320fb1497dcf79"
     },
     {
       "path": "agents-library/docs/role-configuration-pattern.md",
@@ -456,7 +456,7 @@
     {
       "path": "agents/base-assistant/modules/senior-mindset.md",
       "owner": "@cadence-garden/assistant-base",
-      "sha256": "ad52a00cd7458571c3718af0673688c60d91610968e855d529a445ac1a7e27d7"
+      "sha256": "51c0f75ff411503215371ded600fd77d64d828d8ef9a2908ccc9324eaf336781"
     },
     {
       "path": "agents/base-assistant/modules/startup-and-rollout.md",
@@ -496,7 +496,7 @@
     {
       "path": "cadence-patterns/concepts/entry-point.md",
       "owner": "@cadence-garden/assistant-base",
-      "sha256": "dc20930177a7ad387b2ca44a8618d85612933314a943a6ed3650907e9a94b9ad"
+      "sha256": "2361f712518a9d40262c368458e7c81167ff3d1d62bb0c960fb7a0d9d1333f2b"
     },
     {
       "path": "cadence-patterns/concepts/flow.md",
@@ -551,7 +551,7 @@
     {
       "path": "cadence-patterns/patterns/03-callback-as-continuation.md",
       "owner": "@cadence-garden/assistant-base",
-      "sha256": "6b1245b3171e8141309f3e45a30e9d8f0f2a30eabc1a6b749eda43f297365be8"
+      "sha256": "3ff2512d74ad3bfffa6880502f29cac6d746b7ec06e205ef19dcc913d29e8af0"
     },
     {
       "path": "cadence-patterns/patterns/04-skill-does-only-its-job.md",
@@ -611,7 +611,7 @@
     {
       "path": "cadence-patterns/patterns/17-declared-authority.md",
       "owner": "@cadence-garden/assistant-base",
-      "sha256": "3083d8eae04126e6072dc0101b7a795e695575d8efee9e2cc990986015d4027e"
+      "sha256": "60fdc72ee18ef0f1e2d1dfb84ca4db24c34a5724c93ddb18063d081f0097a6cf"
     },
     {
       "path": "cadence-patterns/patterns/18-intent-first.md",
@@ -621,7 +621,7 @@
     {
       "path": "cadence-patterns/patterns/19-ask-only-what-the-human-holds.md",
       "owner": "@cadence-garden/assistant-base",
-      "sha256": "d80fe61369d40689cf6ddc133884820934365fa0ce8c8095635e696d2116fe7d"
+      "sha256": "af1152207e50f212b5437436bde0652767701f16acc17a84e6170dd347b0983e"
     },
     {
       "path": "cadence-patterns/patterns/20-question-climbs-the-owner-chain.md",
@@ -811,7 +811,7 @@
     {
       "path": "docs/process/project-context.md",
       "owner": "@cadence-garden/assistant-base",
-      "sha256": "6b9f781e9741f9fe5a736a6140af3d0cc59c855027eaff7a8bae5a59d99ad787"
+      "sha256": "e9daf3d76c34dbd2b63144e5967ab6e930bd41cdc579b81f65751f99916b35ff"
     },
     {
       "path": "docs/process/provider-actions.md",
@@ -841,7 +841,7 @@
     {
       "path": "docs/process/role-references-learning.md",
       "owner": "@cadence-garden/assistant-base",
-      "sha256": "0397ba03d92d171de77a0ec5867cab1445231c85fad889695f81c2263d681962"
+      "sha256": "f5f2f3c2c1dd5043190d10fb6923a233637bbca012b2f96596f2b70c706c7f7b"
     },
     {
       "path": "docs/process/role-references-library.md",
@@ -851,7 +851,7 @@
     {
       "path": "docs/process/role-references.md",
       "owner": "@cadence-garden/assistant-base",
-      "sha256": "77848a01292b43b86c1f2aa1d6c4d3b22ce38b26b63ac981051f98f0dc2cd668"
+      "sha256": "e840bb420f2ad96d088a1d092383914f5af1e17e4aafbf776704207586d61931"
     },
     {
       "path": "docs/process/skill-execution-log.md",
@@ -906,7 +906,7 @@
     {
       "path": "instructions/assistant-core.md",
       "owner": "@cadence-garden/assistant-base",
-      "sha256": "de640ac270f2e0a34a804b7401b8043ddaa50e0d59b3a5c994212d8e4c9443f5"
+      "sha256": "f72580805934a56884bcbf02f1313f45c008992868561cf0e62fba4b333e345f"
     },
     {
       "path": "instructions/compute-budget.md",
@@ -941,7 +941,7 @@
     {
       "path": "instructions/human-questions.md",
       "owner": "@cadence-garden/assistant-base",
-      "sha256": "fac16f4fb8a69328b6a4bedb9706323e8f1319516a9c982e00b73a3ae3bb96ac"
+      "sha256": "f8f47571aacb13fdfbd185894e35c7d62d8695a029621d52863fb72ab7fe44af"
     },
     {
       "path": "instructions/parallel-agents.md",

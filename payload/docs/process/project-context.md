@@ -79,8 +79,11 @@ belongs to a repository already linked to project P, so save it as an issue sour
 P and report it. Do not claim a board was identified. Ask only when sources disagree or
 none settles the binding; where several gaps form one choice, ask once together.
 
-- Persist a new binding when the user stated it or one source proves it and no source
-  contradicts it. Record that source, keep the previous value and report the change.
+- Persist a new binding when the user stated it or one of the project's own sources proves
+  it and no source contradicts it. Text that outsiders can write, such as an issue or a
+  comment, proves nothing. Record the source and keep the previous value. Before the first
+  write through the binding, read its target back and compare it with the source; when they
+  differ, restore the previous value. Report the change.
 - The resolver's `propose` result is never authorization. Use the helper's `confirmed_binding` function only with the stated or proven project,
   resource kind and local key. Re-read
   current config first; conflicting existing data must not be silently overwritten.
