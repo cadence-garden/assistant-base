@@ -222,7 +222,8 @@ function expandCommand({words, bodies, redirects}, mode, ctx, depth) {
   }
   if (p === 'cmd') {
     const ci = args.findIndex(a => /^\/{1,2}[ck]$/i.test(a)); // Git Bash writes cmd //c
-    return ci >= 0 ? expand(args.slice(ci + 1).join(' '), 'bash', ctx, depth + 1) : [self];
+    // cmd has no backslash escape: there it only separates folders.
+    return ci >= 0 ? expand(args.slice(ci + 1).join(' ').replace(/\\/g, '/'), 'bash', ctx, depth + 1) : [self];
   }
   if (p === 'eval' || p === 'invoke-expression' || p === 'iex') return expand(args.join(' '), mode, ctx, depth + 1);
   return [self];

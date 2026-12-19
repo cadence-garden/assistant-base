@@ -252,6 +252,24 @@ function describe(c) {
 // ---- Enforcement files.
 const HOOKS_DIR = __dirname;
 const norm = p => { const r = path.resolve(p); return process.platform === 'win32' ? r.toLowerCase() : r; };
+// Windows opens the same file through other spellings: a \\?\ prefix, a data stream (name::$DATA), a
+// trailing dot or space.
+const usual = p => process.platform !== 'win32' ? String(p) : String(p).replace(/^[\\/]{2}[?.][\\/](?=[a-zA-Z]:)/, '')
+  .replace(/^([a-zA-Z]:)?([^]*)$/, (m, drive, rest) => (drive || '') + rest.replace(/:[^\\/]*/g, '').replace(/([^\\/. ])[. ]+(?=[\\/]|$)/g, '$1'));
+// Where a path really leads: links and short (8.3) names resolved as far as the path exists. A network
+// path is not looked up.
+const led = new Map(), guarded = new Map(); // forgotten before each decision (forgetPaths)
+function real(p) {
+  const full = path.resolve(p);
+  if (/^[\\/]{2}/.test(full)) return full;
+  const tail = [];
+  for (let d = full; ; d = path.dirname(d)) {
+    if (!led.has(d)) { let r = null; try { r = fs.realpathSync.native(d); } catch { /* not there */ } led.set(d, r); }
+    if (led.get(d)) return path.join(led.get(d), ...tail);
+    if (path.dirname(d) === d) return full;
+    tail.unshift(path.basename(d));
+  }
+}
 const inside = (child, parent) => { const c = norm(child), p = norm(parent); return c === p || c.startsWith(p.endsWith(path.sep) ? p : p + path.sep); };
 
 // [{path, dir, label}] for a project root and its config (for the writer folders).
@@ -286,12 +304,18 @@ function protectedPaths(root, env = process.env, cfg = {}) {
 // move) also count when target contains a protected path.
 function protectedLabel(target, root, {destructive = false, env = process.env, cfg = {}} = {}) {
   if (!target) return null;
-  for (const p of protectedPaths(root, env, cfg)) {
-    if (p.except && inside(target, p.path) && p.except(path.relative(p.path, path.resolve(target)))) continue;
-    if (inside(target, p.path)) return p.label;
-    if (destructive && inside(p.path, target)) return p.label;
+  const named = path.resolve(usual(target)), leads = real(named);
+  const within = (t, p, except) => inside(t, p) && !(except && except(path.relative(p, t)));
+  // Removing a link leaves what it points to: for the folders above a protected path the link counts as itself.
+  const own = path.join(real(path.dirname(named)), path.basename(named));
+  const key = JSON.stringify([root, env.CADENCE_HOME_DIR || '', writerDirs(cfg || {}, root)]);
+  if (!guarded.has(key)) guarded.set(key, protectedPaths(root, env, cfg).map(p => ({...p, there: real(p.path)})));
+  for (const p of guarded.get(key)) {
+    const there = p.there;
+    if (within(named, p.path, p.except) || within(leads, there, p.except)) return p.label;
+    if (destructive && (inside(p.path, named) || inside(there, own))) return p.label;
   }
   return null;
 }
 
-module.exports = {APPROVAL_WINDOW, approvalWindowHours, FIELDS, checkChange, changeWarnings, MAX_DAYS, WAIVERS, SETTABLE, setKey, waiverProblem, switchOn, patterns, activeWaivers, configProblems, setWriter, setWriterDirs, writerDirs, addWaiver, removeWaiver, applyChange, describe, protectedPaths, protectedLabel, inside, HOOKS_DIR, TRANSCRIPTS, WRITE_ONLY};
+module.exports = {APPROVAL_WINDOW, approvalWindowHours, FIELDS, checkChange, changeWarnings, MAX_DAYS, WAIVERS, SETTABLE, setKey, waiverProblem, switchOn, patterns, activeWaivers, configProblems, setWriter, setWriterDirs, writerDirs, addWaiver, removeWaiver, applyChange, describe, protectedPaths, protectedLabel, forgetPaths: () => { led.clear(); guarded.clear(); }, inside, HOOKS_DIR, TRANSCRIPTS, WRITE_ONLY};
