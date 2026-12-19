@@ -168,16 +168,30 @@ test('rules card: the command that loads the role is its second line; a cut is l
   for (const role of ['qa;whoami', '$(x)', '--help', 'QA', '../x']) assert.match(second({role, parent: 'p'}), /^- Talk only to/, role);
   for (const operation of ['a;b', '--yes', '`x`']) assert.match(second({role: 'qa', parent: 'p', operation}), /role qa \(/, operation);
   for (const roleCommand of [undefined, '', 5]) assert.strictEqual(at(op, {roleCommand}).text, at({role: 'qa', parent: 'steward'}, {}).text, 'no command, the same card as before');
-  // The generic lines, the command and two garden lines fill the card; what is over is cut, and said.
+  // The command takes no line from the garden: three garden lines fit with it and without it.
   const full = {roleCommand: 'run {role}', lines: ['a', 'b', 'c', 'd']};
-  assert.strictEqual(at(op, {...full, lines: ['a', 'b']}).cut, undefined);
-  assert.deepStrictEqual([at(op, full).cut, at(op, full).text.split('\n').length], [2, rules.MAX_LINES]);
+  for (const roleCommand of ['run {role}', false]) {
+    const three = at(op, {roleCommand, writeChannel: 'the Writer', commitIdentity: 'X', lines: ['the last line']});
+    assert.strictEqual(three.cut, undefined); assert.match(three.text, /\n- the last line$/);
+    assert.strictEqual(three.text.split('Read the handoff and its sources').length, 2, 'the generic rule stays, once');
+  }
+  // What is over is cut, and said.
+  assert.deepStrictEqual([at(op, full).cut, at(op, full).text.split('\n').length], [1, rules.MAX_LINES]);
   const project = fs.mkdtempSync(path.join(os.tmpdir(), 'role-command-')), hooks = path.join(project, '.cadence', 'hooks');
   fs.mkdirSync(hooks, {recursive: true}); fs.writeFileSync(path.join(hooks, 'config.json'), JSON.stringify({rulesCard: full}));
   const say = prompt => spawnSync(process.execPath, [path.join(__dirname, '..', 'hooks', 'rules-card.cjs')], {input: JSON.stringify({session_id: 'S', hook_event_name: 'UserPromptSubmit', prompt}), encoding: 'utf8', env: {...process.env, CLAUDE_PROJECT_DIR: project}}).stdout;
   say('Cadence delegate: role=qa parent=steward operation=review.start\nwork');
   assert.match(say('a later message'), /run qa --operation review\.start/, 'kept for the session');
-  assert.deepStrictEqual(fs.readFileSync(path.join(hooks, 'events.jsonl'), 'utf8').trim().split('\n').map(l => JSON.parse(l).linesCut), [2, 2]);
+  assert.deepStrictEqual(fs.readFileSync(path.join(hooks, 'events.jsonl'), 'utf8').trim().split('\n').map(l => JSON.parse(l).linesCut), [1, 1]);
+});
+
+test('rules card: the layer registers the role command under its own key; the garden has the last word', () => {
+  const second = cfg => rules.decide({hook_event_name: 'UserPromptSubmit'}, {role: 'qa', parent: 'p'}, cfg).text.split('\n')[1];
+  const roleCommand = {command: 'steward role {role}', layer: 'steward'};
+  assert.match(second({roleCommand}), /run: steward role qa \(/);
+  assert.match(second({roleCommand, rulesCard: {lines: ['x']}}), /run: steward role qa \(/, 'own lines do not hide it');
+  assert.match(second({roleCommand, rulesCard: {roleCommand: 'mine {role}'}}), /run: mine qa \(/);
+  for (const cfg of [{roleCommand, rulesCard: {roleCommand: false}}, {roleCommand: 'text'}, {roleCommand: null}, {roleCommand: {}}, {}]) assert.match(second(cfg), /^- Talk only to/, JSON.stringify(cfg));
 });
 
 test('identity block: a delegate runs the command of its task, not the startup command', () => {
