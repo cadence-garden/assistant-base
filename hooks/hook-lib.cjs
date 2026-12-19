@@ -8,13 +8,13 @@
 //   1. the session's recorded state (.cadence/hooks/sessions/<session>.json), written when the marker
 //      is first seen, so sessions without a stored transcript stay recognised;
 //   2. the marker line `Cadence delegate: role=<role> parent=<id>` opening the session's first prompt
-//      (after host wrappers such as <system-reminder> blocks or a "Background ... Task:" preamble);
+//      (optionally followed by ` operation=<id>`; after host wrappers such as <system-reminder> blocks or a "Background ... Task:" preamble);
 //   3. the environment: CADENCE_DELEGATE=1 (role from CADENCE_ROLE, parent from CADENCE_PARENT).
 // A session with none of these is the top assistant, whose parent is the person.
 const fs = require('node:fs');
 const path = require('node:path');
 
-const MARKER = /^Cadence delegate: role=(\S+) parent=(\S+)/;
+const MARKER = /^Cadence delegate: role=(\S+) parent=(\S+)(?: operation=(\S+))?/;
 const PREAMBLE = /^Background \(from the session that started this one\):[\s\S]*?\nTask:[ \t]*\r?\n/;
 const truthy = v => typeof v === 'string' && /^(1|true|yes)$/i.test(v.trim());
 
@@ -76,7 +76,7 @@ function stripWrappers(text) {
 
 function markerOf(text) {
   const m = MARKER.exec(stripWrappers(text));
-  return m ? {role: m[1], parent: m[2]} : null;
+  return m ? {role: m[1], parent: m[2], ...(m[3] ? {operation: m[3]} : {})} : null;
 }
 
 const textOf = content => typeof content === 'string' ? content
@@ -115,7 +115,7 @@ function remember(input, d, env) {
   try { fs.mkdirSync(path.dirname(statePath(input.session_id, env)), {recursive: true}); fs.writeFileSync(statePath(input.session_id, env), JSON.stringify(d)); } catch { /* best effort */ }
 }
 
-// {role, parent, source} for a delegate session, or null for the top assistant.
+// {role, parent, operation?, source} for a delegate session, or null for the top assistant.
 function delegateOf(input, env = process.env) {
   if (input.session_id) {
     try { const s = JSON.parse(fs.readFileSync(statePath(input.session_id, env), 'utf8')); if (s && s.role) return s; } catch { /* none */ }

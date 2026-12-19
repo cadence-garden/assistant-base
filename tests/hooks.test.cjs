@@ -156,3 +156,30 @@ test('hook set manifest names existing scripts; no upward references', () => {
   for (const h of set.hooks) assert.ok(fs.existsSync(path.join(__dirname, '..', h.script)), h.script);
   for (const f of fs.readdirSync(HOOKS)) assert.doesNotMatch(fs.readFileSync(path.join(HOOKS, f), 'utf8'), /gardener|scrum/i, f);
 });
+
+test('rules card: the command that loads the role is its second line; a cut is logged', () => {
+  const op = lib.markerOf('Cadence delegate: role=qa parent=steward operation=review.start\nwork');
+  assert.deepStrictEqual(op, {role: 'qa', parent: 'steward', operation: 'review.start'});
+  const at = (d, rulesCard) => rules.decide({hook_event_name: 'UserPromptSubmit'}, d, {rulesCard});
+  const second = (d, rc = {roleCommand: 'npm run steward -- role {role}'}) => at(d, rc).text.split('\n')[1];
+  assert.match(second(op), /^- Before your first action run: npm run steward -- role qa --operation review\.start \(/);
+  assert.match(second({role: 'qa', parent: 'p'}), /run: npm run steward -- role qa \(/);
+  // Ids come from message text: anything but a plain id never gets into the command.
+  for (const role of ['qa;whoami', '$(x)', '--help', 'QA', '../x']) assert.match(second({role, parent: 'p'}), /^- Talk only to/, role);
+  for (const operation of ['a;b', '--yes', '`x`']) assert.match(second({role: 'qa', parent: 'p', operation}), /role qa \(/, operation);
+  for (const roleCommand of [undefined, '', 5]) assert.strictEqual(at(op, {roleCommand}).text, at({role: 'qa', parent: 'steward'}, {}).text, 'no command, the same card as before');
+  // The generic lines, the command and two garden lines fill the card; what is over is cut, and said.
+  const full = {roleCommand: 'run {role}', lines: ['a', 'b', 'c', 'd']};
+  assert.strictEqual(at(op, {...full, lines: ['a', 'b']}).cut, undefined);
+  assert.deepStrictEqual([at(op, full).cut, at(op, full).text.split('\n').length], [2, rules.MAX_LINES]);
+  const project = fs.mkdtempSync(path.join(os.tmpdir(), 'role-command-')), hooks = path.join(project, '.cadence', 'hooks');
+  fs.mkdirSync(hooks, {recursive: true}); fs.writeFileSync(path.join(hooks, 'config.json'), JSON.stringify({rulesCard: full}));
+  const say = prompt => spawnSync(process.execPath, [path.join(__dirname, '..', 'hooks', 'rules-card.cjs')], {input: JSON.stringify({session_id: 'S', hook_event_name: 'UserPromptSubmit', prompt}), encoding: 'utf8', env: {...process.env, CLAUDE_PROJECT_DIR: project}}).stdout;
+  say('Cadence delegate: role=qa parent=steward operation=review.start\nwork');
+  assert.match(say('a later message'), /run qa --operation review\.start/, 'kept for the session');
+  assert.deepStrictEqual(fs.readFileSync(path.join(hooks, 'events.jsonl'), 'utf8').trim().split('\n').map(l => JSON.parse(l).linesCut), [2, 2]);
+});
+
+test('identity block: a delegate runs the command of its task, not the startup command', () => {
+  assert.match(anchor.block({name: 'Steward', startup: 'npm run steward -- start'}), /run npm run steward -- start[^\n]*A session that opens with that line runs the command its task or its rules card names instead, not this one\./);
+});
