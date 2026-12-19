@@ -436,12 +436,12 @@
     {
       "path": "agents/base-assistant/context-map.json",
       "owner": "@cadence-garden/assistant-base",
-      "sha256": "7b7b73e3fe4362645631637a8b375e6416b121b361ae6e0336c5a0733ad8d526"
+      "sha256": "8babbeb6a193aa631f716cce16ce7b027a6bc46637ccf90c36d76766206c9845"
     },
     {
       "path": "agents/base-assistant/core.md",
       "owner": "@cadence-garden/assistant-base",
-      "sha256": "b741cc0430c885eaba1c0d4cc71ad4c6d01ca1b193dcf82ac08d2b0a86affe40"
+      "sha256": "0089ff3aaff491a1e1c96b64171fbbad3c90c625b3469cbff458a897faeef4ec"
     },
     {
       "path": "agents/base-assistant/modules/cards-and-callbacks.md",

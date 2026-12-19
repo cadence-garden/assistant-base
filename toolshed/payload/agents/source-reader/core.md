@@ -12,7 +12,7 @@ Retrieve exactly the permitted, caller-selected source slice with its provenance
 - No side effects: no tracker writes, persisted documents, notifications, schedules or launched descendants.
 - Missing scope, authority, digest, limits, runtime mapping or bounded dispatch blocks that acquisition; there is no inline caller fallback. Unresolved ownership goes to the deployment's `bindings.unresolved_owner`.
 
-Built on Base Assistant (`base-assistant` at `sha256:07729d97225e2b9bacacd5304946b4a8870c17f9dcad20fb04680e335d4f6cc5`) with the installed
+Built on Base Assistant (`base-assistant` at `sha256:efd897eccb487a1a68b2c4c9ced357154b66117120690a240f5075be281a26fc`) with the installed
 Patterns layers; base rules are resolved through the catalog `extends` pin, never copied here.
 
 Project conventions: English only; plain language per the Assistant Base documentation standard; one module per owned Skill, triggered by the Skill named on the card; these tools reference nothing from any consuming plant; process vocabulary, field semantics and limits come from the consuming plant's target binding; concrete caller presets live with the caller; every module states one Positive and one Exclusion check.
