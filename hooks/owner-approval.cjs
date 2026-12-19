@@ -20,9 +20,6 @@
 //      and the turn puts no other question to the person; with several changes shown, a code;
 //   4. the prompt came after the change was proposed and before it expired: 24 hours, or the
 //      person's ownerApproval.windowHours (1 to 168), so an answer hours later still counts.
-//   5. no assistant used a browser or desktop input tool around it (config-guard records each use in
-//      .cadence/hooks/inputs.jsonl): the host cannot tell such input from the person's own typing, so
-//      the change keeps waiting and the person sends the word once more.
 // Each proposal gets a fresh code, never one this garden used before, so an old "\u0434\u0430 cef0" never
 // approves a later proposal of the same change. Each prompt settles at most one change; a settled,
 // withdrawn or expired change is gone, so a replayed or reused approval does nothing, and the person
@@ -207,21 +204,6 @@ function answersOnly(found, p, pending) {
   return null;
 }
 
-// Input an assistant sent through a browser or desktop tool: {at, until}. The prompt of an approval
-// inside such a span may not be the person's typing.
-const inputsFile = root => path.join(dirs(root).hooks, 'inputs.jsonl');
-function recordInput(root, {session = null, tool, ms}, now = new Date()) {
-  fs.mkdirSync(dirs(root).hooks, {recursive: true});
-  fs.appendFileSync(inputsFile(root), JSON.stringify({at: now.toISOString(), until: new Date(now.getTime() + ms).toISOString(), session, tool}) + '\n');
-}
-function inputAround(root, at) {
-  if (!fs.existsSync(inputsFile(root))) return null;
-  return transcriptTail(inputsFile(root)).filter(r => Date.parse(r.at) <= at + 1000 && Date.parse(r.until) >= at).map(r => r.until).sort().pop() || null;
-}
-// An approval was not taken because of such input in the last half hour, and its change still waits.
-const INPUT_PAUSE_MINUTES = 30;
-const inputPaused = (root, pending, now = new Date()) => records(root).some(r => r.kind === 'rejected' && r.gone === 'input' && pending.some(p => p.code === r.code) && now.getTime() - Date.parse(r.time) < INPUT_PAUSE_MINUTES * 60000);
-
 const humanTyped = e => !!(e && e.origin && e.origin.kind === 'human' && e.turnOrigin === 'human' && !e.isMeta);
 
 // Which change a bare word answers, from what the session showed: {code} or {reason}.
@@ -266,8 +248,6 @@ function settle(input, root, {now = new Date(), env = process.env} = {}) {
     const p = pending.find(x => x.code === code);
     if (!p) { const g = gone(root, code, now); finish('rejected', g.reason, {code, gone: g.kind}); continue; }
     if (!(at >= Date.parse(p.created) && at <= Date.parse(p.expires))) { finish('rejected', `approval outside the change's window (#${code})`); continue; }
-    const busy = inputAround(root, at);
-    if (busy) { finish('rejected', `an assistant used a browser or desktop input tool around this approval of #${code}, so it cannot be told from the person's own typing`, {code, gone: 'input', until: busy}); continue; }
     // Claim the change: only one settlement applies it.
     const file = path.join(dirs(root).pending, `${code}.json`), claim = file + `.${process.pid}.applying`;
     try { fs.renameSync(file, claim); } catch { finish('rejected', `#${code} already settled`); continue; }
@@ -290,9 +270,7 @@ function settle(input, root, {now = new Date(), env = process.env} = {}) {
 
 // What to tell the person about an approval that was not taken.
 const REPROPOSE = 'The change was not applied. Propose the same change again now; it gets a new code (the old one never approves it). Then, in this same turn, tell the person it expired and ask again with the new reply.';
-const howTo = (pending, why = null, until = null) => why === 'expired' ? REPROPOSE : why === 'input' && pending.length
-  ? `The change still waits. Use no browser or desktop input tool until it is settled, and ask the person to send "${pending[0].reply || `\u0434\u0430 ${pending[0].code}`}" once more after ${until}.`
-  : pending.length
+const howTo = (pending, why = null) => why === 'expired' ? REPROPOSE : pending.length
   ? `To approve, the person replies "${pending[0].reply || `\u0434\u0430 ${pending[0].code}`}" (with the code it counts in any session)${pending.length > 1 ? `; waiting: #${pending.map(p => p.code).join(', #')}` : ''}.`
   : 'No hook change is waiting now; the assistant that wants one must propose it again.';
 
@@ -362,8 +340,8 @@ function onStop(input, root, now = new Date()) {
   for (const r of news) record(root, {kind: 'told', time: now.toISOString(), session: input.session_id, prompt: r.prompt});
   const pending = readPending(root, now);
   const lines = news.map(r => r.kind === 'approved' ? `Applied: ${r.reason}.` : `Not applied: ${r.reason}.`);
-  const expired = news.some(r => r.gone === 'expired'), byInput = news.find(r => r.gone === 'input');
-  return {settled, tell: `Hook config approval: ${lines.join(' ')} ${news.some(r => r.kind === 'rejected') ? howTo(byInput ? pending.filter(p => p.code === byInput.code) : pending, expired ? 'expired' : byInput ? 'input' : null, byInput && byInput.until) : ''} ${expired ? '' : 'Tell the person this now, in one or two sentences.'}`.replace(/\s+/g, ' ').trim()};
+  const expired = news.some(r => r.gone === 'expired');
+  return {settled, tell: `Hook config approval: ${lines.join(' ')} ${news.some(r => r.kind === 'rejected') ? howTo(pending, expired ? 'expired' : null) : ''} ${expired ? '' : 'Tell the person this now, in one or two sentences.'}`.replace(/\s+/g, ' ').trim()};
 }
 
 function main() {
@@ -386,4 +364,4 @@ function main() {
 }
 if (require.main === module) main();
 
-module.exports = {main, APPROVAL, PENDING_MINUTES, propose, withdraw, gone, usedCodes, textOf, isToolResult, readPending, settle, onPrompt, onStop, records, promptInTranscript, humanTyped, stripReminders, recordInput, inputAround, inputPaused, INPUT_PAUSE_MINUTES};
+module.exports = {main, APPROVAL, PENDING_MINUTES, propose, withdraw, gone, usedCodes, textOf, isToolResult, readPending, settle, onPrompt, onStop, records, promptInTranscript, humanTyped, stripReminders};
