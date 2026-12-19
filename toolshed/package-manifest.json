@@ -196,6 +196,9 @@
     {
       "id": "instance-crud",
       "entry": "agents/instance-crud/core.md",
+      "callers": [
+        "publisher"
+      ],
       "domain": "operations",
       "context": [],
       "delegation": [],
