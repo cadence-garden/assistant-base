@@ -217,7 +217,7 @@ test('rules card: only an installed role gets the command; a writer folder is to
 
 test('rules card: the line with the role command also asks for every command its answer names', () => {
   const line = rules.decide({hook_event_name: 'UserPromptSubmit'}, {role: 'qa', parent: 'p'}, {roleCommand: {command: 'steward role {role}'}}).text.split('\n')[1];
-  assert.match(line, /^- Before your first action run: steward role qa \(and then every command its answer tells you to run; if it does not know this role, your brief is enough\)\./);
+  assert.match(line, /^- Before your first action run: steward role qa \(in test mode too: it only prints text and changes nothing; and then every command its answer tells you to run; if it does not know this role, your brief is enough\)\./);
 });
 
 test('rules card: a custom assistant of the garden is told to read its own file; nobody else is', () => {

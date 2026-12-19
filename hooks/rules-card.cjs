@@ -36,7 +36,7 @@ function roleLine(d, command, where, custom) {
   if (!ID.test(d.role || '')) return [];
   if (typeof command !== 'string' || !command.trim()) return custom ? [`- Before your first action read ${custom}: it says who you are. ${HANDOFF}`] : [];
   const run = command.trim().replace(/\s+/g, ' ').replaceAll('{role}', () => d.role) + (ID.test(d.operation || '') ? ` --operation ${d.operation}` : '');
-  return [`- Before your first action run${where ? ` in ${where}` : ''}: ${run} (and then every command its answer tells you to run; if it does not know this role, ${custom ? `read ${custom} first` : 'your brief is enough'}). ${HANDOFF}`];
+  return [`- Before your first action run${where ? ` in ${where}` : ''}: ${run} (in test mode too: it only prints text and changes nothing; and then every command its answer tells you to run; if it does not know this role, ${custom ? `read ${custom} first` : 'your brief is enough'}). ${HANDOFF}`];
 }
 
 // The command shares the line of the handoff, so it takes no line from the garden.

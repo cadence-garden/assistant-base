@@ -79,7 +79,7 @@ An invocation whose first prompt starts with the line
 `Cadence test: run=<id> call=<id> parent=<id|root> depth=<n>` and one fenced JSON
 envelope runs in test mode: the assistant reports the chain it would run (identity,
 Skill, context, resolved compute, handoffs with ticket kinds) as one JSON trace and
-executes nothing. The contract is `payload/agents/base-assistant/modules/test-mode.md`;
+executes nothing but the commands that load its instructions. The contract is `payload/agents/base-assistant/modules/test-mode.md`;
 the schema is `payload/schemas/test-trace.schema.json`.
 
 `require('@cadence-garden/assistant-base/test-trace')` checks shape and correlation:

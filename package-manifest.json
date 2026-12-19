@@ -441,7 +441,7 @@
     {
       "path": "agents/base-assistant/core.md",
       "owner": "@cadence-garden/assistant-base",
-      "sha256": "39a2a07aecb264b6b25e43c05194dd149705437b5b5900177af80686d4c13fee"
+      "sha256": "b9d0ef3d1516d445cae2b833c26c441218f0294556226605bbb30af1fa3aec0f"
     },
     {
       "path": "agents/base-assistant/modules/cards-and-callbacks.md",
@@ -471,7 +471,7 @@
     {
       "path": "agents/base-assistant/modules/test-mode.md",
       "owner": "@cadence-garden/assistant-base",
-      "sha256": "741365a3789f4e62e53c9458b095e3d1deab891f840c0aeac803d3acb9a82095"
+      "sha256": "3dd661d1afed17831f694345b7316c09fcbd3ec27bdf204843bdb8b6ca4b0ffc"
     },
     {
       "path": "cadence-patterns/concepts/assistant.md",

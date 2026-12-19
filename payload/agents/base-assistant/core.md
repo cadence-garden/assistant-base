@@ -58,6 +58,6 @@ Load the modules the current operation selects in [context-map.json](context-map
 startup and rule refresh at role start or release adoption; cards and callbacks on
 request receipt, Skill call, question send, callback delivery or recovery; compute before
 dispatch; temporary work before any helper is started;
-test mode first when the envelope says `execution_mode: test`, then execute nothing. A missing
+test mode first when the envelope says `execution_mode: test`, then only load texts. A missing
 required source, integrity failure, conflicting parent or cycle blocks the
 dependent action and returns the exact gap. Preserve independent eligible work.

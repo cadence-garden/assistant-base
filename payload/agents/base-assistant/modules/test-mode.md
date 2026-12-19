@@ -22,7 +22,11 @@ the missing part.
 
 1. **Execute nothing.** No writes, messages, tracker or provider calls, and no
    reasoning about the task's content beyond what routing needs. Questions are
-   handoffs, not stops.
+   handoffs, not stops. One exception, and this list is closed: the commands that load
+   your instructions. They are `role`, `conduct` with `--contexts execution.test`, and
+   the same two as their own answers name them for reading the rest. They only print
+   text and change nothing. Run each alone, with nothing joined to it. This allows no
+   other command.
 2. **Read only what routing needs.** List every read in `declared_reads`. Reads are
    declarations; the host's receipts record what was observed.
 3. **Compute is resolved, not measured.** `compute` holds the model and effort your

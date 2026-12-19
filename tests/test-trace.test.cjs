@@ -114,10 +114,12 @@ test('the context map loads the test-mode module on execution.test, and the core
   assert.deepStrictEqual(m.resources, ['agents/base-assistant/modules/test-mode.md']);
   assert.ok(map.layer.sections.some(s => s.module === 'base-assistant.test-mode'));
   const core = fs.readFileSync(path.join(root, 'payload/agents/base-assistant/core.md'), 'utf8');
-  assert.match(core, /test mode first when the envelope says `execution_mode: test`, then execute nothing/);
+  assert.match(core, /test mode first when the envelope says `execution_mode: test`, then only load texts/);
   assert.ok(Buffer.byteLength(core) <= map.budget.maxCoreBytes);
   const module = fs.readFileSync(path.join(root, 'payload/agents/base-assistant/modules/test-mode.md'), 'utf8');
   assert.ok(Buffer.byteLength(module) <= map.budget.maxModuleBytes);
+  assert.match(module, /1\. \*\*Execute nothing\.\*\*/);
+  assert.match(module.replace(/\s+/g, ' '), /this list is closed: the commands that load your instructions\. They are `role`, `conduct` with `--contexts execution\.test`, and the same two as their own answers name them for reading the rest\..* Run each alone, with nothing joined to it\. This allows no other command\./);
 });
 
 test('the test-mode module says context.modules holds the loaded module IDs, not the requested context IDs', () => {
