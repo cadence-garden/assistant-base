@@ -1,29 +1,26 @@
 #!/usr/bin/env node
 'use strict';
-// Hook - Owner-ask gate (PreToolUse). The top assistant asks the person only what only the person can
-// settle, and asks it once. A refusal removes the question and never stops the work. A question passes
-// when all of these hold:
-//   1. It does not offer the assistant's own work (add, fix, build, implement, improve, check, update)
-//      as "yes or later" or "now or later" while naming nothing the person holds. This is checked when
-//      the labels of 2 are missing or the case is a decision; the other four cases say what is held.
-//   2. It names its case and shows the search, with these labels in the question, or in the wrap-up's
+// Hook - Owner-ask gate (PreToolUse; rules-card shows its list at a prompt). The top assistant asks the person
+// only what only the person can settle, and asks it once. A refusal removes the question and never
+// stops the work. A question passes when both of these hold:
+//   1. It names its case and shows the search, with these labels in the question, or in the wrap-up's
 //      recap (English or Russian labels):
 //        Case: decision | fact | act | effect | protection
 //        Step: <id of the parked step>   Looked: <where, and what was found>
 //        Recommend: <what>               Without an answer: <what happens>
-//      Words such as merge, run, release or "which" do not let a question through. The fixed question
-//      of a proposed hook change (owner-approval) has its case and code already and needs no labels.
-//   3. It is not open already. In one chat the same step is the same question. In another chat the same
-//      step counts together with similar wording (words reordered or partly replaced, no model). With
-//      another step only the same text counts, apart from stop words. Different numbers always differ.
+//        Undo: <how>                     (optional; without it the step counts as irreversible)
+//      With all labels the case decides, not the verbs in the question. Without them, an offer of the
+//      assistant's own work is told so; words such as merge, run, release or "which" let nothing
+//      through. The fixed question of a proposed hook change (owner-approval) needs no labels.
+//   2. It is not open already: the same text, apart from small words, in the same chat and about the
+//      same object. In doubt it is another question and passes.
 // Passed questions go to .cadence/hooks/asks.jsonl (config-guard protects it). Whether one was answered
-// is read from the asking chat's transcript: a dialog answer or a reply that is one of its labels
-// closes it. Any other reply the person typed there frees the step for a different question, but never
-// the same one: it stays parked and is listed on request. A hook change that waits may show its exact
-// question again in the chat that asked it, when the person's latest message has its code but did not
-// count as approval. When the person's own typed message asks what is waiting, open questions may be
-// repeated in that turn. Two texts with different steps and different words are not recognised as one;
-// nor is a question in plain text, which no tool call carries.
+// is read from the asking chat's transcript: a dialog answer or a reply that is one of its labels. A
+// message about something else is no answer. A step that can be undone then goes on with the
+// recommendation; one that cannot, or may not, stays parked. A question stays on the list, without a time
+// limit, until it is answered or the assistant writes "Settled: <step>" in a wrap-up's recap (answered
+// in other words, or withdrawn). When the person asks what is waiting, the assistant gets the whole list
+// and may repeat open questions in that turn. A question in plain text is not seen: no tool call carries it.
 // Delegates are left to parent-channel. Patterns cover English and Russian.
 // Config (.cadence/hooks/config.json, optional), waivers with expires and reason (config-rules.cjs):
 // ownerAskGate.off {expires, reason} disables the gate until it expires; ownerAskGate.ownerHeld
@@ -125,16 +122,18 @@ function judge(question, labels, extraOwner = []) {
 // ---- The case and the search.
 const CASES = {decision: 'decision|\u0440\u0435\u0448\u0435\u043d\u0438\u0435', fact: 'fact|\u0444\u0430\u043a\u0442', act: 'act|\u0434\u0435\u0439\u0441\u0442\u0432\u0438\u0435', effect: 'effect|\u043f\u043e\u0441\u043b\u0435\u0434\u0441\u0442\u0432\u0438\u0435', protection: 'protection|\u0437\u0430\u0449\u0438\u0442\u0430'};
 const LABELS = {case: 'Case|\u0421\u043b\u0443\u0447\u0430\u0439', step: 'Step|\u0428\u0430\u0433', looked: 'Looked|\u0418\u0441\u043a\u0430\u043b\u0430?', recommend: 'Recommend|\u0421\u043e\u0432\u0435\u0442\u0443\u044e', without: 'Without an answer|\u0411\u0435\u0437 \u043e\u0442\u0432\u0435\u0442\u0430'};
+const EXTRA = {undo: 'Undo|\u041e\u0442\u043c\u0435\u043d\u0430', settled: 'Settled|\u0417\u0430\u043a\u0440\u044b\u0442\u043e'};
+const ALL = {...LABELS, ...EXTRA};
 const NAMES = {case: 'Case', step: 'Step', looked: 'Looked', recommend: 'Recommend', without: 'Without an answer'};
-const ANY_LABEL = new RegExp(`(?<![\\p{L}])(${Object.values(LABELS).join('|')})\\s*:\\s*`, 'giu');
+const ANY_LABEL = new RegExp(`(?<![\\p{L}])(${Object.values(ALL).join('|')})\\s*:\\s*`, 'giu');
 const EMPTY = /^(none|no|nowhere|nothing|n\/a|-+|\u043d\u0435\u0442|\u043d\u0438\u0433\u0434\u0435|\u043d\u0438\u0447\u0435\u0433\u043e)?[\s.]*$/iu;
-const HOW = 'Case: decision, fact, act, effect or protection. Step: <id>. Looked: <where>. Recommend: <what>. Without an answer: <what happens>.';
+const HOW = 'Case: decision, fact, act, effect or protection. Step: <id>. Looked: <where>. Recommend: <what>. Without an answer: <what happens>. Undo: <how, if the step can be undone>.';
 
 // Labelled fields of a text, and the text before the first label.
 function fieldsOf(text) {
   const found = [...String(text).matchAll(ANY_LABEL)], out = {text: String(text).slice(0, found.length ? found[0].index : undefined).trim()};
   found.forEach((m, n) => {
-    const key = Object.keys(LABELS).find(k => new RegExp(`^(${LABELS[k]})$`, 'iu').test(m[1]));
+    const key = Object.keys(ALL).find(k => new RegExp(`^(${ALL[k]})$`, 'iu').test(m[1]));
     const value = String(text).slice(m.index + m[0].length, n + 1 < found.length ? found[n + 1].index : undefined).split('\n')[0].trim();
     if (key && !out[key]) out[key] = value;
   });
@@ -142,27 +141,29 @@ function fieldsOf(text) {
 }
 const caseOf = v => Object.keys(CASES).find(k => new RegExp(`^(${CASES[k]})(?![\\p{L}])`, 'iu').test(v || ''));
 const stepOf = v => ((/^[\p{L}\d][\p{L}\d._\/#-]*/u.exec(v || '') || [''])[0]).replace(/[._\/#-]+$/, '').toLowerCase();
+// Why a step counts as one that cannot be undone, or null. In doubt it does.
+const FINAL = /\b(delet|destroy|drop|purg|eras|wip|remov|overwrit|force|publish|releas|merg|deploy|send|post|pay|purchas|buy|transfer|revok|sign|submit)\p{L}*|(\u0443\u0434\u0430\u043b|\u0441\u0442\u0435\u0440|\u0443\u043d\u0438\u0447\u0442|\u043f\u0435\u0440\u0435\u0437\u0430\u043f\u0438|\u043f\u0443\u0431\u043b\u0438\u043a|\u0432\u044b\u043f\u0443\u0441\u0442|\u0440\u0435\u043b\u0438\u0437|\u0441\u043b\u0438\u0442|\u043e\u0442\u043f\u0440\u0430\u0432|\u043e\u043f\u043b\u0430\u0442|\u043a\u0443\u043f|\u043f\u0435\u0440\u0435\u0432\u0435\u0441\u0442|\u043f\u043e\u0434\u043f\u0438\u0441|\u043f\u043e\u0434\u0430\u0442)\p{L}*/iu;
+function finalStep(kase, text, f) {
+  if (!['decision', 'fact'].includes(kase)) return `its case is ${kase}`;
+  if (!f.undo || EMPTY.test(f.undo)) return 'the question does not say how to undo it';
+  const m = FINAL.exec([text, f.recommend, f.without].join('\n'));
+  return m ? `it names "${m[0]}"` : null;
+}
 const missing = f => Object.keys(LABELS).filter(k => k === 'case' ? !caseOf(f.case) : k === 'step' ? stepOf(f.step).length < 2 : !f[k] || EMPTY.test(f[k]) || (f[k].match(/[\p{L}\d]/gu) || []).length < 3);
 
-// ---- The same question, without a model: the share of common word beginnings.
+// ---- The same question, without a model.
 const STOP = new Set('the and for you your should shall can may will would want this that with which what when from now how are does did have has \u0438\u043b\u0438 \u0434\u043b\u044f \u0447\u0442\u043e \u044d\u0442\u043e \u043a\u0430\u043a \u0442\u0430\u043a \u043f\u0440\u0438 \u043c\u043d\u0435 \u043d\u0430\u043c \u0432\u0430\u043c \u0432\u0430\u0441 \u043d\u0430\u0441 \u0435\u0433\u043e \u043e\u043d\u0430 \u043e\u043d\u0438 \u0447\u0442\u043e\u0431\u044b \u0435\u0441\u043b\u0438 \u0443\u0436\u0435 \u0435\u0449\u0451 \u0435\u0449\u0435'.split(' '));
-const words = t => new Set((String(t).toLowerCase().match(/[\p{L}\d]+/gu) || []).filter(w => w.length > 2 && !STOP.has(w)).map(w => w.slice(0, 5)));
 const flat = t => String(t || '').toLowerCase().replace(/[^\p{L}\d]+/gu, ' ').trim();
-// The same text apart from stop words, word order and an English ending. A single capital inside the
+// The same text apart from stop words and an English ending; the order counts ("from A to B"). A single capital inside the
 // text is a name (option A), not an article.
 const SMALL = new Set('a an is it its to of in on at be do me my we us i by as \u0438 \u0432 \u043d\u0430 \u0441 \u043a \u043e \u0443 \u044f \u043c\u044b \u0442\u044b \u0432\u044b \u0430 \u043f\u043e'.split(' '));
-const core = t => [...new Set((String(t).match(/[\p{L}\d]+/gu) || []).filter((w, n) => (n && /^\p{Lu}$/u.test(w)) || !(STOP.has(w.toLowerCase()) || SMALL.has(w.toLowerCase()))).map(w => w.toLowerCase().replace(/(?<=[a-z]{3})(?:ing|ed|es|e|s)$/, '')))].sort().join(' ');
+const core = t => (String(t).match(/[\p{L}\d]+/gu) || []).filter((w, n) => (n && /^\p{Lu}$/u.test(w)) || !(STOP.has(w.toLowerCase()) || SMALL.has(w.toLowerCase()))).map(w => w.toLowerCase().replace(/(?<=[a-z]{3})(?:ing|ed|es|e|s)$/, '')).join(' ');
 const nums = t => [...new Set(String(t).match(/\d+(?:[.-]\d+)*/g) || [])].sort().join(' ');
 const sameText = (a, b) => flat(a) === flat(b) || (!!core(a) && core(a) === core(b) && nums(a) === nums(b));
-function similar(a, b) {
-  if (flat(a) === flat(b)) return true;
-  if (nums(a) && nums(b) && nums(a) !== nums(b)) return false; // another issue, version or date
-  const x = words(a), y = words(b), both = [...x].filter(w => y.has(w)).length;
-  return both >= 3 && both / (x.size + y.size - both) >= 0.6;
-}
+// Under another step a short text ("Delete it?") may mean another object.
+const sameAsk = (a, b) => sameText(a.text, b.text) && (a.step === b.step || core(a.text).split(' ').length >= 4);
 
 // ---- Open questions: one line each in .cadence/hooks/asks.jsonl.
-const KEEP_OPEN = 30; // days
 const asksFile = () => path.join(hooksDir(), 'asks.jsonl');
 // Whole lines of a file from a byte offset on, at most the last max bytes.
 function linesFrom(file, offset, max) {
@@ -178,7 +179,12 @@ function linesFrom(file, offset, max) {
   } finally { fs.closeSync(fd); }
 }
 const sizeOf = f => { try { return fs.statSync(f).size; } catch { return 0; } };
-const recorded = now => linesFrom(asksFile(), 0, 1024 * 1024).filter(r => r.text && now.getTime() - Date.parse(r.at) < KEEP_OPEN * 86400000);
+// The recorded questions that no later line settled.
+function recorded() {
+  const lines = linesFrom(asksFile(), 0, 256 * 1024 * 1024);
+  return lines.filter((r, i) => r.text && !lines.slice(i + 1).some(x => x.settled === r.step && (sameChat(x, r) || !fs.existsSync(r.transcript || ''))));
+}
+const sameChat = (a, b) => (!!a.session && a.session === b.session) || (!!a.chat && a.chat === b.chat);
 
 // What the person typed in these entries, also while the assistant was working.
 function typed(e) {
@@ -188,9 +194,9 @@ function typed(e) {
 }
 
 // open | replied (something else was typed there) | answered | void (the call never reached the person).
-function stateOf(r) {
+function stateOf(r, lines = r.transcript ? linesFrom(r.transcript, r.offset || 0, 24 * 1024 * 1024) : []) {
   let state = 'open';
-  for (const e of r.transcript ? linesFrom(r.transcript, r.offset || 0, 24 * 1024 * 1024) : []) {
+  for (const e of lines) {
     if (Date.parse(e.timestamp || '') < Date.parse(r.at) - 5000) continue;
     if (e.type === 'user' && isToolResult(e)) for (const b of e.message.content) if (b && b.type === 'tool_result' && b.tool_use_id === r.id) {
       if (b.is_error) { if (!/user (doesn.t want|rejected|declined)/i.test(textOf(b.content))) return 'void'; state = 'replied'; } else if (r.dialog) return 'answered';
@@ -203,29 +209,48 @@ function stateOf(r) {
   return state;
 }
 
-// The open question this one repeats, or null. here: was it asked in this chat?
-function repeatOf(q, now, here) {
-  for (const r of recorded(now).reverse()) {
-    const step = !!q.step && q.step === r.step, same = step ? similar(q.text, r.text) : sameText(q.text, r.text);
-    if (!same && !(step && here(r))) continue;
+// The open question of this chat that this one repeats, or null.
+function repeatOf(q, me) {
+  for (const r of recorded().reverse()) {
+    if (!sameChat(r, me) || !sameAsk(q, r)) continue;
     const state = stateOf(r);
-    if (state === 'open' || (state === 'replied' && same)) return {...r, state, here: here(r)};
+    if (state === 'open' || state === 'replied') return {...r, state};
   }
   return null;
+}
+
+// Everything that still waits for the person, in every chat of the garden. A chat whose record cannot be
+// read in time keeps its questions on the list.
+const LIST_MS = 4000;
+function waitingList(now = Date.now()) {
+  const all = recorded(), from = new Map(), read = new Map(), out = [];
+  for (const r of all) if (r.transcript) from.set(r.transcript, Math.min(r.offset || 0, from.get(r.transcript) ?? Infinity));
+  let pending = []; try { pending = readPending(path.dirname(path.dirname(hooksDir()))).map(p => `hook-change-${p.code}`); } catch { /* none */ }
+  for (const r of all) {
+    if (/^hook-change-/.test(r.step) && !pending.includes(r.step)) continue;
+    if (r.transcript && !read.has(r.transcript) && Date.now() - now < LIST_MS) read.set(r.transcript, linesFrom(r.transcript, from.get(r.transcript), 24 * 1024 * 1024));
+    const state = stateOf(r, read.get(r.transcript) || []);
+    if ((state === 'open' || state === 'replied') && !out.some(o => o.session === r.session && sameAsk(o, r))) out.push({...r, state});
+  }
+  return out;
+}
+function listText(list, me) {
+  if (!list.length) return 'The person asks what is waiting. No question of this garden is recorded as open; say so, and add any you asked in plain text.';
+  const line = r => `- step ${r.step}: "${r.text}" (${r.case}, asked ${r.at}${sameChat(r, me) ? '' : `, in chat ${r.chat || r.session}`}${r.state === 'replied' ? '; a message came after it that is none of its answers' : ''})`;
+  return `The person asks what is waiting. These ${list.length} questions are recorded as open; show all of them, and add any you asked in plain text. If a reply settled one in other words, leave it out and write "Settled: <step>" in the wrap-up's recap of the chat that asked it. A question of another chat is answered there: name the chat.\n${list.map(line).join('\n')}`;
 }
 
 // Did the person's own message that started this turn (or was typed during it) ask what is waiting?
 const WAITING = /\b(what|which|anything|any|list|show)\b[^.?!\n]{0,60}\b(waiting|awaiting|pending|unanswered|open questions?|questions? (are |is )?open|(need|want)(ed)? from me)\b|\b(waiting (for|on) me|open questions)\b|((\u0447\u0442\u043e|\u043a\u0430\u043a\u0438\u0435|\u0447\u0435\u0433\u043e|\u043f\u043e\u043a\u0430\u0436\u0438|\u0441\u043f\u0438\u0441\u043e\u043a|\u0435\u0441\u0442\u044c \u043b\u0438)[^.?!\n]{0,60}(\u0436\u0434[\u0443\u0435\u0451]|\u043d\u0443\u0436\u043d\u043e \u043e\u0442 \u043c\u0435\u043d\u044f|\u0442\u0440\u0435\u0431\u0443\u0435\u0442\u0441\u044f \u043e\u0442 \u043c\u0435\u043d\u044f|\u0432\u043e\u043f\u0440\u043e\u0441\p{L}* (\u043e\u0442\u043a\u0440\u044b\u0442|\u043e\u0441\u0442\u0430\u043b|\u0432\u0438\u0441\u044f\u0442)|\u043e\u0442\u043a\u0440\u044b\u0442\u044b\p{L}* \u0432\u043e\u043f\u0440\u043e\u0441|\u0431\u0435\u0437 \u043e\u0442\u0432\u0435\u0442\u0430))|\u043e\u0442\u043a\u0440\u044b\u0442\u044b\u0435 \u0432\u043e\u043f\u0440\u043e\u0441\u044b|(\u0436\u0434[\u0443\u0435\u0451]\u0442\p{L}* (\u043e\u0442 )?\u043c\u0435\u043d\u044f|\u043e\u0442 \u043c\u0435\u043d\u044f (\u043d\u0443\u0436\u043d\u043e|\u0442\u0440\u0435\u0431\u0443\u0435\u0442\u0441\u044f))/iu;
 function askedForList(input) {
-  let asked = false, last = '';
+  let asked = false;
   for (const e of input.transcript_path ? linesFrom(input.transcript_path, 0, 8 * 1024 * 1024) : []) {
     const turn = e.type === 'user' && !e.isSidechain && !isToolResult(e) && !e.isCompactSummary && !(e.isMeta && !e.origin);
     const t = typed(e);
     if (turn) asked = false;
-    if (t) last = t;
     if (t && WAITING.test(t)) asked = true;
   }
-  return {asked, last};
+  return asked;
 }
 
 // The questions of a call: {q, labels, text, fields}. A wrap-up may carry the fields in its recap.
@@ -254,7 +279,7 @@ function decide(input, delegate, cfg = {}, now = new Date()) {
   for (const {q, labels, text, fields} of qs) {
     const code = proposalOf(q);
     const lacks = code ? [] : missing(fields);
-    const hit = code || (!lacks.length && caseOf(fields.case) !== 'decision') ? null : judge(text, labels, extra);
+    const hit = !lacks.length ? null : judge(text, labels, extra);
     if (hit) {
       return {decision: 'deny', reason: `offers own work (${hit.verb}) with no owner-held item`,
         message: `This asks the person whether to do your own work ("${hit.verb}"), and it names nothing only the person holds. ` +
@@ -263,34 +288,41 @@ function decide(input, delegate, cfg = {}, now = new Date()) {
     if (lacks.length) {
       const names = lacks.map(k => NAMES[k]).join(', ');
       return {decision: 'deny', reason: `question without ${names}`,
-        message: `Decide this yourself, record the choice and how to undo it, and go on: the question does not state ${names}. If the step cannot be undone, do not take it: park it and go on with the rest. ${go} Only if it is truly one of the five cases, ask once with ${HOW}${wrap ? ' The recap may carry them.' : ''}`};
+        message: `The question does not state ${names}. If the step can be undone, decide it yourself, record the choice and how to undo it, and go on. If it cannot, or you are not sure, do not take it: park it and go on with the rest. ${go} Only if it is truly one of the five cases, ask once with ${HOW}${wrap ? ' The recap may carry them.' : ''}`};
     }
-    const ask = {text: text.slice(0, 400), step: code ? `hook-change-${code}` : stepOf(fields.step), case: code ? 'protection' : caseOf(fields.case), labels: labels.filter(Boolean)};
-    const twin = asks.find(a => a.step === ask.step || sameText(a.text, ask.text));
-    const chat = process.env.CLAUDE_CODE_HOST_SESSION_ID;
-    const old = twin ? {...twin, state: 'open', here: true} : repeatOf(ask, now, r => (!!r.session && r.session === input.session_id) || (!!r.chat && r.chat === chat));
-    const list = old && !twin ? askedForList(input) : null;
-    // A waiting hook change belongs to the chat that asked: there its question may come again.
-    const again = list && (code ? old.here && (list.asked || new RegExp(`(?<![\\p{L}\\d])${code}(?![\\p{L}\\d])`, 'iu').test(list.last)) : list.asked);
-    if (old && !again) {
-      const parked = 'Do not act on it and do not ask it again: keep that step parked and go on with work that does not depend on it. ';
+    const kase = code ? 'protection' : caseOf(fields.case);
+    const ask = {text: text.slice(0, 400), step: code ? `hook-change-${code}` : stepOf(fields.step), case: kase, final: finalStep(kase, text, fields), undo: fields.undo || null, labels: labels.filter(Boolean)};
+    const twin = asks.find(a => sameAsk(a, ask));
+    const old = twin ? {...twin, state: 'open'} : repeatOf(ask, {session: input.session_id, chat: process.env.CLAUDE_CODE_HOST_SESSION_ID});
+    if (old && (twin || !askedForList(input))) {
+      const next = old.final === null
+        ? `This step can be undone (${old.undo}): go on with your recommendation, record it with how to undo it, and change it if the person answers. `
+        : `This step counts as one that cannot be undone (${old.final || 'that is not recorded'}): keep it parked, never carry it out on the recommendation alone, and go on with work that does not depend on it. `;
       return {decision: 'deny', reason: `repeats an open question (${old.step})`,
-        message: (old.state !== 'replied' ? (old.here ? 'This question is open already, without an answer. ' : 'Another chat asked this question already, and it is open there. ') + parked
-          : old.case === 'decision' ? 'The person replied after this question was asked. If the reply settles it, use the reply; if not, use your recommendation, record it with how to undo it, and go on. '
-          : 'The person replied after this question was asked. If the reply settles it, use the reply. If not, it is still unanswered. ' + parked) +
-          `Asked${old.at ? ` ${old.at}` : ' in this call'} as "${old.text.slice(0, 160)}" (step ${old.step}). ${go} Open questions are listed only when the person asks what is waiting.`};
+        message: (old.state === 'replied' ? `The person wrote something after this question. If that settles it, use it and write "Settled: ${old.step}" in the recap. If it is about something else, it is no answer. ` : 'This question is open already, without an answer. ') + next +
+          `Asked${old.at ? ` ${old.at}` : ' in this call'} as "${old.text.slice(0, 160)}" (step ${old.step}). ${go} Open questions are listed when the person asks what is waiting.`};
     }
     if (!old) asks.push(ask);
   }
   return {decision: 'allow', reason: 'names its case and the search', asks};
 }
 
+// The list for a prompt that asks what is waiting, or null (rules-card adds it for the top assistant).
+function listFor(input, cfg = {}) {
+  const text = stripReminders(input.prompt);
+  if (switchOn(cfg, 'ownerAskGate.off', new Date()) || /<cross-session-message\b/.test(text) || !WAITING.test(text)) return null;
+  const list = waitingList();
+  return {count: list.length, text: listText(list, {session: input.session_id, chat: process.env.CLAUDE_CODE_HOST_SESSION_ID})};
+}
+// The steps a wrap-up's recap settles.
+const settledBy = input => input.tool_name === 'mcp__ccd_turn__wrap_up' ? String((input.tool_input || {}).recap || '').split('\n').flatMap(l => [...l.matchAll(new RegExp(`(?<![\\p{L}])(?:${EXTRA.settled})\\s*:\\s*([\\p{L}\\d._\\/#, -]+)`, 'giu'))].flatMap(m => m[1].split(',').map(x => stepOf(x.trim())))).filter(x => x.length > 1) : [];
 function remember(input, asks, now = new Date()) {
-  if (!asks || !asks.length) return;
+  const settled = settledBy(input);
+  if (!settled.length && !(asks && asks.length)) return;
   const transcript = input.transcript_path || null;
   const base = {at: now.toISOString(), id: input.tool_use_id || null, session: input.session_id || null, chat: process.env.CLAUDE_CODE_HOST_SESSION_ID || null, transcript, offset: transcript ? sizeOf(transcript) : 0, dialog: input.tool_name === 'AskUserQuestion'};
   fs.mkdirSync(hooksDir(), {recursive: true});
-  fs.appendFileSync(asksFile(), asks.map(a => JSON.stringify({...base, ...a}) + '\n').join(''));
+  fs.appendFileSync(asksFile(), [...settled.map(step => ({at: base.at, session: base.session, chat: base.chat, settled: step})), ...(asks || []).map(a => ({...base, ...a}))].map(l => JSON.stringify(l) + '\n').join(''));
 }
 function main() {
   run(HOOK, input => {
@@ -301,4 +333,4 @@ function main() {
 }
 if (require.main === module) main();
 
-module.exports = {main, decide, judge, ownWork, similar, sameText, WAITING, CHECKLIST};
+module.exports = {main, decide, judge, ownWork, sameText, waitingList, listFor, WAITING, CHECKLIST};

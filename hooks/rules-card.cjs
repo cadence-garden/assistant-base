@@ -39,11 +39,16 @@ function decide(input, delegate, cfg = {}) {
     text: card(delegate, gardenLines(cfg.rulesCard))};
 }
 
-// Only injections and errors are logged; the top assistant leaves no trace here.
+// Only injections and errors are logged; an ordinary turn of the top assistant leaves no trace here.
 function main() {
   run(HOOK, input => {
     const d = decide(input, delegateOf(input), config());
-    if (d.decision !== 'inject') return;
+    if (d.decision !== 'inject') {
+      // The top assistant: when the person asks what is waiting, the whole list of open questions.
+      const list = input.hook_event_name === 'UserPromptSubmit' ? require('./owner-ask-gate.cjs').listFor(input, config()) : null;
+      if (list) { log(HOOK, input, 'inject', `list of ${list.count} open questions`, {event: input.hook_event_name}); addContext(input.hook_event_name, list.text); }
+      return;
+    }
     log(HOOK, input, d.decision, d.reason, {event: input.hook_event_name});
     addContext(input.hook_event_name, d.text);
   });
