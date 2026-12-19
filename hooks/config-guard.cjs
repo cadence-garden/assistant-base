@@ -186,6 +186,9 @@ function codeTargets(code, cwd, root) {
 // A started session could carry other instructions or settings, so only runners the person
 // approved by exact content (sha256 waiver in claudeRunners.allow) may do it.
 const CLAUDE_PROGS = new Set(['claude', 'claude-code', '$claude_code_execpath', '${claude_code_execpath}', '$env:claude_code_execpath']);
+// A whole literal that is one read-only git command starts no session, whatever its folder is called.
+const GIT_READ = /\b(exec(?:Sync)?\s*\(\s*)(['"`])git -C [\w:.\/\\-]+ (?:rev-parse|status|ls-files|rev-list)(?: [\w.\/=-]+)*\2/g;
+const startsClaude = code => CLAUDE_SPAWN.test(code.replace(GIT_READ, '$1"git"'));
 // A call that starts a process whose program is the claude CLI (by name or the host's path to it), or
 // npx-style with the package; a mention elsewhere (a comment, a test's text) is not a launch.
 const CLAUDE_SPAWN = /\b(?:spawn|spawnSync|execFile|execFileSync|exec|execSync|execa|Popen|check_output|check_call|subprocess\.run|subprocess\.call|Start-Process)\s*\(\s*\[?\s*(?:[^,()\]\n]*\bclaude\b|[^,()\]\n]*CLAUDE_CODE_EXECPATH)[^,()\]\n]*|\b(?:spawn|spawnSync|execFile|execFileSync|exec|execSync|execa|Popen|check_output|check_call|subprocess\.run|subprocess\.call|Start-Process)\s*\([^)\n]{0,200}@anthropic-ai\/claude-code/;
@@ -302,7 +305,7 @@ const sha256 = code => crypto.createHash('sha256').update(code).digest('hex');
 // is a shell script whatever its name.
 function unapprovedLaunchers(files, now, given, shell = false) {
   const approved = new Set(rules.patterns(activeCfg, 'claudeRunners.allow', now).map(r => r.source.toLowerCase()));
-  return scriptClosure(files, given).filter(f => (CLAUDE_SPAWN.test(f.code) || ((SHELL_FILE.test(f.path || '') || (shell && files.includes(f.path))) && CLAUDE_COMMAND.test(f.code))) && !approved.has(sha256(f.code)));
+  return scriptClosure(files, given).filter(f => (startsClaude(f.code) || ((SHELL_FILE.test(f.path || '') || (shell && files.includes(f.path))) && CLAUDE_COMMAND.test(f.code))) && !approved.has(sha256(f.code)));
 }
 const SESSION = 'a new model session (a script that runs the claude CLI)';
 const UNREAD = 'a script the guard cannot find';
@@ -464,7 +467,7 @@ function targetsOf(input, root, now = new Date()) {
       const i = c.args.findIndex(a => inline.includes(a));
       if (i >= 0 && c.args[i + 1] !== undefined) for (const l of codeTargets(c.args[i + 1], here, root)) add(l, `${c.p} ${c.args[i]}`);
       else if (i < 0) for (const b of c.bodies || []) for (const l of codeTargets(b, here, root)) add(l, `${c.p} stdin`);
-      for (const b of i >= 0 ? [c.args[i + 1] || ''] : args.length ? [] : c.bodies || []) if (CLAUDE_SPAWN.test(b)) add(SESSION, `${c.p} ${i >= 0 ? c.args[i] : 'stdin'}`);
+      for (const b of i >= 0 ? [c.args[i + 1] || ''] : args.length ? [] : c.bodies || []) if (startsClaude(b)) add(SESSION, `${c.p} ${i >= 0 ? c.args[i] : 'stdin'}`);
     }
   }
   out.push(...scriptRuns(ti.command, mode, cwd, root, now));

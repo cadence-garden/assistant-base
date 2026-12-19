@@ -319,3 +319,14 @@ test('guard: tests that load a runner pass in the one form where node can start 
   if (/bad option/.test(r.stderr)) return; // an older node refuses the form: it runs nothing
   assert.strictEqual(r.status, 0, r.stdout + r.stderr);
 });
+test('guard: a read-only git command in a folder named like the CLI is not a session', () => {
+  const name = 'cla' + 'ude';
+  const run = code => { const f = `${RUN}/git.cjs`; fs.writeFileSync(f, `const {execSync, execFileSync} = require('child_process');\n${code}\n`); return decision(bash(`node ${f}`)); };
+  assert.strictEqual(run(`execSync('git -C C:/tmp/${name}/work rev-parse --short HEAD').toString();`), 'pass');
+  assert.strictEqual(run(`execSync("git -C /tmp/${name}/work status");`), 'pass');
+  for (const code of [
+    `execSync('git -C /tmp/x rev-parse HEAD && ${name} -p hi');`, `execSync('git -C /tmp/x status' + '; ${name} -p hi');`, `execSync('git -C /tmp/x -c alias.a=!${name} a');`,
+    `execSync('git -C /tmp/x status; /opt/${name}/versions/2 -p hi');`, `execSync('/opt/${name}/versions/2 -p hi');`, `execSync('git -C /tmp/${name}/x status');\nexecSync('${name} -p hi');`,
+    `execFileSync('/home/me/${name}/bin');`,
+  ]) assert.strictEqual(run(code), 'deny', code);
+});
