@@ -4,7 +4,9 @@
 // A delegate gets its communication rules in front of it at every turn, including a turn that a
 // message from another session starts (UserPromptSubmit fires for it) and after compaction.
 // Config (.cadence/hooks/config.json, optional): rulesCard.lines - project lines appended to the
-// card (for example a commit identity). The card stays at most 10 lines.
+// card (for example a commit identity). The command that loads a role, with {role} in it:
+// roleCommand.command, registered by the installing layer; the garden's own rulesCard.roleCommand comes
+// first (false: no command). The card stays at most 10 lines; the log says how many were cut.
 const {run, delegateOf, addContext, log, config, parentName} = require('./hook-lib.cjs');
 const HOOK = 'rules-card';
 const MAX_LINES = 10;
@@ -20,31 +22,55 @@ function gardenLines(rc = {}) {
   ];
 }
 
-function card(d, extra = []) {
+// Role and operation come from message text, so only plain ids get into a command.
+const ID = /^[a-z0-9][a-z0-9.-]*$/;
+const HANDOFF = 'Read the handoff and its sources before asking anything.';
+function roleLine(d, command) {
+  if (typeof command !== 'string' || !command.trim() || !ID.test(d.role || '')) return [];
+  const run = command.trim().replace(/\s+/g, ' ').replaceAll('{role}', () => d.role) + (ID.test(d.operation || '') ? ` --operation ${d.operation}` : '');
+  return [`- Before your first action run: ${run} (once; if it does not know this role, your brief is enough). ${HANDOFF}`];
+}
+
+// The command shares the line of the handoff, so it takes no line from the garden.
+function cardLines(d, extra = [], command = null) {
+  const role = roleLine(d, command);
   const lines = [
     `You are ${d.role}, a delegate of ${d.parent || 'your parent assistant'}; answer as ${d.role}, not as the top assistant. Delegate rules:`,
+    ...role,
     `- Talk only to ${parentName(d)}, and only with cards: a Request card, a filled Callback or a question card, sent with SendMessage.`,
-    '- Read the handoff and its sources before asking anything.',
+    ...(role.length ? [] : [`- ${HANDOFF}`]),
     '- A question goes up as a question card: Question: <text> and sources_checked: <what you read>.',
     '- Work you hand on goes down as a Request card, with the Callback attached when a reply is required.',
     '- Reply with the Callback you were given, filled in: keep its heading and every field, and put your answer in place of each you-fill placeholder. A question goes separately, as its own question card.',
     '- Never end a turn "waiting" unless something real is running; otherwise finish or return the filled Callback.',
   ];
-  return [...lines, ...extra.map(l => `- ${String(l).replace(/^[-\s]+/, '')}`)].slice(0, MAX_LINES).join('\n');
+  return [...lines, ...extra.map(l => `- ${String(l).replace(/^[-\s]+/, '')}`)];
 }
+const card = (d, extra, command) => cardLines(d, extra, command).slice(0, MAX_LINES).join('\n');
+
+const roleCommand = cfg => {
+  const own = cfg.rulesCard && cfg.rulesCard.roleCommand;
+  return own !== undefined && own !== null ? own : cfg.roleCommand && cfg.roleCommand.command;
+};
 
 function decide(input, delegate, cfg = {}) {
   if (!delegate) return {decision: 'pass', reason: 'top assistant'};
+  const lines = cardLines(delegate, gardenLines(cfg.rulesCard), roleCommand(cfg)), cut = Math.max(0, lines.length - MAX_LINES);
   return {decision: 'inject', reason: `${input.hook_event_name}${input.source ? ':' + input.source : ''}`,
-    text: card(delegate, gardenLines(cfg.rulesCard))};
+    text: lines.slice(0, MAX_LINES).join('\n'), ...(cut ? {cut} : {})};
 }
 
-// Only injections and errors are logged; the top assistant leaves no trace here.
+// Only injections and errors are logged; an ordinary turn of the top assistant leaves no trace here.
 function main() {
   run(HOOK, input => {
     const d = decide(input, delegateOf(input), config());
-    if (d.decision !== 'inject') return;
-    log(HOOK, input, d.decision, d.reason, {event: input.hook_event_name});
+    if (d.decision !== 'inject') {
+      // The top assistant: when the person asks what is waiting, the whole list of open questions.
+      const list = input.hook_event_name === 'UserPromptSubmit' ? require('./owner-ask-gate.cjs').listFor(input, config()) : null;
+      if (list) { log(HOOK, input, 'inject', `list of ${list.count} open questions`, {event: input.hook_event_name}); addContext(input.hook_event_name, list.text); }
+      return;
+    }
+    log(HOOK, input, d.decision, d.reason, {event: input.hook_event_name, ...(d.cut ? {linesCut: d.cut} : {})});
     addContext(input.hook_event_name, d.text);
   });
 }

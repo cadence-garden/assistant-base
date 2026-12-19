@@ -22,7 +22,10 @@ English keyword heuristic chooses authority or bypasses a requirement. Unknown
 IDs fail. Transitive `requires` load before their dependants. No loaded-set cache
 is kept: resolve again after a source change, continuation or context loss. The
 response's `contextProfile` includes `id`, `version`, `revision`, `catalog`,
-`selected`, requested `contexts` and `legacyOwners`. This is resolution evidence,
+`selected`, requested `contexts` and `legacyOwners`. A role that only named roles may
+call declares them in its catalog entry (`"callers": ["publisher"]`); `catalog` then
+repeats `callers` on each of that role's modules. It is a declaration for the reader,
+not an access check. This is resolution evidence,
 not a receipt proving a host read or obeyed those resources.
 
 ## Package declaration and composition
