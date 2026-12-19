@@ -33,6 +33,22 @@ jobs:
           fi
       - run: npm test
 
+  # The same tests on Windows. A job of its own, because the protection of main names the check "test".
+  test-windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+      - run: npm test
+
   composition:
     # Needs the four public repos; runs once they are public.
     if: ${{ !github.event.repository.private }}
@@ -88,9 +104,10 @@ jobs:
           npm install --no-audit --no-fund
           printf '# Garden\n\nThis project is a garden.\n' > AGENTS.md
           npx cadence-gardener doctor > ../only-doctor.json
-          npx cadence-gardener conduct --profile contextual --contexts extension.add --full > ../only-conduct.json
+          npx cadence-gardener conduct --profile contextual --contexts extension.add > ../only-conduct.json
+          npx cadence-gardener conduct --profile contextual --contexts extension.add --full > ../only-full.json
           npx cadence-gardener role product-owner > ../only-role.json || true
-          node -e "const d=require('../only-doctor.json'),c=require('../only-conduct.json'),r=require('../only-role.json');if(!d.ok)throw Error('doctor: '+JSON.stringify(d.problems));if(!c.ok||c.gardenerOnly?.route!=='cadence-gardener add <extension>'||!c.gardenerContext.selected.includes('gardener.setup'))throw Error('conduct: '+JSON.stringify(c).slice(0,400));if(r.ok||!/cadence-gardener add agentic-scrum/.test(r.error))throw Error('role: '+JSON.stringify(r));console.log('gardener-only garden ok')"
+          node -e "const d=require('../only-doctor.json'),c=require('../only-conduct.json'),f=require('../only-full.json'),r=require('../only-role.json');if(!d.ok)throw Error('doctor: '+JSON.stringify(d.problems));if(!c.ok||c.gardenerOnly?.route!=='cadence-gardener add <extension>')throw Error('conduct: '+JSON.stringify(c).slice(0,400));if(!f.ok||!f.gardenerContext?.selected?.includes('gardener.setup'))throw Error('conduct --full: '+JSON.stringify(f).slice(0,400));if(r.ok||!/cadence-gardener add agentic-scrum/.test(r.error))throw Error('role: '+JSON.stringify(r));console.log('gardener-only garden ok')"
       # Smoke tests in test mode: the assistants run as installed, every git/gh/npm call reaches a
       # fake program that records it and executes nothing (see tests/smoke in gardener and agentic-scrum).
       - name: Smoke tests (test mode)
