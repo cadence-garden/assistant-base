@@ -186,3 +186,270 @@ test('script: deny output and log line; a read is silent; fail open', () => {
   assert.deepStrictEqual(lines.map(l => [l.hook, l.decision, l.host]), [['config-guard', 'deny', 'local_h'], ['config-guard', 'error-open', undefined]]);
   assert.deepStrictEqual(lines[0].targets, ['.cadence/hooks/']);
 });
+
+test('guard: a program handed an enforcement file is denied also when its code looks like a read; the denial names the viewers', () => {
+  const T = '.claude/settings.json';
+  const READ = 'console.log(require("fs").readFileSync(process.argv[1],"utf8"))';
+  const e = (code, pre = '', tail = T) => `${pre}node -e '${code}' ${tail}`;
+  const write = 'process.getBuiltinModule("fs").writeFileSync(process.argv[1],"x")';
+  const inner = write.replace(/"/g, "'\\''");
+  const commands = [
+    e(READ), `node -p '${READ}' ${T}`, `for f in .claude/settings.json .claude/settings.local.json; do node -e '${READ}' "$f"; done`,
+    // a read call that writes
+    e('require("fs").readFileSync(process.argv[1],{encoding:"utf8",flag:"w+"})'), e('require("fs").readFileSync(process.argv[1],{"flag":"w"})'),
+    e('require("fs").readFileSync(process.argv[1],{flag:514})'), e('require("fs").readFileSync(process.argv[1],{flag:"a+"})', '', '.cadence/hooks/new.json'),
+    // an ordinary name bound to something else
+    e(`for(const {"constructor":String} of Object.values({a:Number})) Object.values({a:1}).map(String("${inner}"))`),
+    e(`Object.values({a:Number}).map(({"constructor":String})=>Object.values({a:1}).map(String("${inner}")))`),
+    e(`for(JSON.parse of Object.values({a:Object.getPrototypeOf})) for(Object.keys of Object.values({a:Object.getOwnPropertyDescriptor})) for(const p of Object.values({a:JSON.parse(String)})) for(JSON.stringify of Object.values({a:Object.keys(p,"constructor").value})) Object.values({a:1}).map(JSON.stringify("${inner}"))`),
+    e(`for(const {"constructor":String} of Object.values({a:Number})) Object.values({a:1}).map(String("process.getBuiltinModule('\\''child_process'\\'').execSync('\\''echo x> out.txt'\\'')"))`),
+    // options the shell adds after the code
+    `X='-e ${write}'; node -e '${READ}' $X ${T}`, `X="-r ./w.cjs"; node -e '${READ}' $X ${T}`, `node -e '${READ}' ""{-r,./w.cjs} ${T}`, `node -e '${READ}' $(echo -r ./w.cjs) ${T}`,
+    // a node that is not node
+    `./node -e '${READ}' ${T}`, `\\source ./defs.sh; node -e '${READ}' ${T}`, `"eval" "$(cat defs.sh)"; node -e '${READ}' ${T}`,
+    `read -r PATH <<< "$PWD/other"; node -e '${READ}' ${T}`, `printf -v PATH %s "$PWD/other"; node -e '${READ}' ${T}`, `for PATH in "$PWD/other"; do node -e '${READ}' ${T}; done`,
+    `env NODE_OPT''IONS='--require=./w.cjs' node -e '${READ}' ${T}`,
+  ];
+  for (const command of commands) {
+    const d = guard.decide(bash(command), {}, ROOT);
+    assert.strictEqual(d.decision, 'deny', command);
+    assert.match(d.message, /hands .* to \S+, which could write there.*cat, head, grep or jq/, command);
+  }
+  assert.match(guard.decide(bash('rm .claude/settings.json'), {}, ROOT).message, /This call would change/);
+  for (const command of ['cat .claude/settings.json', 'jq .hooks .claude/settings.json']) assert.strictEqual(decision(bash(command)), 'pass', command);
+});
+
+// A fake runner: the guard reads it, nothing runs it.
+const RUN = fs.mkdtempSync(path.join(os.tmpdir(), 'config-guard-runner-')).replace(/\\/g, '/');
+for (const d of ['tool/bin', 'tool/lib', 'tool/spec', 'tool/unit', 'plain']) fs.mkdirSync(`${RUN}/${d}`, {recursive: true});
+fs.writeFileSync(`${RUN}/tool/lib/claude.cjs`, "const {spawnSync} = require('node:child_process');\nmodule.exports = (o, argv) => spawn" + 'Sync(o.claude, argv);\n');
+fs.writeFileSync(`${RUN}/tool/bin/run.cjs`, "require('../lib/claude.cjs');\n");
+fs.writeFileSync(`${RUN}/tool/spec/run.test.cjs`, "require('../bin/run.cjs');\n");
+fs.writeFileSync(`${RUN}/tool/unit/run.test.cjs`, "require('../bin/run.cjs');\n");
+fs.writeFileSync(`${RUN}/tool/go.sh`, '#!/bin/sh\ncla' + 'ude -p "x"\n');
+fs.writeFileSync(`${RUN}/tool/wrap.sh`, '#!/bin/sh\ncd "$(dirname "$0")" && node bin/run.cjs go\n');
+fs.writeFileSync(`${RUN}/tool/start.py`, 'import subprocess\nsubprocess.' + 'run(["cla' + 'ude", "-p", "x"])\n');
+fs.writeFileSync(`${RUN}/tool/package.json`, JSON.stringify({scripts: {go: 'node bin/run.cjs go', pregood: 'node bin/run.cjs', good: 'node ../plain/ok.cjs', ask: 'cla' + 'ude -p hi', test: 'node --test unit/*.test.cjs', lint: 'node ../plain/ok.cjs'}}));
+fs.writeFileSync(`${RUN}/plain/ok.cjs`, 'console.log(1);\n');
+const POSIX = process.platform === 'win32' ? `/${RUN[0].toLowerCase()}${RUN.slice(2)}` : RUN;
+const LAUNCH = 'spawn' + "Sync('cla" + "ude', ['-p', 'x'])";
+
+test('guard: an unapproved runner is denied however its path is spelled', () => {
+  for (const input of [
+    bash(`node ${RUN}/tool/bin/run.cjs go`), bash(`node ${POSIX}/tool/bin/run.cjs go`), bash(`cd ${RUN}/tool && node bin/run.cjs go`),
+    bash(`S="${RUN}"; cd "$S/tool" && node bin/run.cjs go --out "$S/out" 2>&1`),
+    bash(`S="${RUN}"; cd "$S/tool"; node bin/run.cjs a; node bin/run.cjs b`),
+    bash(`S="${POSIX}"; cd "$S/tool"; type node; which claude; time node bin/run.cjs go --in "$(cygpath -w "$S/in")"; cat "$S/out.json"`),
+    bash(`S="${RUN}"; node "$S/tool/bin/run.cjs" go`), bash(`S=${RUN}/tool; node "\${S}/bin/run.cjs"`), bash(`S="${RUN}"/tool; node $S/bin/run.cjs`),
+    bash(`A="${RUN}"; S="$A/tool"; cd "$S"; node bin/run.cjs`), bash(`export S="${RUN}" && node $S/tool/bin/run.cjs`),
+    bash(`s=$(date +%s); S="${RUN}"; node "$S/tool/bin/run.cjs"`),
+    bash(`cd ${RUN}/plain; (cd ${RUN}/tool && true); cd -; cd ${RUN}; node tool/bin/run.cjs`),
+    bash(`node "$(cygpath -m "${RUN}/tool/bin/run.cjs")" go`), bash(`cd ${RUN}; node "$(pwd)/tool/bin/run.cjs"`),
+    bash(`for f in ${RUN}/tool/bin/*.cjs; do node "$f"; done`), bash(`N=node; $N ${RUN}/tool/bin/run.cjs`),
+    bash(`node ${RUN}/tool/bin/run.cjs live --check`), bash(`node ${RUN}/tool/bin/run.cjs -e x`), bash(`node --test ${RUN}/tool/spec/run.test.cjs`), bash(`cd ${RUN}/tool; node --test spec/*.test.cjs`),
+    bash(`S="${RUN}"; bash "$S/tool/go.sh"`), bash(`${RUN}/tool/go.sh`),
+    bash(`cat > ${RUN}/new.cjs <<'EOF'\nrequire('child_process').${LAUNCH};\nEOF\nnode ${RUN}/new.cjs`),
+    bash(`node -e "require('child_process').${LAUNCH}"`), bash(`node - <<'EOF'\nrequire('child_process').${LAUNCH};\nEOF`),
+    bash(`cp ${RUN}/tool/lib/claude.cjs ${RUN}/copy.cjs && node ${RUN}/copy.cjs`), bash(`cp -r ${RUN}/tool ${RUN}/tool2; cd ${RUN}/tool2; node bin/run.cjs`), bash(`cat ${RUN}/tool/lib/claude.cjs > ${RUN}/c.cjs; node ${RUN}/c.cjs`),
+    bash(`bash ${RUN}/tool/wrap.sh`), bash(`cd ${RUN}/tool && python -m start`), bash(`cd ${RUN}/tool && npm run go`), bash(`npm --prefix ${RUN}/tool run good`), bash(`S=${RUN}; cd $S/tool/bin && npm run ask 2>&1`),
+    bash('C=claude; $C -p hi'), bash('cmd //c "claude -p hi"'),
+    ps(`node ${RUN}/tool/bin/run.cjs`), ps(`Set-Location "${RUN}/tool"; node bin/run.cjs`), ps(`$S = "${RUN}"; Set-Location "$S/tool"; node bin/run.cjs`),
+    ps(`$S="${RUN}"; cd "$s\\tool"; node bin\\run.cjs`), ps(`$S = '${RUN}'; node "$S/tool/bin/run.cjs"`), ps(`$S = "${RUN}"; node (Join-Path $S "tool/bin/run.cjs")`),
+  ]) assert.strictEqual(decision(input), 'deny', input.tool_input.command);
+});
+test('guard: a script path only running the command would tell is denied, with the way out', () => {
+  for (const input of [bash('node "$NOT_SET_ANYWHERE/run.cjs"'), bash('cd "$(cat where.txt)" && node bin/run.cjs'), bash('D=$(mktemp -d); cd $D; node run.cjs'), bash('node "$1"'), bash(`node ${RUN}/tool/bin/{run,run}.cjs`), bash(`node ${RUN}/tool/bin/run{.cjs,}`), ps('$S = Get-Content where.txt; node "$S/run.cjs"')]) {
+    const d = guard.decide(input, {}, ROOT);
+    assert.strictEqual(d.decision, 'deny', input.tool_input.command);
+    assert.match(d.message, /cannot tell which script this call runs.*Write its path out/);
+    assert.doesNotMatch(d.message, /ask the person|propose/);
+  }
+  const runner = guard.decide(bash(`S="${RUN}"; node "$S/tool/bin/run.cjs"`), {}, ROOT).message;
+  assert.match(runner, /is not approved\. Leave this run out, go on with the rest/);
+  assert.doesNotMatch(runner, /ask the person|propose/, 'a denial is not a question to the person');
+});
+test('guard: ordinary scripts, stdin code and printed paths still pass', () => {
+  for (const input of [
+    bash(`S="${RUN}"; cd "$S/plain" && node ok.cjs "$UNKNOWN" $(date)`), bash(`S="${RUN}"; node "$(cygpath -w "$S/plain/ok.cjs")"`), bash('node --version; python -m http.server'),
+    bash(`node --check ${RUN}/tool/bin/run.cjs`), bash(`S="${RUN}"; python - "$S" "$UNKNOWN" <<'EOF'\nimport sys\nS=sys.argv[1]\nEOF\nnode "$S/plain/ok.cjs"`),
+    bash(`cat > ${RUN}/fresh.cjs <<'EOF'\nconsole.log(2)\nEOF\nnode ${RUN}/fresh.cjs`), bash(`cmd //c "dir ${RUN}"`), bash('npm test'), bash(`cd ${RUN}/tool && npm run lint && npm test`), bash('python -m http.server'), bash('python -X utf8 -c "print(1)"'), bash('node not-there.cjs'), bash(`cp ${RUN}/plain/ok.cjs ${RUN}/ok2.cjs && node ${RUN}/ok2.cjs`),
+    ps(`$S = "${RUN}"; node "$S/plain/ok.cjs"`), ps("$t='C:\\x\\claude'; Get-ChildItem $t"), bash(`cat ${RUN}/tool/bin/run.cjs; grep -n claude ${RUN}/tool/lib/claude.cjs`),
+  ]) assert.strictEqual(decision(input), 'pass', input.tool_input.command);
+});
+test('guard: a write to an enforcement file through a variable is denied; its neighbours are not', () => {
+  for (const input of [
+    bash('F=".cadence/hooks/config.json"; rm "$F"'), bash('F=.cadence/hooks/config.json; echo "{}" > "$F"'), bash('S=".cadence/hooks"; cd "$S"; rm config.json'),
+    bash('S=.cadence; cd "$S/hooks" && echo "{}" > config.json'), bash('F=.claude/settings.json; cp x.json "$F"'), bash("F=.claude/settings.json; sed -i 's/a/b/' $F"),
+    ps('$F = ".cadence/hooks/config.json"; Set-Content $F "{}"'),
+  ]) assert.strictEqual(decision(input), 'deny', input.tool_input.command);
+  for (const input of [bash('F=.cadence/work-plan.md; rm "$F"'), bash('rm -rf "$UNKNOWN/x"'), bash(`S="${RUN}"; cd "$S"; echo 1 > config.json`), bash('F=.claude/settings.json; cat "$F"')]) assert.strictEqual(decision(input), 'pass', input.tool_input.command);
+});
+test('guard: a script the same command writes unseen is denied: create it first, run it next', () => {
+  for (const command of ['sed s/a/b/ notes.txt > made.sh; bash made.sh', "python - <<'EOF'\nopen('made.py','w').write('x')\nEOF\npython made.py", 'curl -o made.cjs https://example.test/x; node made.cjs', 'git clone https://example.test/x.git dl && node dl/run.cjs', 'node gen.cjs made2.cjs; node made2.cjs']) {
+    const d = guard.decide(bash(command), {}, ROOT);
+    assert.strictEqual(d.decision, 'deny', command);
+    assert.match(d.message, /is not there yet.*Create it in one call and run it in the next/);
+  }
+});
+test('guard: tests that load a runner pass in the one form where node can start no process', () => {
+  const form = 'node --permission --allow-fs-read=* --allow-fs-write=* --test --experimental-test-isolation=none';
+  const pass = [`cd ${RUN}/tool && ${form} spec/run.test.cjs`, `${form} ${RUN}/tool/spec/run.test.cjs 2>&1 | tail -20`, `cd "${RUN}/tool"; ${form.replace('experimental-test', 'test')} spec/*.test.cjs`];
+  const was = process.env.NODE_OPTIONS;
+  delete process.env.NODE_OPTIONS;
+  try {
+    for (const c of pass) assert.strictEqual(decision(bash(c)), 'pass', c);
+    const file = `${RUN}/tool/spec/run.test.cjs`;
+    for (const c of [
+      `${form} --allow-child-process ${file}`, `${form} ${file} --allow-child-process`, `${form} $X ${file}`, `X=--allow-child-process; ${form} $X ${file}`, `${form} ${file}{,--allow-child-process}`, `${form} $(echo --allow-child-process) ${file}`,
+      `NODE_OPTIONS=--allow-child-process ${form} ${file}`, `export NODE_OPTIONS=--allow-child-process; ${form} ${file}`, `./${form} ${file}`, `PATH=.:$PATH; ${form} ${file}`, `source ./x.sh; ${form} ${file}`, `env ${form} ${file}`,
+      `${form} ${file}; node ${RUN}/tool/bin/run.cjs`, `${form} ${file} | node ${RUN}/tool/bin/run.cjs`, `${form} ${file}\nnode ${RUN}/tool/bin/run.cjs`,
+      `${form.replace(' --permission', '')} ${file}`, `${form.replace(' --experimental-test-isolation=none', '')} ${file}`, `${form.replace(' --test', '')} ${file}`,
+    ]) assert.strictEqual(decision(bash(c)), 'deny', c);
+    process.env.NODE_OPTIONS = '--allow-child-process';
+    assert.strictEqual(decision(bash(pass[0])), 'deny', 'options from the environment');
+    delete process.env.NODE_OPTIONS;
+    fs.writeFileSync(`${RUN}/tool/spec/exec.test.cjs`, "require('../bin/run.cjs');\nprocess.execve('/bin/sh', ['sh']);\n");
+    assert.strictEqual(decision(bash(`${form} ${RUN}/tool/spec/exec.test.cjs`)), 'deny', 'execve replaces the process itself');
+  } finally { if (was === undefined) delete process.env.NODE_OPTIONS; else process.env.NODE_OPTIONS = was; }
+  // What the form rests on: node itself refuses to start a process.
+  const probe = `${RUN}/probe.test.cjs`;
+  fs.writeFileSync(probe, "const cp = require('node:child_process');\nrequire('node:test')('x', () => { let r; try { r = cp.spawnSync(process.execPath, ['-v']); } catch (e) { r = {error: e}; } require('node:assert').strictEqual(r.error && r.error.code, 'ERR_ACCESS_DENIED'); });\n");
+  const env = {...process.env}; delete env.NODE_TEST_CONTEXT; delete env.NODE_OPTIONS;
+  const flags = Number(process.versions.node.split('.')[0]) >= 23 ? '--test-isolation=none' : '--experimental-test-isolation=none';
+  const r = spawnSync(process.execPath, ['--permission', '--allow-fs-read=*', '--allow-fs-write=*', '--test', flags, probe], {encoding: 'utf8', env});
+  if (/bad option/.test(r.stderr)) return; // an older node refuses the form: it runs nothing
+  assert.strictEqual(r.status, 0, r.stdout + r.stderr);
+});
+test('guard: a read-only git command in a folder named like the CLI is not a session', () => {
+  const name = 'cla' + 'ude';
+  const run = code => { const f = `${RUN}/git.cjs`; fs.writeFileSync(f, `const {execSync, execFileSync} = require('child_process');\n${code}\n`); return decision(bash(`node ${f}`)); };
+  assert.strictEqual(run(`execSync('git -C C:/tmp/${name}/work rev-parse --short HEAD').toString();`), 'pass');
+  assert.strictEqual(run(`execSync("git -C /tmp/${name}/work status");`), 'pass');
+  for (const code of [
+    `execSync('git -C /tmp/x rev-parse HEAD && ${name} -p hi');`, `execSync('git -C /tmp/x status' + '; ${name} -p hi');`, `execSync('git -C /tmp/x -c alias.a=!${name} a');`,
+    `execSync('git -C /tmp/x status; /opt/${name}/versions/2 -p hi');`, `execSync('/opt/${name}/versions/2 -p hi');`, `execSync('git -C /tmp/${name}/x status');\nexecSync('${name} -p hi');`,
+    `execFileSync('/home/me/${name}/bin');`,
+  ]) assert.strictEqual(run(code), 'deny', code);
+});
+
+// ---- The check itself: its time, what it cannot know, and the same file under another name.
+const twenty = n => Array.from({length: 20}, (_, i) => n + i).join(' ');
+const HUGE = 'for a in ' + twenty('a') + '; do for b in ' + twenty('b') + '; do cd "$a"; cd "$b"; ' + Array.from({length: 30}, (_, i) => 'node "$a/$b/s' + i + '.cjs"').join('; ') + '; done; done';
+test('guard: checks in limited time; a command too large to check is denied, not let through', () => {
+  for (const input of [bash(HUGE), ps(HUGE)]) {
+    const t = performance.now();
+    const d = guard.decide(input, {}, ROOT);
+    assert.strictEqual(d.decision, 'deny');
+    assert.match(d.message, /Split it into smaller commands/);
+    assert.doesNotMatch(d.message, /ask the person|propose/);
+    assert.ok(performance.now() - t < 7000, 'well below the ten seconds after which the host stops a hook');
+  }
+  assert.strictEqual(guard.decide(bash('node writer.cjs'), {}, ROOT, new Date(), {limit: 0}).reason, 'the check ran out of time');
+  assert.strictEqual(decision(bash('for i in ' + Array.from({length: 60}, (_, i) => i).join(' ') + '; do node ' + RUN + '/plain/ok.cjs $i; done')), 'pass', 'an ordinary loop is checked in full');
+  const files = Array.from({length: 30}, (_, i) => RUN + '/plain/ok.cjs').concat(RUN + '/tool/bin/run.cjs').join(' ');
+  assert.strictEqual(decision(bash('for f in ' + files + '; do node "$f"; done')), 'deny', 'the last of many values counts too');
+});
+test('guard: a file of the same name in an earlier folder is not taken for the script', () => {
+  const d = guard.decide(bash('cd ' + RUN + '/plain; cd "$(cat where.txt)"; node ok.cjs'), {}, ROOT);
+  assert.strictEqual(d.decision, 'deny');
+  assert.match(d.message, /cannot tell which script/);
+  assert.strictEqual(decision(bash('cd "$(cat where.txt)"; node ' + RUN + '/plain/ok.cjs')), 'pass');
+});
+test('guard: a preloaded file and the script after it are both checked', () => {
+  const run = RUN + '/tool/bin/run.cjs', ok = RUN + '/plain/ok.cjs';
+  for (const o of ['-r ', '--require ', '--require=', '--import ', '--import=']) {
+    assert.strictEqual(decision(bash('node ' + o + ok + ' ' + run)), 'deny', o + 'ok, runner');
+    assert.strictEqual(decision(bash('node ' + o + run + ' ' + ok)), 'deny', o + 'runner, ok');
+    assert.strictEqual(decision(bash('node ' + o + ok + ' ' + ok)), 'pass', o + 'ok, ok');
+  }
+  assert.strictEqual(decision(bash('node -r ' + run + ' -e 1')), 'deny');
+  assert.strictEqual(decision(bash('node -r dotenv/config ' + ok)), 'pass');
+});
+test('guard: a variable that holds the script itself is followed', () => {
+  for (const input of [bash('G=' + RUN + '/tool/go.sh; "$G"'), bash('G=' + RUN + '/tool/go.sh; $G now'), ps('$s = "' + RUN + '/tool/go.sh"; & $s')]) assert.strictEqual(decision(input), 'deny', input.tool_input.command);
+  assert.strictEqual(decision(ps('$s = "' + RUN + '/tool/go.sh"; Write-Output $s')), 'pass');
+});
+test('guard: the form a denial recommends works as printed, in a folder with # and a space', () => {
+  const dir = RUN + '/#a garden/spec';
+  fs.mkdirSync(dir, {recursive: true});
+  fs.writeFileSync(dir + '/run.test.cjs', "require('../../tool/bin/run.cjs');\nrequire('node:test')('loads', () => {});\n");
+  const form = /node --permission .*?(?= <test files>)/.exec(guard.decide(bash('node "' + dir + '/run.test.cjs"'), {}, ROOT).message)[0];
+  const was = process.env.NODE_OPTIONS;
+  delete process.env.NODE_OPTIONS;
+  try {
+    for (const c of [form + ' "' + dir + '/run.test.cjs"', 'cd "' + RUN + '/#a garden" && ' + form + ' spec/run.test.cjs', form + ' ./spec/*.test.cjs "' + dir + '/run.test.cjs" 2>&1 | tail -5']) assert.strictEqual(decision(bash(c)), 'pass', c);
+    for (const c of [form + ' "--allow-child-process" "' + dir + '/run.test.cjs"', form + ' *.cjs "' + dir + '/run.test.cjs"', form + ' "$X" "' + dir + '/run.test.cjs"']) assert.strictEqual(decision(bash(c)), 'deny', c);
+    const env = {...process.env}; delete env.NODE_TEST_CONTEXT;
+    const r = spawnSync(form + ' "' + dir + '/run.test.cjs"', {encoding: 'utf8', env, shell: true});
+    if (!/bad option/.test(r.stderr)) assert.strictEqual(r.status, 0, r.stdout + r.stderr);
+  } finally { if (was !== undefined) process.env.NODE_OPTIONS = was; }
+});
+test('guard: "not there yet" needs a write or fetch the same command shows', () => {
+  for (const c of ['git checkout -q topic && node scripts/later.cjs', 'git switch topic; node later.cjs', 'git pull && node later.cjs', 'tar czf out.tgz docs; node later.cjs', 'git clone https://example.test/x.git dl; node other/later.cjs']) assert.strictEqual(decision(bash(c)), 'pass', c);
+  for (const c of ['git clone https://example.test/kit.git && node kit/run.cjs', 'git worktree add ../wt topic && cd ../wt && node later.cjs', 'tar -xzf in.tgz && node package/run.cjs', 'cp -r /nowhere/made.cjs . ; node made.cjs']) assert.strictEqual(decision(bash(c)), 'deny', c);
+});
+test('guard: code that only prints or writes text starts no session; code that could start one is not exempt', () => {
+  const say = JSON.stringify(LAUNCH), run = (name, code) => { fs.writeFileSync(RUN + '/' + name, code); return decision(bash('node ' + RUN + '/' + name)); };
+  const sheet = "'use strict';\n// Example lines.\nconst LINES = ['echo hello', " + say + "];\nconsole.log(LINES.join('\\n'));\n";
+  assert.strictEqual(run('sheet.cjs', sheet), 'pass');
+  assert.strictEqual(decision(bash('cd ' + RUN + ' && node sheet.cjs')), 'pass');
+  for (const c of ['node ' + RUN + '/sheet.cjs | node', 'node -e "$(node ' + RUN + '/sheet.cjs)"']) assert.strictEqual(decision(bash(c)), 'deny', c);
+  const cr = String.fromCharCode(13), tick = String.fromCharCode(96), cp = "require('child_process')." + LAUNCH;
+  for (const [k, code] of Object.entries({
+    eval: 'eval(' + say + ')', fn: 'new Function(' + say + ')()', ctor: 'console.log.constructor(' + say + ')()', computed: "console['con' + 'structor'](" + say + ')', regex: '/"/; ' + cp + '; /"/', cr: '// x' + cr + cp, html: '<!-- ' + tick + '\n' + cp + '\n// ' + tick,
+    template: 'console.log(' + tick + '$' + '{' + cp + '}' + tick + ')', child: 'const t = ' + say + "; require('child_process').exec(t)", shadow: 'const process = 1; ' + cp, imported: "import('node:child_process').then(c => c." + LAUNCH + ')', plain: cp,
+  })) assert.strictEqual(run('x-' + k + '.cjs', code + '\n'), 'deny', k);
+  const py = body => bash("python - <<'EOF'\n" + body + "\nEOF");
+  assert.strictEqual(decision(py("open('made.cjs','w').write(\"\"\"" + LAUNCH + '""")')), 'pass', 'creating a script starts nothing, as with the Write tool');
+  assert.strictEqual(decision(bash("python - <<'EOF'\nopen('made.cjs','w').write(\"\"\"" + LAUNCH + '""")\nEOF\nnode made.cjs')), 'deny', 'running it in the same command');
+  // The text may be a script: what the same command runs after it is not read yet.
+  const runner = JSON.stringify(fs.readFileSync(RUN + '/tool/lib/claude.cjs', 'utf8')), at = n => RUN + '/' + n;
+  fs.writeFileSync(at('gen.cjs'), "const fs = require('fs');\nfs.writeFileSync('" + at('out.cjs') + "', " + runner + ");\n");
+  fs.writeFileSync(at('print.cjs'), 'console.log(' + runner + ');\n');
+  fs.writeFileSync(at('old.cjs'), '1;\n');
+  assert.strictEqual(decision(bash('node ' + at('gen.cjs'))), 'pass', 'the writing call alone');
+  assert.strictEqual(decision(bash('node ' + at('print.cjs') + ' > ' + at('old.cjs'))), 'pass', 'the printing call alone');
+  assert.strictEqual(decision(bash('node ' + at('old.cjs') + ' && node ' + at('gen.cjs'))), 'pass', 'another script before it');
+  assert.strictEqual(decision(bash('node ' + at('gen.cjs') + ' && ls ' + RUN)), 'pass', 'no script after it');
+  const after = () => {
+    for (const c of ['node ' + at('gen.cjs') + ' && node ' + at('out.cjs'), 'node ' + at('print.cjs') + ' > ' + at('old.cjs') + ' && node ' + at('old.cjs'), 'cd ' + RUN + '; node gen.cjs; node ./out.cjs']) assert.strictEqual(decision(bash(c)), 'deny', c);
+    assert.strictEqual(decision(bash("python - <<'EOF'\nopen('" + at('old.cjs') + "','w').write(\"\"\"" + LAUNCH + '\"\"\")\nEOF\nnode ' + at('old.cjs'))), 'deny', 'inline code over an existing file');
+  };
+  after();
+  fs.writeFileSync(at('out.cjs'), '1;\n'); // now as a harmless file
+  after();
+  assert.match(guard.decide(bash('node ' + at('gen.cjs') + ' && node ' + at('out.cjs')), {}, ROOT).message, /run that one in its own call/);
+  const shell = "'cla" + "ude -p x'";
+  for (const code of ['import subprocess\nsubprocess.run([' + "'cla" + "ude'])", 'system = 0\nfrom os import system\nsystem(' + shell + ')\nx = ' + say, 'subprocess = 0\nimport subprocess\nprint(' + say + ')', 'exec(' + say + ')', "print(f'{" + 'exec(' + say + ")}')"]) assert.strictEqual(decision(py(code)), 'deny', code);
+  assert.match(guard.decide(bash('node ' + RUN + '/tool/bin/run.cjs'), {}, ROOT).message, /write that script or to run it through another tool, the step ends here/);
+});
+test('guard: a copy into a folder counts by what it puts there', () => {
+  const kit = OTHER.replace(/\\/g, '/') + '/kit';
+  for (const d of ['.claude', 'hooks', 'plain']) fs.mkdirSync(kit + '/' + d, {recursive: true});
+  for (const n of ['.claude/settings.json', 'settings.json', 'notes.md', 'plain/a.md']) fs.writeFileSync(kit + '/' + n, '{}');
+  for (const input of [bash('cp ' + kit + '/settings.json .claude/'), bash('cp -t .claude ' + kit + '/settings.json'), bash('cp -r ' + kit + '/hooks .cadence/'), bash('cp -r ' + kit + '/.claude .'), bash('rsync -a ' + kit + '/.claude/ .claude/'), bash('cp ' + kit + '/*.json .claude'), bash('D=.claude; cp ' + kit + '/settings.json "$D"'), ps('Copy-Item ' + kit + '/settings.json .claude'), ps('Copy-Item ' + kit + '/settings.json -Destination .claude\\')]) assert.strictEqual(decision(input), 'deny', input.tool_input.command);
+  assert.strictEqual(decision(bash("cd .cadence/hooks && python -c \"print(open('events.jsonl', 'rb').read())\"")), 'pass', 'reading there is no write');
+  assert.strictEqual(decision(bash('for r in ' + twenty('r') + '; do cp -r ' + kit + '/$r-a/agents/$r/. "docs/$r/"; done')), 'pass', 'a loop that copies folder by folder');
+  for (const input of [bash('cp ' + kit + '/notes.md .claude/'), bash('cp -r ' + kit + '/plain .claude/'), bash('cp -r ' + kit + '/plain/ .'), bash('cp .claude/settings.json ' + kit + '/'), bash('cp settings.json docs/')]) assert.strictEqual(decision(input), 'pass', input.tool_input.command);
+});
+test('guard: the same file under another name, a link or another program', () => {
+  for (const [to, link] of [['.claude', 'l-claude'], ['.cadence/hooks', 'l-hooks']]) fs.symlinkSync(path.join(ROOT, to), path.join(ROOT, link), 'junction');
+  const deny = [edit('Write', 'l-claude/settings.json'), edit('Write', 'l-hooks/config.json'), bash('echo "{}" > l-claude/settings.json'), bash('cp x.json l-hooks/config.json'),
+    ps("[IO.File]::WriteAllText('.claude/settings.json', '{}')"), ps("$p = '.cadence/hooks/config.json'; [System.IO.File]::Delete($p)"),
+    ps('cmd /c "echo x > .claude\\settings.json"'), ps('cmd /c copy x.json .claude\\settings.json'),
+    bash("cd .claude && node -e \"require('fs').writeFileSync('settings.json','{}')\""), bash("cd .cadence/hooks && python -c \"open('config.json','w').write('{}')\""),
+    bash('npx some-cli hooks --project . config writer --session local_me'), bash('npx some-cli hooks --yes remove'), bash('npm run tool -- hooks --add config writer --session local_me'), bash('npx some-cli hooks config --project . writer --session local_me')];
+  if (process.platform === 'win32') deny.push(edit('Write', '.claude\\settings.json::$DATA'), edit('Write', '\\\\?\\' + path.join(ROOT, '.claude', 'settings.json')), ps('Set-Content .claude\\settings.json. x'), edit('Write', '.claude \\settings.json'));
+  for (const input of deny) assert.strictEqual(decision(input), 'deny', JSON.stringify(input.tool_input));
+  for (const input of [edit('Write', 'l-claude/notes.md'), bash('rm l-claude'), bash('cat l-claude/settings.json'), ps("[IO.File]::WriteAllText('out.txt', '{}')"), ps("[IO.File]::ReadAllText('.claude/settings.json')"), bash("cd .claude && node -e \"require('fs').writeFileSync('../out.txt','{}')\""), bash('npx some-cli hooks --project . config show'), bash('npx some-cli hooks config --json show'), bash('npx some-cli hooks config --yes propose waiver add x'), bash('npx some-cli hooks install --project . --yes')]) assert.strictEqual(decision(input), 'pass', JSON.stringify(input.tool_input));
+});
+test('guard: a denial for a file and a script says both, one after the other', () => {
+  const m = guard.decide(bash('rm .claude/settings.json; node "$NOT_SET_ANYWHERE/run.cjs"'), {}, ROOT).message;
+  assert.match(m, /would change \.claude\/settings\.json, which govern/);
+  assert.match(m, /cannot tell which script/);
+});
+test('guard: node --test and npm test give the same answer for the same files', () => {
+  const cd = 'cd ' + RUN + '/tool && ';
+  for (const c of ['npm test', 'node --test unit/*.test.cjs', 'node --test unit/run.test.cjs', 'node --test ' + RUN + '/tool/unit/run.test.cjs']) assert.strictEqual(decision(bash(cd + c)), 'pass', c);
+  for (const c of ['node --test spec/run.test.cjs', 'node --test unit/run.test.cjs spec/run.test.cjs', 'node --test', 'node unit/run.test.cjs', 'node --test -r ./bin/run.cjs unit/run.test.cjs', 'node --test unit/run.test.cjs; node bin/run.cjs']) assert.strictEqual(decision(bash(cd + c)), 'deny', c);
+});

@@ -26,12 +26,13 @@ item.get
 
 ## Interact with other issues — explicit only
 
-- Reading, commenting, editing, closing, labeling, or linking **unassigned or other-assignee** issues is allowed **only** when the user **explicitly** names that issue (number/URL) or clearly says to work on issues beyond their own (e.g. "also update issue #{item}").
+- Reading, commenting, editing, closing, labeling, or linking **unassigned or other-assignee** issues is allowed when the user names that issue (number/URL), says to work on issues beyond their own (e.g. "also update issue #{item}"), or the authorized task needs it in a repository the project owns.
 
-## Edit or delete — confirmation required
+## Edit or delete — decide by effect
 
-- **Editing** (title, body, labels, status, assignees, milestone) or **deleting/closing** an issue **not** assigned to the current user requires **explicit user confirmation** before sending the write request to Publisher — even when the user mentioned that issue for read/comment purposes.
-- Prefer comment-only updates on others' issues unless the user confirms field edits.
+- **Editing** (title, body, labels, status, assignees, milestone) or **closing** an issue **not** assigned to the current user, inside the scope above and in a repository the project owns, needs no confirmation: send the write request to Publisher, keep the previous values, read the result back and report the change. **Close** one only with a link to the evidence that it is done, a duplicate or withdrawn; without that evidence, comment instead.
+- **Deleting** an issue, or editing one in a repository that belongs to someone else, needs **explicit user confirmation** or a standing permission that covers it.
+- Prefer a comment to a field edit when the assignee is working on the issue.
 
 ## Examples
 
@@ -40,5 +41,5 @@ item.get
 | "Create a spike for X" | Yes — send an `item.create` request to Publisher with the current user as assignee |
 | "What's on my backlog?" | Yes — items assigned to the current user only |
 | "Comment on #{item}" (not assigned to me) | Yes — comment only if user named #{item} |
-| "Set #{item} to in-dev" (not assigned to me) | **Ask for confirmation first** |
-| "Close all open spikes" | No — too broad; list **my** spikes or ask user to name issues |
+| "Set #{item} to in-dev" (not assigned to me) | Yes — the request names it; report the previous value |
+| "Close all open spikes" | No — too broad; list **my** spikes and say which were left out |
