@@ -113,7 +113,8 @@ resource identities still require reconciliation. Never infer the implementation
 repository solely from the location of the issue.
 
 Past successful work in one repository, with no contradicting source, is enough to
-save a project-scoped route: record the evidence and report it. It does not select a
+save a project-scoped route: record the evidence, read the first item back through the
+route and report it. When the readback fails, restore the previous value. It does not select a
 permanent default. Reuse the route; revisit it only for a new conflict, changed scope or
 an explicit request to reconsider. No numeric
 confidence score, execution counter or additional history cache is required.

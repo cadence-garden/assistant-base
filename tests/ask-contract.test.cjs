@@ -55,3 +55,10 @@ test('the question rules stay inside the module budget, which a composed garden 
   const bytes = fs.statSync(path.join(root, 'instructions/human-questions.md')).size;
   assert.ok(bytes <= limit, `${bytes} > ${limit}`);
 });
+
+test('fewer questions never mean fewer checks', () => {
+  const read = p => fs.readFileSync(path.join(root, p), 'utf8').replace(/\s+/g, ' ');
+  assert.match(read('instructions/assistant-core.md'), /only for its checks/);
+  assert.match(read('instructions/human-questions.md'), /A check is never skipped/);
+  assert.match(read('cadence-patterns/patterns/17-declared-authority.md'), /name the check that shows the result is right/);
+});

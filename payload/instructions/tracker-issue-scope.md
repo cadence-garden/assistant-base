@@ -30,7 +30,7 @@ item.get
 
 ## Edit or delete — decide by effect
 
-- **Editing** (title, body, labels, status, assignees, milestone) or **closing** an issue **not** assigned to the current user, inside the scope above and in a repository the project owns, needs no confirmation: send the write request to Publisher, keep the previous values and report the change.
+- **Editing** (title, body, labels, status, assignees, milestone) or **closing** an issue **not** assigned to the current user, inside the scope above and in a repository the project owns, needs no confirmation: send the write request to Publisher, keep the previous values, read the result back and report the change. **Close** one only with a link to the evidence that it is done, a duplicate or withdrawn; without that evidence, comment instead.
 - **Deleting** an issue, or editing one in a repository that belongs to someone else, needs **explicit user confirmation** or a standing permission that covers it.
 - Prefer a comment to a field edit when the assignee is working on the issue.
 

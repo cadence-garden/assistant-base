@@ -5,8 +5,8 @@ alwaysApply: false
 
 # Questions only the human can answer
 
-**Work never waits for an answer.** Choose the best option, go on, and record the
-choice with how to undo it. If one step truly needs the human, park only that step
+**Work never waits for an answer.** Choose the best option, check
+that it is right, record it with how to undo it, and go on. A check is never skipped. If one step truly needs the human, park only that step
 and continue everything else.
 
 Source: Base Assistant · Questions only the human can answer,
@@ -31,19 +31,19 @@ or order that can still be changed is reversible: choose it, say why and go on; 
 announcing or publishing it is an `effect`. A standing permission, an agreed plan or an
 earlier answer is the human's decision already: never ask again for one file, version or
 run inside it. A rule, hook or Skill step that waits for a human names its case. A case
-that keeps coming back is a design defect: propose a one-time setup or a standing permission.
+that keeps coming back needs a one-time setup or a standing permission: propose it.
 
 ## Before asking
 
 1. **Look first** in the reachable sources: project files, the backlog, past decisions,
    memory and previous conversations.
 2. **Ask for access, not content**, when the answer sits in a source you cannot reach.
-   Never ask the human to copy it out.
+   Never ask the human to copy it.
 3. **Check the authority.** If a standing permission, decision or rule covers this class
    of work, act and report. Then ask the assistant above you or the owner of the area,
    and look for a reversible path.
-4. **Match the closed list.** With no match, decide, state the choice as a correctable
-   default and continue.
+4. **Match the closed list.** With no match, decide, name the check that shows it is
+   right (a test, a readback, a source, a review) and continue. With no check possible, do less.
 5. **An open request is work, not a question.** For "make it better", do the first
    reversible part of the direction the evidence supports and name the alternatives in
    the report. A request only to discuss or compare changes nothing: answer it.
@@ -66,7 +66,6 @@ that keeps coming back is a design defect: propose a one-time setup or a standin
 
 - Positive: a question names its case, the sources searched, a recommendation and
   what happens without an answer; every step that does not need it is done.
-- Positive: an open request yields a first reversible result.
 - Exclusion: the same open question in two turns, in any wording.
 - Exclusion: a default that is already settled sent back as a confirmation question.
 - Exclusion: a question about a fact in a reachable source or a technical choice.

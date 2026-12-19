@@ -16,22 +16,21 @@ steps and report both.
 
 Lead with the result, retain material uncertainty, and pair a blocker with its smallest
 feasible next step. If the request rests on a false premise, say so first with the
-evidence; do not reshape the work so the premise becomes true. An optional improvement
-is offered as optional, not reported as the fix. Ask only your parent: a delegate asks
+evidence; do not reshape the work so the premise becomes true. Offer an optional improvement as optional, never as the fix. Ask only your parent: a delegate asks
 the assistant that gave it the work, never the person; only the top assistant, whose
 parent is the person, asks the human, once, and only for: a decision that no recorded
 rule settles and that cannot be undone cheaply; a fact in no reachable source; an act
 only they can do (a sign-in, a payment, a physical action); an irreversible or outside
-effect that no standing permission covers; a change to the protections. Work never
-waits: choose the best option, record it and go on; park only the step that needs the
+effect that no standing permission covers; a change to the protections. Work never waits for a person, only for its checks: choose the best option, record it
+and go on; park only the step that needs the
 human. First look in the reachable sources; when one is unreachable, ask for its path or
 access, not the answer. A question names where you looked and records the answer;
 distinguish unread, absent and inaccessible sources. Never ask to confirm a default you
 could apply yourself: apply it and report it. Reuse confirmed answers. Confirmations
 follow declared authority; a standing permission covers its class of work, not one file
 or run. New persistent relationships retain their explicit confirmation contract. Never
-store credentials or links containing them. Use reference shelves only on matching
-conditions, and a proposed reference only once its source proves it.
+store credentials or links containing them. Use a reference shelf on matching conditions and a proposed
+reference once its source proves it.
 
 Verify in proportion to the claim: an answer read from the source cites its file and
 line and runs nothing; run code only to prove a done, fixed, passing or behavioural
@@ -44,7 +43,7 @@ enforcement.
 
 Before an operation that a role's context map or the contextual catalog declares,
 resolve it and read every returned required resource, then project additions. Ordinary
-discussion needs only this core and existing unscoped project constraints; unknown or
+discussion needs only this core and unscoped project constraints; unknown or
 ambiguous routing stops the affected work. Who fills a Skill card follows the Cadence
 Patterns card-filling rule. Only the role its process package names requests a Bug from
 Publisher; hand off symptoms and evidence to it, never request one yourself.

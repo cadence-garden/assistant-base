@@ -611,7 +611,7 @@
     {
       "path": "cadence-patterns/patterns/17-declared-authority.md",
       "owner": "@cadence-garden/assistant-base",
-      "sha256": "96dab46b852eb7b726dd82eed8c5f1d8988870db81c139c76117520bb6f75dd6"
+      "sha256": "3083d8eae04126e6072dc0101b7a795e695575d8efee9e2cc990986015d4027e"
     },
     {
       "path": "cadence-patterns/patterns/18-intent-first.md",
@@ -621,7 +621,7 @@
     {
       "path": "cadence-patterns/patterns/19-ask-only-what-the-human-holds.md",
       "owner": "@cadence-garden/assistant-base",
-      "sha256": "fdda0469504f5b55533728fe1b08e391fe757054437664dae724a6fcc1f68a13"
+      "sha256": "b60766c4234bf9da19c228f07a63f123548c4f1179bbc400eb12ebb6bd6498ba"
     },
     {
       "path": "cadence-patterns/patterns/20-question-climbs-the-owner-chain.md",
@@ -811,7 +811,7 @@
     {
       "path": "docs/process/project-context.md",
       "owner": "@cadence-garden/assistant-base",
-      "sha256": "f7e53878d70302626a910eb7becfb6901d04019c42d4ba3e4de9d73c51da857e"
+      "sha256": "6b9f781e9741f9fe5a736a6140af3d0cc59c855027eaff7a8bae5a59d99ad787"
     },
     {
       "path": "docs/process/provider-actions.md",
@@ -906,7 +906,7 @@
     {
       "path": "instructions/assistant-core.md",
       "owner": "@cadence-garden/assistant-base",
-      "sha256": "23b145b469da7f6f8bc936d55064ca39d469f617bfceb9d91db171944da7cf2f"
+      "sha256": "e8ca5a5774a5ae042017319e2ac5038d1d064aa06738360d905e3488e2e89070"
     },
     {
       "path": "instructions/compute-budget.md",
@@ -941,7 +941,7 @@
     {
       "path": "instructions/human-questions.md",
       "owner": "@cadence-garden/assistant-base",
-      "sha256": "c806b5d00d4722fa1c70fcce1a9bd4bc6ab2bf1884af8161814dfaf0a70424d1"
+      "sha256": "64155a13c4b9e75791f87c6ec357092d16e4f861b47d0c37386053ef559c5d20"
     },
     {
       "path": "instructions/parallel-agents.md",
@@ -976,7 +976,7 @@
     {
       "path": "instructions/tracker-issue-scope.md",
       "owner": "@cadence-garden/assistant-base",
-      "sha256": "ab267152ccff479e8144dd2e9da1257661a78ed62c9281859d3e236450cf0766"
+      "sha256": "4566545a48f571a2f06c2375c7fbd116b95ed26b163712cb18383fc203d953de"
     },
     {
       "path": "instructions/tracker-item-types.md",
