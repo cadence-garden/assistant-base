@@ -23,9 +23,9 @@ Links only; each owned element describes itself — [pattern 5](../patterns/05-d
 - With confirmation: `<actions prepared and held>` · confirmer: `<role>`
 - Never: `<actions outside its role, optional>`
 
-Anything not listed requires confirmation — [declared authority](../patterns/17-declared-authority.md).
+Anything not listed is decided by its effect: taken and recorded, or held — [declared authority](../patterns/17-declared-authority.md).
 
-**Questions to the human:** `<what this Assistant may ask a human for: preferences, decisions, facts in no reachable source, paths or access>` — [ask only what the human holds](../patterns/19-ask-only-what-the-human-holds.md).
+**Questions to the human:** `<what this Assistant may ask a human for, from the closed list: unsettled decision with no cheap undo, fact in no reachable source, act only the human can do (sign-in, payment, physical action), irreversible or outside effect with no standing permission, change to a protection>` — [ask only what the human holds](../patterns/19-ask-only-what-the-human-holds.md).
 
 ## State
 - Decisions, progress and stop point are recorded at: `<item, result or state record>` — [state outside the conversation](../patterns/16-state-outside-the-conversation.md).

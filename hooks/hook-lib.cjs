@@ -27,8 +27,36 @@ function projectRoot(env = process.env, argv = process.argv) {
 }
 const hooksDir = (env = process.env) => path.join(projectRoot(env), '.cadence', 'hooks');
 
+// The hook config as an object; {} when there is none. A file that exists and cannot be read is never
+// an empty config: it throws. Windows PowerShell saves UTF-8 with a byte order mark, or UTF-16: both are
+// read. A file that another process is writing just now is read again a moment later.
+function readConfig(file) {
+  for (let k = 0; ; k++) {
+    try {
+      const b = fs.readFileSync(file);
+      const text = b[0] === 0xff && b[1] === 0xfe ? b.toString('utf16le') : b[0] === 0xfe && b[1] === 0xff ? Buffer.from(b.subarray(0, b.length & ~1)).swap16().toString('utf16le') : b.toString('utf8');
+      const cfg = JSON.parse(text.replace(/^\uFEFF/, ''));
+      if (!cfg || typeof cfg !== 'object' || Array.isArray(cfg)) throw new Error('it is not a JSON object');
+      return cfg;
+    } catch (e) {
+      if (e.code === 'ENOENT') return {};
+      if (k === 2) throw new Error(`the hook config ${file} cannot be read (${e.code || e.message.replace(/["'`].*$/s, '').trim() || 'not JSON'})`);
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
+    }
+  }
+}
+// Written beside it and then put in its place, so that no reader and no crash meets half a file.
+function writeConfig(file, cfg) {
+  const text = JSON.stringify(cfg, null, 2) + '\n', tmp = `${file}.${process.pid}.tmp`;
+  fs.writeFileSync(tmp, text);
+  try { fs.renameSync(tmp, file); } catch { fs.writeFileSync(file, text); fs.rmSync(tmp, {force: true}); } // Windows: held open
+}
+
+// For the hooks: a damaged config gives the defaults, with the reason under DAMAGED, for a hook whose
+// protection depends on what the file says (sole-writer).
+const DAMAGED = Symbol('damaged');
 function config(env = process.env) {
-  try { return JSON.parse(fs.readFileSync(path.join(hooksDir(env), 'config.json'), 'utf8')) || {}; } catch { return {}; }
+  try { return readConfig(path.join(hooksDir(env), 'config.json')); } catch (e) { return {[DAMAGED]: e.message}; }
 }
 
 function log(hook, input, decision, reason, extra = {}, env = process.env) {
@@ -110,6 +138,39 @@ function readInput() {
   try { return JSON.parse(fs.readFileSync(0, 'utf8') || '{}'); } catch { return {}; }
 }
 
+// Hook runs of this session that the host cancelled at their time limit since the last look, from its
+// transcript. Such a run checked nothing and could log nothing itself.
+function timeouts(input) {
+  if (!input.session_id || !input.transcript_path) return [];
+  const seen = path.join(hooksDir(), 'sessions', `${String(input.session_id).replace(/[^\w-]/g, '_')}.timeouts`);
+  let fd;
+  try { fd = fs.openSync(input.transcript_path, 'r'); } catch { return []; }
+  let text, end;
+  try {
+    const size = fs.fstatSync(fd).size;
+    let from = 0; try { from = Number(fs.readFileSync(seen, 'utf8')) || 0; } catch { /* first look */ }
+    const start = Math.max(from <= size ? from : 0, size - 4 * 1024 * 1024);
+    const buf = Buffer.alloc(size - start);
+    const n = fs.readSync(fd, buf, 0, buf.length, start);
+    const whole = buf.subarray(0, n).lastIndexOf(10) + 1; // an unfinished last line waits for the next look
+    text = buf.toString('utf8', 0, whole);
+    end = start + whole;
+  } finally { fs.closeSync(fd); }
+  fs.mkdirSync(path.dirname(seen), {recursive: true});
+  fs.writeFileSync(seen, String(end));
+  const out = [];
+  for (const l of text.split('\n')) {
+    if (!l.includes('"hook_cancelled"')) continue;
+    let e; try { e = JSON.parse(l); } catch { continue; }
+    const a = e.type === 'attachment' && e.attachment;
+    if (a && a.type === 'hook_cancelled' && a.timedOut) out.push({name: String(a.hookName || a.hookEvent), command: String(a.command || ''), ms: a.durationMs, at: e.timestamp || null});
+  }
+  return out;
+}
+function logTimeouts(hook, input) {
+  try { for (const t of timeouts(input)) log(hook, input, 'timed-out', `${t.name}: ${t.ms} ms, the check did not run`, {at: t.at, command: t.command}); } catch (e) { log(hook, input, 'error-open', `timeouts: ${e.message}`); }
+}
+
 // Run a hook body; on its own error allow (no output), log, exit 0.
 function run(hook, fn) {
   const input = readInput();
@@ -120,4 +181,4 @@ function run(hook, fn) {
   process.exitCode = 0;
 }
 
-module.exports = {MARKER, projectRoot, config, log, stripWrappers, markerOf, firstPrompt, delegateOf, parentName, deny, addContext, run, textOf, hooksDir};
+module.exports = {MARKER, projectRoot, config, readConfig, writeConfig, DAMAGED, log, stripWrappers, markerOf, firstPrompt, delegateOf, parentName, deny, addContext, run, textOf, hooksDir, logTimeouts};

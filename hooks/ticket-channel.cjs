@@ -36,6 +36,13 @@ const values = b => b.split('\n').flatMap(l => {
   return m ? [m[1]] : [l];
 }).map(v => v.replace(/[`*]/g, '').trim());
 const filled = b => !values(b).some(v => PLACEHOLDER.test(v));
+// The text under a heading such as "## Result of the delegated work", up to the next heading.
+const section = (body, name) => {
+  const m = new RegExp(`^#{1,4}[ \\t]*(?:${name})[^\\n]*\\n([\\s\\S]*?)(?=^#{1,4}[ \\t]|$(?![\\s\\S]))`, 'mi').exec(body);
+  return m ? m[1].replace(/[`*]/g, '').trim() : null;
+};
+// The template's own text, still in angle brackets; a bare link in them is an answer.
+const untouched = v => /^<(?!https?:)[^>]*>\.?$/i.test(v);
 
 function questionCard(body) {
   let j; try { j = JSON.parse(body); } catch { j = undefined; }
@@ -45,7 +52,7 @@ function questionCard(body) {
     return missing.length ? {ok: false, why: `question card lacks ${missing.join(', ')}`} : {ok: true, kind: 'question card'};
   }
   // Titled "Question card", or opening with its Question field.
-  if (!/^question card\b|^question\s*:/i.test(firstLine(body))) return null;
+  if (!/^question (?:escalation )?card\b|^question\s*:/i.test(firstLine(body))) return null;
   const missing = [['Question', 'Question'], ['sources_checked', 'sources[_ ]checked']].filter(([, re]) => !field(body, re) && !inline(body, re)).map(([n]) => n);
   return missing.length ? {ok: false, why: `question card lacks ${missing.join(', ')}`} : {ok: true, kind: 'question card'};
 }
@@ -74,7 +81,9 @@ function check(body) {
   if (/^request card\b/i.test(head) || /^#{1,3}\s*Request card\b/mi.test(b)) return requestCard(b);
   if (/^callback\b/i.test(head) || /^#{1,3}\s*Callback\b/m.test(b)) {
     if (!filled(b)) return {ok: false, why: 'the Callback still has a field whose value is the you-fill placeholder'};
-    if (!field(b, 'Result[^|:]*|Outcome[^|:]*') && !inline(b, 'Result[^|:\\n]{0,40}|Outcome[^|:\\n]{0,40}')) return {ok: false, why: 'the Callback has no Result or Outcome field'};
+    const under = ['Result', 'Outcome'].map(n => section(b, n)).filter(v => v !== null);
+    if (under.some(untouched)) return {ok: false, why: 'the Callback still has the template text under Result or Outcome'};
+    if (!under.some(Boolean) && !field(b, 'Result[^|:]*|Outcome[^|:]*') && !inline(b, 'Result[^|:\\n]{0,40}|Outcome[^|:\\n]{0,40}')) return {ok: false, why: 'the Callback has no Result or Outcome field'};
     return {ok: true, kind: 'callback'};
   }
   return {ok: false, why: 'the message is neither a Request card, a filled Callback nor a question card'};
