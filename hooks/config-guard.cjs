@@ -286,7 +286,8 @@ function onlyText(code, lang) {
   }
   return true;
 }
-// The same for a whole command: nothing in it may hand the printed text on to another program.
+// The same for a whole command: nothing in it may hand the printed text on to another program. A script
+// that the command runs afterwards ends the exemption too (scriptRuns): it may be the written file.
 const handsOn = command => /\||\$\(|`|<\(|\beval\b/.test(plain(command));
 const textOnly = (code, lang, command) => !handsOn(command) && onlyText(code, lang);
 // A call that starts a process whose program is the claude CLI (by name or the host's path to it), or
@@ -494,6 +495,8 @@ function scriptRuns(command, mode, cwd, root, now, nest = {depth: 0, seen: new S
   const copies = new Map(); // destination -> sources: to itself, and to/<name> when it is a folder
   const copy = (from, to) => { for (const base of [to, path.join(to, path.basename(from))]) copies.set(base, (copies.get(base) || new Set()).add(from)); };
   const makers = []; // (name, path) => did an earlier part of this command visibly write or fetch it
+  const texts = []; // [scripts run so far, what it was, via]: let through only because it is text
+  let ran = 0;
   const once = k => !nest.seen.has(k) && !!nest.seen.add(k);
   const exists = f => { try { return fs.statSync(f).isFile(); } catch { return false; } };
   const made = full => {
@@ -526,12 +529,19 @@ function scriptRuns(command, mode, cwd, root, now, nest = {depth: 0, seen: new S
     }
     if (!c.p) continue;
     if (nest.depth) { const launch = claudeLaunch(c); if (launch && nest.npm) add('a new model session (the claude CLI)', launch); }
-    const script = scriptOf(c, at, look, made, command, nest.depth > 0);
+    const script = scriptOf(c, at, look, made, command, nest.depth > 0), packaged = packageScripts(c, at);
+    if (script.files.length || script.open || script.missing || packaged.length) ran++;
     const via = c.p + ' ' + (script.word || '');
     const code = file => (given.get(file) || []).concat(readScript(cwd, file) || []);
     for (const file of script.files) if (SCRIPT_FILE.test(file)) for (const t of code(file)) for (const l of codeTargets(t, c.cwd || cwd, root)) add(l, via);
     const shell = SCRIPT_SHELLS.has(c.p);
     const bad = script.files.length ? unapprovedLaunchers(script.files, now, given, shell, nest.depth ? null : command) : [];
+    if (!nest.depth) {
+      for (const f of unapprovedLaunchers(script.files, now, given, shell)) if (!bad.some(b => b.path === f.path && b.code === f.code)) texts.push([ran, via + ': ' + path.basename(f.path)]);
+      const flag = (INLINE[c.p] || []).length ? c.args.findIndex(a => INLINE[c.p].includes(a)) : -1;
+      const typed = !INLINE[c.p] ? [] : flag >= 0 ? [c.args[flag + 1] || ''] : plainArgs.length ? [] : c.bodies || [];
+      if (typed.some(startsClaude)) texts.push([ran, `${c.p} ${flag >= 0 ? c.args[flag] : 'stdin'}`]);
+    }
     const usual = script.tests && !preloaded(c) && script.files.every(packageTest);
     if (bad.length && !usual && !(nest.depth === 0 && sealed(command, scriptClosure(script.files, given)))) for (const f of bad) add(SESSION, via + ': ' + path.basename(f.path) + ' sha256 ' + sha256(f.code));
     // What a shell script or a package.json script runs. Their own unknown paths and test runs are
@@ -539,7 +549,7 @@ function scriptRuns(command, mode, cwd, root, now, nest = {depth: 0, seen: new S
     for (const file of script.files) if ((SHELL_FILE.test(file) || shell) && once(file)) for (const t of code(file)) {
       for (const x of scriptRuns(ownFolder(t, path.dirname(file).replace(/\\/g, '/')), /\.psm?1$/i.test(file) ? 'pwsh' : 'bash', at.now[0], root, now, {depth: nest.depth + 1, seen: nest.seen})) if (x.label !== UNREAD && x.label !== UNSEEN) add(x.label, via + ' > ' + x.via);
     }
-    for (const p of packageScripts(c, at).filter(p => once(p.dir + '|' + p.name))) for (const x of scriptRuns(p.text, 'bash', p.dir, root, now, {depth: nest.depth + 1, seen: nest.seen, npm: true})) if (x.label !== UNREAD && x.label !== UNSEEN) add(x.label, c.p + ' ' + p.name + ' > ' + x.via);
+    for (const p of packaged.filter(p => once(p.dir + '|' + p.name))) for (const x of scriptRuns(p.text, 'bash', p.dir, root, now, {depth: nest.depth + 1, seen: nest.seen, npm: true})) if (x.label !== UNREAD && x.label !== UNSEEN) add(x.label, c.p + ' ' + p.name + ' > ' + x.via);
     if (script.open) add(UNREAD, via);
     else if (script.missing && makers.some(m => m(path.basename((script.word || '').split(' ')[0]), [...(c.cds || []), script.word].join('/').split(/[\\/ ]+/)))) add(UNSEEN, via);
     // Does this command write files in a way the guard cannot read? Asked for a script run after it.
@@ -552,6 +562,7 @@ function scriptRuns(command, mode, cwd, root, now, nest = {depth: 0, seen: new S
     else if (INLINE[c.p] || ['curl', 'wget', 'invoke-webrequest', 'iwr', 'cp', 'copy-item', 'mv', 'move-item'].includes(c.p)) makers.push(n => [...c.args, ...(c.bodies || [])].some(a => a !== own && a.includes(n)));
     if ((c.redirects || []).some(r => r.out)) makers.push(n => c.redirects.some(r => r.out && r.target.includes(n)));
   }
+  for (const [n, via] of texts) if (ran > n && !out.some(x => x.label === SESSION)) add(SESSION, via + ', which this command follows with another script; run that one in its own call');
   return out;
 }
 const readScript = (cwd, file) => {

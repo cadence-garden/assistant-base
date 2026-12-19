@@ -402,6 +402,23 @@ test('guard: code that only prints or writes text starts no session; code that c
   const py = body => bash("python - <<'EOF'\n" + body + "\nEOF");
   assert.strictEqual(decision(py("open('made.cjs','w').write(\"\"\"" + LAUNCH + '""")')), 'pass', 'creating a script starts nothing, as with the Write tool');
   assert.strictEqual(decision(bash("python - <<'EOF'\nopen('made.cjs','w').write(\"\"\"" + LAUNCH + '""")\nEOF\nnode made.cjs')), 'deny', 'running it in the same command');
+  // The text may be a script: what the same command runs after it is not read yet.
+  const runner = JSON.stringify(fs.readFileSync(RUN + '/tool/lib/claude.cjs', 'utf8')), at = n => RUN + '/' + n;
+  fs.writeFileSync(at('gen.cjs'), "const fs = require('fs');\nfs.writeFileSync('" + at('out.cjs') + "', " + runner + ");\n");
+  fs.writeFileSync(at('print.cjs'), 'console.log(' + runner + ');\n');
+  fs.writeFileSync(at('old.cjs'), '1;\n');
+  assert.strictEqual(decision(bash('node ' + at('gen.cjs'))), 'pass', 'the writing call alone');
+  assert.strictEqual(decision(bash('node ' + at('print.cjs') + ' > ' + at('old.cjs'))), 'pass', 'the printing call alone');
+  assert.strictEqual(decision(bash('node ' + at('old.cjs') + ' && node ' + at('gen.cjs'))), 'pass', 'another script before it');
+  assert.strictEqual(decision(bash('node ' + at('gen.cjs') + ' && ls ' + RUN)), 'pass', 'no script after it');
+  const after = () => {
+    for (const c of ['node ' + at('gen.cjs') + ' && node ' + at('out.cjs'), 'node ' + at('print.cjs') + ' > ' + at('old.cjs') + ' && node ' + at('old.cjs'), 'cd ' + RUN + '; node gen.cjs; node ./out.cjs']) assert.strictEqual(decision(bash(c)), 'deny', c);
+    assert.strictEqual(decision(bash("python - <<'EOF'\nopen('" + at('old.cjs') + "','w').write(\"\"\"" + LAUNCH + '\"\"\")\nEOF\nnode ' + at('old.cjs'))), 'deny', 'inline code over an existing file');
+  };
+  after();
+  fs.writeFileSync(at('out.cjs'), '1;\n'); // now as a harmless file
+  after();
+  assert.match(guard.decide(bash('node ' + at('gen.cjs') + ' && node ' + at('out.cjs')), {}, ROOT).message, /run that one in its own call/);
   const shell = "'cla" + "ude -p x'";
   for (const code of ['import subprocess\nsubprocess.run([' + "'cla" + "ude'])", 'system = 0\nfrom os import system\nsystem(' + shell + ')\nx = ' + say, 'subprocess = 0\nimport subprocess\nprint(' + say + ')', 'exec(' + say + ')', "print(f'{" + 'exec(' + say + ")}')"]) assert.strictEqual(decision(py(code)), 'deny', code);
   assert.match(guard.decide(bash('node ' + RUN + '/tool/bin/run.cjs'), {}, ROOT).message, /write that script or to run it through another tool, the step ends here/);
