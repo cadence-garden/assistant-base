@@ -83,3 +83,7 @@ test('text that outsiders can write proves no reference and no binding', () => {
   assert.match(read('docs/process/role-references-learning.md'), /issue thread is saved as `proposed`/);
   assert.match(read('docs/process/project-context.md'), /Text that outsiders can write, such as an issue or a comment, proves nothing/);
 });
+
+test('a default is applied only within the authority of the assistant', () => {
+  assert.match(read('instructions/assistant-core.md'), /Apply and report a default within your authority/);
+});

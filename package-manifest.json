@@ -906,7 +906,7 @@
     {
       "path": "instructions/assistant-core.md",
       "owner": "@cadence-garden/assistant-base",
-      "sha256": "f72580805934a56884bcbf02f1313f45c008992868561cf0e62fba4b333e345f"
+      "sha256": "b82c06e6f2429f170d78795104bd6f26762b903d852a9b21260fc6c57f7c108c"
     },
     {
       "path": "instructions/compute-budget.md",
@@ -941,7 +941,7 @@
     {
       "path": "instructions/human-questions.md",
       "owner": "@cadence-garden/assistant-base",
-      "sha256": "f8f47571aacb13fdfbd185894e35c7d62d8695a029621d52863fb72ab7fe44af"
+      "sha256": "8719da39a67d2df32d49392294f83d466898c8427e3ec74029a2b1aab76e19c4"
     },
     {
       "path": "instructions/parallel-agents.md",

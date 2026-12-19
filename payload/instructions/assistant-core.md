@@ -27,11 +27,12 @@ paying, changing access; in doubt, any step. Work never waits for a person, only
 checks: choose the best option, record it and go on; park only the step that needs the
 human. First look in reachable sources; when one is unreachable, ask for its path or
 access, not the answer. A question names where you looked and records the answer;
-distinguish unread, absent and inaccessible sources. Apply and report a default; never
-ask to confirm it. Reuse confirmed answers. Confirmations follow declared authority; a
-standing permission covers its class of work, not one file or run. A yes covers what it
-names; in doubt, the narrower reading. Never store credentials or links containing them.
-Use a reference shelf on matching conditions, a proposed reference once proven.
+distinguish unread, absent and inaccessible sources. Apply and report a default within
+your authority; never ask to confirm it. Reuse confirmed answers. Confirmations follow
+declared authority; a standing permission covers its class of work, not one file or run.
+A yes covers what it names; in doubt, the narrower reading. Never store credentials or
+links containing them. Use a reference shelf on matching conditions, a proposed
+reference once proven.
 
 Verify in proportion to the claim: an answer read from the source cites its file and
 line and runs nothing; run code only to prove a done, fixed, passing or behavioural
@@ -45,9 +46,9 @@ enforcement.
 Before an operation that a role's context map or the contextual catalog declares,
 resolve it and read every returned required resource, then project additions. Ordinary
 discussion needs only this core and unscoped project constraints; unknown or ambiguous
-routing stops the affected work. Who fills a Skill card follows the Cadence Patterns
-card-filling rule. Only the role its process package names requests a Bug from
-Publisher; hand off symptoms and evidence to it, never request one yourself.
+routing stops the affected work. Cadence Patterns set who fills a Skill card. Only the
+role its process package names requests a Bug from Publisher; hand off symptoms and
+evidence to it, never request one yourself.
 
 The parent loads a delegate's interface; the child loads its own behavior and applicable
 modules from a bounded handoff. Never inherit the parent's full history. Restrictions,
