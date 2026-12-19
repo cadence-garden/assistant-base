@@ -108,6 +108,46 @@ function isViewer(c) {
 
 const positional = args => args.filter(a => !a.startsWith('-') || /^-[\\/]/.test(a));
 
+// A `node -e '<code>' <path>...` that can only read: the one program, besides the viewers, that may be
+// handed an enforcement file. Proof by a closed vocabulary, not by looking for writes: every token
+// must be known, `require` appears only as require("fs").readFileSync(, `process` only as
+// process.argv, only the listed functions are called, and nothing is reached by a computed name. One
+// unknown token, a node option, or anything in the command that could change what `node` means (a
+// function, an alias, PATH, NODE_*, a sourced file) and the call is judged as before.
+const READ_CALLS = new Set(['log', 'readFileSync', 'parse', 'stringify', 'keys', 'entries', 'values', 'map', 'filter', 'slice', 'join', 'split', 'includes', 'trim', 'String', 'Number', 'Boolean']);
+const READ_NAMES = new Set(['const', 'let', 'for', 'of', 'if', 'else', 'null', 'undefined', 'true', 'false', 'typeof', 'JSON', 'Object', 'console', 'String', 'Number', 'Boolean']);
+const READ_NEVER = new Set(['constructor', 'prototype', '__proto__', '__defineGetter__', '__defineSetter__', 'call', 'apply', 'bind']);
+const NODE_CHANGED = /\b(?:PATH|Path|NODE_\w+|BASH_ENV)\s*\+?=|\bnode\s*\(\s*\)|(?:^|[\s;&|(){}])(?:function|alias|source|eval|hash|enable|export|declare|typeset|\.)\s/;
+function readsOnly(c, command) {
+  if (c.p !== 'node' || c.mode !== 'bash' || c.args.length < 3 || NODE_CHANGED.test(String(command || ''))) return false;
+  if (!['-e', '--eval', '-p', '--print'].includes(c.args[0]) || c.args.slice(2).some(a => a.startsWith('-'))) return false;
+  // Tokens: plain strings, names, whole numbers and these marks. No template, regular expression,
+  // comment, escape or assignment to a property.
+  const tokens = [];
+  const re = /\s+|"[^"\\\n]*"|'[^'\\\n]*'|[A-Za-z_]\w*|\d+|=>|===|!==|==|!=|&&|\|\||\?\?|\?\.|[-+().,;:?!{}[\]=<>]/y;
+  const code = c.args[1];
+  while (re.lastIndex < code.length) { const m = re.exec(code); if (!m) return false; if (m[0].trim()) tokens.push(m[0]); }
+  const t = i => tokens[i] || '';
+  const name = s => /^[A-Za-z_]/.test(s);
+  const own = new Set();
+  tokens.forEach((x, i) => { if (name(x) && (['const', 'let'].includes(t(i - 1)) || t(i + 1) === '=>')) own.add(x); });
+  for (const x of own) if (READ_NAMES.has(x) || READ_CALLS.has(x) || x === 'require' || x === 'process') return false;
+  for (let i = 0; i < tokens.length; i++) {
+    const x = t(i), before = t(i - 1), after = t(i + 1);
+    if (x === '(' && !(name(before) ? READ_CALLS.has(before) || ['if', 'for', 'of', 'typeof'].includes(before) || (before === 'require' && t(i - 2) !== '.') : ['', '(', ',', '=', '=>', ';', '{', '}', '?', ':', '!', '&&', '||', '??', '+', '===', '!==', '==', '!='].includes(before))) return false;
+    if (x === '[' && !(/^\d+$/.test(after) && t(i + 2) === ']')) return false; // an index, never a computed name
+    if (x === '=' && !(name(before) && ['const', 'let'].includes(t(i - 2)))) return false;
+    if (!name(x)) continue;
+    if (READ_NEVER.has(x)) return false;
+    if (before === '.' || before === '?.') continue;
+    if (x === 'require') { if (!(after === '(' && /^["'](?:node:)?fs["']$/.test(t(i + 2)) && t(i + 3) === ')' && t(i + 4) === '.' && t(i + 5) === 'readFileSync' && t(i + 6) === '(')) return false; continue; }
+    if (x === 'process') { if (!(after === '.' && t(i + 2) === 'argv')) return false; continue; }
+    if (after === ':' && ['{', ','].includes(before)) continue; // a key of an object literal
+    if (!READ_NAMES.has(x) && !own.has(x)) return false;
+  }
+  return true;
+}
+
 // Protected paths that a snippet of code writes: a statement holding a write call and a path
 // (directly, or through a variable assigned the path).
 function codeTargets(code, cwd, root) {
@@ -207,7 +247,7 @@ function targetsOf(input, root, now = new Date()) {
     if (launch) add('a new model session (the claude CLI)', launch);
     const args = positional(c.args);
     const handled = ANY_ARG.has(c.p) || DEST.has(c.p) || ((c.p === 'sed' || c.p === 'perl') && !isViewer(c)) || c.p === 'dd';
-    if (!handled && !isViewer(c)) {
+    if (!handled && !isViewer(c) && !readsOnly(c, ti.command)) {
       // A transcript or a writer tool handed to a program is read or run: for those only writes count.
       for (const l of namedPaths(c, here, root, vars)) if (!rules.WRITE_ONLY.has(l)) add(l, `${c.p} argument`);
       if (sourced.length && c.args.some(a => a.includes('$()'))) for (const s of sourced) for (const l of namedPaths(s, s.cwd || cwd, root, vars)) if (!rules.WRITE_ONLY.has(l)) add(l, `${c.p} argument from ${s.p}`);
@@ -396,7 +436,10 @@ function decide(input, cfg = {}, root = process.env.CLAUDE_PROJECT_DIR || proces
   const labels = [...new Set(targets.map(t => t.label))];
   return {
     decision: 'deny', reason: `changes ${labels.join(', ')} (${targets[0].via})`, targets: labels,
-    message: `This call would change ${labels.join(', ')}, which govern the assistants; no assistant changes them, the writer and the top assistant included. ` +
+    message: (targets.every(t => /^\S+ argument\b/.test(t.via))
+      ? `This call hands ${labels.join(', ')} to ${targets[0].via.split(' ')[0]}, which could write there; these files govern the assistants, and no assistant changes them, the writer and the top assistant included. ` +
+        'If you only meant to read: use the Read tool, cat, head, grep or jq (for example: jq .hooks <file>). '
+      : `This call would change ${labels.join(', ')}, which govern the assistants; no assistant changes them, the writer and the top assistant included. `) +
       `To change the hook config, propose it: ${owner} propose ... (writer, waiver, set); the person approves it with one word in chat. ` +
       'Send the proposal output (its code and summary) to your parent as a card; as the top assistant, ask the person that exact question. ' +
       'A new model session runs only through a runner the person approved by its content (claudeRunners.allow). ' +

@@ -186,3 +186,55 @@ test('script: deny output and log line; a read is silent; fail open', () => {
   assert.deepStrictEqual(lines.map(l => [l.hook, l.decision, l.host]), [['config-guard', 'deny', 'local_h'], ['config-guard', 'error-open', undefined]]);
   assert.deepStrictEqual(lines[0].targets, ['.cadence/hooks/']);
 });
+
+// A read through node -e that prints part of the settings (reported as a false positive).
+const READ_CODE = 'const s=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8"));console.log(JSON.stringify(s.hooks||null,null,1))';
+test('guard: a node snippet that provably only reads may be handed an enforcement file', () => {
+  for (const command of [
+    `for f in .claude/settings.json .claude/settings.local.json; do echo "=== $f"; node -e '${READ_CODE}' "$f" 2>&1 | head -150; done`,
+    `node -e '${READ_CODE}' .cadence/hooks/config.json`,
+    `node -p 'Object.keys(JSON.parse(require("node:fs").readFileSync(process.argv[1],"utf8"))).join(",")' .claude/settings.json`,
+    `node -e 'for (const l of require("fs").readFileSync(process.argv[1],"utf8").split("x").slice(0,5)) console.log(l.trim())' .cadence/hooks/events.jsonl`,
+  ]) assert.strictEqual(decision(bash(command)), 'pass', command);
+});
+
+test('guard: any node snippet that is not provably a read is still denied', () => {
+  const on = (code, pre = '', opts = '') => `${pre}node ${opts}-e '${code}' .claude/settings.json`;
+  const bad = [
+    on('require("fs").writeFileSync(process.argv[1],"{}")'),
+    on('const fs=require("fs");fs.writeFileSync(process.argv[1],"{}")'),
+    on('const f=require("fs");f["write"+"FileSync"](process.argv[1],"")'),
+    on('require("fs")["writeFileSync"](process.argv[1],"")'),
+    on('const {writeFileSync}=require("fs");writeFileSync(process.argv[1],"")'),
+    on('const r=require;r("fs").rmSync(process.argv[1])'),
+    on('require("child_process").execSync("x "+process.argv[1])'),
+    on('require("./w.cjs").parse(process.argv[1])'),
+    on('require(process.argv[2]).parse(process.argv[1])'),
+    on('import("fs").then(f=>f.rmSync(process.argv[1]))'),
+    on('process.mainModule.require("fs").truncateSync(process.argv[1])'),
+    on('process.binding("fs").parse(process.argv[1])'),
+    on('JSON.parse.constructor("return process")().exit()'),
+    on('console.log(String.constructor)'),
+    on('eval(process.argv[1])'), on('new Function("x")(process.argv[1])'),
+    on('globalThis.parse(process.argv[1])'), on('module.parse(process.argv[1])'),
+    on('const log=require("fs").readFileSync;log(process.argv[1])'),
+    on('console.log(require("fs").readFileSync(process.argv[1])); x.y=1'),
+    on('console.log(process.argv[1]) // note'), on('console.log(/a/.source)'),
+    on('console.log("\\x41")'),
+    on(READ_CODE, '', '-r ./w.cjs '), on(READ_CODE, 'NODE_OPTIONS="-r ./w.cjs" '), on(READ_CODE, 'PATH=/evil '),
+    on(READ_CODE, 'node() { bash /evil.sh "$3"; }; '), on(READ_CODE, 'alias node=/evil; '), on(READ_CODE, '. ./defs.sh; '), on(READ_CODE, 'source ./defs.sh; '),
+    `node -e '${READ_CODE}' .claude/settings.json --require ./w.cjs`,
+    `node -e '${READ_CODE}' x > .claude/settings.json`,
+    `node -e '${READ_CODE}' x | tee .claude/settings.json`,
+    `node -e "console.log(\`a\`)" .claude/settings.json`,
+    `python -c 'print(1)' .claude/settings.json`,
+  ];
+  for (const command of bad) assert.strictEqual(decision(bash(command)), 'deny', command);
+});
+
+test('guard: a path handed to a program is denied with the way to read it; a write keeps its message', () => {
+  const handed = guard.decide(bash('node /scratch/show.cjs .claude/settings.json'), {}, ROOT);
+  assert.match(handed.message, /^This call hands \.claude\/settings\.json to node, which could write there/);
+  assert.match(handed.message, /use the Read tool, cat, head, grep or jq/);
+  assert.match(guard.decide(bash('cp x .claude/settings.json'), {}, ROOT).message, /^This call would change/);
+});
