@@ -219,8 +219,9 @@ test('guard: a program handed an enforcement file is denied also when its code l
   for (const command of ['cat .claude/settings.json', 'jq .hooks .claude/settings.json']) assert.strictEqual(decision(bash(command)), 'pass', command);
 });
 
-// A fake runner: the guard reads it, nothing runs it.
-const RUN = fs.mkdtempSync(path.join(os.tmpdir(), 'config-guard-runner-')).replace(/\\/g, '/');
+// A fake runner: the guard reads it, nothing runs it. Its folder has its long name: the temporary folder
+// of some Windows machines is a short one (C:/Users/NAME~1/...), and the fixed form for tests takes no ~.
+const RUN = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'config-guard-runner-'))).replace(/\\/g, '/');
 for (const d of ['tool/bin', 'tool/lib', 'tool/spec', 'tool/unit', 'plain']) fs.mkdirSync(`${RUN}/${d}`, {recursive: true});
 fs.writeFileSync(`${RUN}/tool/lib/claude.cjs`, "const {spawnSync} = require('node:child_process');\nmodule.exports = (o, argv) => spawn" + 'Sync(o.claude, argv);\n');
 fs.writeFileSync(`${RUN}/tool/bin/run.cjs`, "require('../lib/claude.cjs');\n");
@@ -452,4 +453,19 @@ test('guard: node --test and npm test give the same answer for the same files', 
   const cd = 'cd ' + RUN + '/tool && ';
   for (const c of ['npm test', 'node --test unit/*.test.cjs', 'node --test unit/run.test.cjs', 'node --test ' + RUN + '/tool/unit/run.test.cjs']) assert.strictEqual(decision(bash(cd + c)), 'pass', c);
   for (const c of ['node --test spec/run.test.cjs', 'node --test unit/run.test.cjs spec/run.test.cjs', 'node --test', 'node unit/run.test.cjs', 'node --test -r ./bin/run.cjs unit/run.test.cjs', 'node --test unit/run.test.cjs; node bin/run.cjs']) assert.strictEqual(decision(bash(cd + c)), 'deny', c);
+});
+
+// The short (8.3) name Windows gives a path; the path itself where the volume makes none.
+const shortName = p => spawnSync('cmd.exe', ['/d', '/s', '/c', `for %I in ("${p}") do @echo %~sI`], {encoding: 'utf8', windowsVerbatimArguments: true}).stdout.trim();
+test('guard: short Windows names and a second spelling of the project folder change no decision', {skip: process.platform !== 'win32'}, t => {
+  const base = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'config-guard-short-'))), project = path.join(base, 'project-folder'), kit = path.join(base, 'another-folder', 'kit');
+  for (const f of [project + '/.cadence/hooks/config.json', project + '/.claude/settings.json', project + '/documents-folder/a.md', kit + '/.claude/settings.json', kit + '/documents-folder/a.md']) { fs.mkdirSync(path.dirname(f), {recursive: true}); fs.writeFileSync(f, '{}'); }
+  if (shortName(project) === project) return t.skip('this volume makes no short names');
+  const posix = p => p.replace(/\\/g, '/'), last = p => path.basename(shortName(p)), spelled = p => [p, shortName(p), path.join(path.dirname(p), last(p)), path.join(shortName(path.dirname(p)), path.basename(p))].map(posix);
+  const judge = (command, want) => { for (const root of [project, shortName(project)]) for (const cwd of [project, shortName(project)]) assert.strictEqual(guard.decide({tool_name: 'Bash', tool_input: {command}, cwd}, {}, root).decision, want, `${command} (project ${root}, folder ${cwd})`); };
+  for (const d of ['.cadence', '.claude']) for (const n of [d, last(path.join(project, d))]) { judge('rm -rf ' + n, 'deny'); judge('mv ' + n + ' /tmp/x', 'deny'); }
+  for (const p of [...spelled(project), ...spelled(base)]) judge('rm -rf ' + p, 'deny');
+  for (const p of spelled(kit + '\\.claude')) { judge('cp -r ' + p + ' .', 'deny'); judge('rsync -a ' + p + '/ .claude/', 'deny'); }
+  for (const p of spelled(project + '\\documents-folder')) judge('rm -rf ' + p, 'pass');
+  for (const p of spelled(kit + '\\documents-folder')) judge('cp -r ' + p + ' .', 'pass');
 });

@@ -231,9 +231,12 @@ function lands(from, to, folder, root) {
   const plainly = protectedLabel(to, root) || protectedLabel(named, root);
   if (plainly || !folder) return plainly;
   for (const base of contents ? [to, named] : [named, ...(fs.existsSync(to) ? [] : [to])]) for (const p of rules.guardedPaths(root, process.env, activeCfg)) {
-    if (!rules.inside(p.path, base)) continue;
-    const rel = path.relative(base, p.path);
-    if (fs.existsSync(bare) ? fs.existsSync(path.join(bare, rel)) : rel.split(/[\\/]/).length < 2) return p.label;
+    // As named, and where both really lead: one folder can be spelled in two ways (a link, a short name).
+    for (const [inner, outer] of [[p.path, base], [p.there, rules.real(base)]]) {
+      if (!rules.inside(inner, outer)) continue;
+      const rel = path.relative(outer, inner);
+      if (fs.existsSync(bare) ? fs.existsSync(path.join(bare, rel)) : rel.split(/[\\/]/).length < 2) return p.label;
+    }
   }
   return null;
 }
