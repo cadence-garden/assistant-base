@@ -26,7 +26,7 @@ const approval = require('./owner-approval.cjs');
 let activeCfg = {};
 const labelled = new Map(); // path -> label, for the current decision
 const protectedLabel = (t, r, o = {}) => {
-  const key = (o.destructive ? '-' : '+') + t + '\n' + r;
+  const key = (o.destructive ? o.contents ? '/' : '-' : '+') + t + '\n' + r;
   if (!labelled.has(key)) labelled.set(key, rules.protectedLabel(t, r, {...o, cfg: activeCfg}));
   return labelled.get(key);
 };
@@ -222,6 +222,9 @@ function codeTargets(code, cwd, root, writes = CODE_WRITE) {
 
 // PowerShell's .NET calls that write, move or delete a file.
 const NET_WRITE = /\[(?:System\.)?IO\.(?:File|Directory|FileInfo|StreamWriter|FileStream)\]::(?:Write|Append|Create|Open|Delete|Move|Copy|Replace|Set|new\b)|\bNew-Object\s+(?:System\.)?IO\.(?:StreamWriter|FileStream)/i;
+
+// A path that means what is in the folder: with a separator or /. at its end, or the current folder.
+const CONTENTS = /(?:^|[\\/])\.?$/;
 
 // What a copy puts in place: the target itself, <target>/<source name> when the target is a folder, and
 // for a folder copy the protected files that the source folder brings along.
@@ -599,7 +602,8 @@ function targetsOf(input, root, now = new Date()) {
     const here = c.cwd || cwd;
     const at = folders(c, cwd, look);
     // A path as written, and as its variables and folder spell it.
-    const guard = (p, via, o) => { add(protectedLabel(hostPath(here, p), root, o), via); for (const v of spell(p, look).values) for (const d of at.now) add(protectedLabel(hostPath(d, v), root, o), via); };
+    const label = (dir, p, o) => protectedLabel(hostPath(dir, p), root, {...o, contents: CONTENTS.test(p)});
+    const guard = (p, via, o) => { add(label(here, p, o), via); for (const v of spell(p, look).values) for (const d of at.now) add(label(d, v, o), via); };
     for (const r of c.redirects || []) if (r.out) guard(r.target, 'redirection');
     if (!c.p) continue;
     const owner = ownerOnly(c.words);

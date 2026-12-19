@@ -311,12 +311,12 @@ function guardedPaths(root, env = process.env, cfg = {}) {
 
 // The label of the protected path that target touches, or null. Destructive changes (delete,
 // move) also count when target contains a protected path.
-function protectedLabel(target, root, {destructive = false, env = process.env, cfg = {}} = {}) {
+function protectedLabel(target, root, {destructive = false, contents = false, env = process.env, cfg = {}} = {}) {
   if (!target) return null;
   const named = path.resolve(usual(target)), leads = real(named);
   // Removing a link leaves what it points to: for the folders above a protected path the link counts as
-  // itself. Anything else counts under its real name, also when it was named by a short (8.3) name.
-  const own = destructive ? norm(isLink(named) ? path.join(real(path.dirname(named)), path.basename(named)) : leads) : '';
+  // itself, unless the call means its contents. Anything else counts under its real name, also when it was named by a short (8.3) name.
+  const own = destructive ? norm(!contents && isLink(named) ? path.join(real(path.dirname(named)), path.basename(named)) : leads) : '';
   const n = norm(named), l = norm(leads);
   for (const p of guardedPaths(root, env, cfg)) {
     if (under(n, p.named) && !(p.except && p.except(path.relative(p.path, named)))) return p.label;

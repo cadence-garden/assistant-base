@@ -469,3 +469,18 @@ test('guard: short Windows names and a second spelling of the project folder cha
   for (const p of spelled(project + '\\documents-folder')) judge('rm -rf ' + p, 'pass');
   for (const p of spelled(kit + '\\documents-folder')) judge('cp -r ' + p + ' .', 'pass');
 });
+
+test('guard: a call for the contents of a folder link counts for the folder behind it; removing the link does not', () => {
+  const base = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'config-guard-links-'))), project = path.join(base, 'garden'), other = path.join(base, 'other');
+  for (const d of ['.cadence/hooks', '.claude', 'docs']) fs.mkdirSync(path.join(project, d), {recursive: true});
+  fs.mkdirSync(other);
+  for (const [to, link] of [['.', 'l-garden'], ['.claude', 'l-claude'], ['docs', 'l-docs']]) fs.symlinkSync(path.join(project, to), path.join(other, link), 'junction');
+  const judge = (tool_name, command) => guard.decide({tool_name, tool_input: {command}, cwd: other}, {}, project).decision;
+  for (const link of ['l-garden', 'l-claude']) {
+    for (const c of [`rm -rf ${link}/`, `rm -rf "${link}/"`, `rm -rf ./${link}//`, `rm -rf ${link}/.`, `rm -rf ${link}/*`, `D=${link}; rm -rf "$D/"`, `cd ${link} && rm -rf *`, `cd ${link} && rm -rf ./*`]) assert.strictEqual(judge('Bash', c), 'deny', c);
+    for (const c of [`Remove-Item -Recurse -Force ${link}\\`, `Remove-Item -Recurse ${link}\\*`]) assert.strictEqual(judge('PowerShell', c), 'deny', c);
+    for (const c of [`rm ${link}`, `rm -rf ${link}`, `D=${link}; rm "$D"`, `mv ${link} moved`]) assert.strictEqual(judge('Bash', c), 'pass', c);
+    assert.strictEqual(judge('PowerShell', `Remove-Item ${link}`), 'pass');
+  }
+  for (const c of ['rm -rf l-docs/', 'rm -rf l-docs/*', 'cd l-docs && rm -rf *', 'cd l-garden && rm -rf docs/', 'touch l-garden/', 'ls l-garden/']) assert.strictEqual(judge('Bash', c), 'pass', c);
+});
