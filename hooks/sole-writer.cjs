@@ -169,12 +169,16 @@ function declaredRemotes(commands) {
   return out;
 }
 
-// The script with each variable replaced that it sets exactly once, to a plain value without spaces.
+// The script with each variable replaced that it sets exactly once, to a plain value without spaces. A value
+// may use another such variable (B="$A/x"), so this runs until nothing changes, five times at most.
 function withKnownValues(src) {
   let out = String(src || '');
-  for (const [, name, dq, sq, bare] of [...out.matchAll(/(?:^|[\n;&(]|\bexport\s)[ \t]*([A-Za-z_]\w*)=(?:"([^"$`\\\s]*)"|'([^'\s]*)'|([\w:\/.#~-]+))(?=[ \t]*(?:[;&\n]|$))/g)]) {
-    if ((out.match(new RegExp(`(?<![\\w$])(?<!\\$\\{)${name}(?!\\w)`, 'g')) || []).length !== 1) continue;
-    out = out.replace(new RegExp(`\\$(?:${name}(?!\\w)|\\{${name}\\})`, 'g'), () => dq || sq || bare || '');
+  for (let round = 0, before = null; round < 5 && before !== out; round++) {
+    before = out;
+    for (const [, name, dq, sq, bare] of [...out.matchAll(/(?:^|[\n;&(]|\bexport\s)[ \t]*([A-Za-z_]\w*)=(?:"([^"$`\\\s]*)"|'([^'\s]*)'|([\w:\/.#~-]+))(?=[ \t]*(?:[;&\n]|$))/g)]) {
+      if ((out.match(new RegExp(`(?<![\\w$])(?<!\\$\\{)${name}(?!\\w|:[\\\\/])`, 'g')) || []).length !== 1) continue; // C:/ is a drive, not the variable C
+      out = out.replace(new RegExp(`\\$(?:${name}(?!\\w)|\\{${name}\\})`, 'g'), () => dq || sq || bare || '');
+    }
   }
   return out;
 }

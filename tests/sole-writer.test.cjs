@@ -149,6 +149,8 @@ test('git push: a remote that the same script points at a local folder passes, a
     'git init w && cd w && git config remote.origin.url ../r.git && git push origin main',
     `SP="${R}"; mkdir -p "$SP/a" && cd "$SP/a"; git init -q; git remote add origin "$SP/r.git"; git push origin main`,
     `export B=${R}/r.git\ngit init w; cd w; git push "\${B}" main`,
+    `SP="${R}"; B="$SP/x"; G="$B/#a garden"; git init -q --bare "$B/r.git"; git init -q "$B/w"; cd "$B/w"; git remote add origin "$B/r.git"; git push -q origin main; echo "$?"; git push -q origin main`,
+    `A=${R}; B=$A/b; C=$B/c.git; git push "$C" main`,
   ];
   const deny = [
     'git init w; cd w; git remote add origin https://github.com/o/r.git; git push origin main',
@@ -162,6 +164,9 @@ test('git push: a remote that the same script points at a local folder passes, a
     `B=${R}/r.git; B=https://github.com/o/r.git; git push "$B" main`,
     `read B; B=${R}/r.git; git push "$B" main`,
     'U=https://github.com/o/r.git; git push "$U" main',
+    'H=https://github.com; U="$H/o/r.git"; git remote add origin "$U"; git push origin main',
+    `A=${R}; A=https://github.com/o; B="$A/r.git"; git push "$B" main`,
+    `B="$A/r.git"; git push "$B" main`,
     `cd "${R}/gh"; git remote add origin ../r.git; git push origin main`,
   ];
   for (const c of pass) assert.strictEqual(at(c), 0, c);
