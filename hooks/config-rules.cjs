@@ -87,6 +87,9 @@ function configProblems(cfg, now = new Date()) {
   }
   const win = get(cfg, 'ownerApproval.windowHours');
   if (win !== undefined && !validWindow(win)) out.push({key: 'ownerApproval.windowHours', problem: `ignored: a whole number of hours from 1 to ${APPROVAL_WINDOW.max}; ${APPROVAL_WINDOW.default} is used`});
+  const on = get(cfg, 'questionRegister.on'), days = get(cfg, 'questionRegister.days');
+  if (on !== undefined && typeof on !== 'boolean') out.push({key: 'questionRegister.on', problem: 'ignored: true or false; the register stays off'});
+  if (days !== undefined && !validDays(days)) out.push({key: 'questionRegister.days', problem: `ignored: a whole number of days from 1 to ${REGISTER_DAYS.max}; ${REGISTER_DAYS.default} is used`});
   const roles = get(cfg, 'soleWriter.writerRoles');
   if (Array.isArray(roles) && roles.length) out.push({key: 'soleWriter.writerRoles', problem: 'ignored: a role is declared by the session itself; pin the writer by session id (soleWriter.writerSessions)'});
   return out;
@@ -124,12 +127,20 @@ const writerDirs = (cfg, root) => ((cfg.soleWriter && Array.isArray(cfg.soleWrit
 
 // Plain settings the person may set: the delegate card lines and channel settings, the redirect
 // target and governed MCP servers. Waivers, the writer pin and layer-registered keys have their own paths.
-const SETTABLE = /^(rulesCard|parentChannel|ticketChannel)(\.\w+)?$|^soleWriter\.(channel|mcpServers)$|^ownerApproval\.windowHours$/;
+const SETTABLE = /^(rulesCard|parentChannel|ticketChannel)(\.\w+)?$|^soleWriter\.(channel|mcpServers)$|^ownerApproval\.windowHours$|^questionRegister\.(on|days)$/;
 
 // How long a proposed hook change waits for the person's word: ownerApproval.windowHours, a whole
 // number of hours from 1 to 168 (a week); 24 when unset or invalid. A person may answer hours later:
 // the change's code and the summary bound to it, not a short window, keep an approval from being misread.
 const APPROVAL_WINDOW = {default: 24, max: 168};
+// The question register (question-register.cjs): questionRegister.on, true to turn it on (off when
+// unset), and questionRegister.days, how long an unanswered question stays listed (1 to 30).
+const REGISTER_DAYS = {default: 7, max: 30};
+const validDays = v => Number.isInteger(v) && v >= 1 && v <= REGISTER_DAYS.max;
+function questionRegisterDays(cfg) {
+  const v = get(cfg || {}, 'questionRegister.days');
+  return validDays(v) ? v : REGISTER_DAYS.default;
+}
 const validWindow = v => Number.isInteger(v) && v >= 1 && v <= APPROVAL_WINDOW.max;
 function approvalWindowHours(cfg) {
   const v = get(cfg || {}, 'ownerApproval.windowHours');
@@ -137,8 +148,10 @@ function approvalWindowHours(cfg) {
 }
 
 function setKey(cfg, key, value) {
-  if (!SETTABLE.test(key)) throw new Error(`${key} is not a plain setting; settable: rulesCard[.x], parentChannel[.x], ticketChannel[.x], soleWriter.channel, soleWriter.mcpServers, ownerApproval.windowHours (waivers and the writer have their own subcommands)`);
+  if (!SETTABLE.test(key)) throw new Error(`${key} is not a plain setting; settable: rulesCard[.x], parentChannel[.x], ticketChannel[.x], soleWriter.channel, soleWriter.mcpServers, ownerApproval.windowHours, questionRegister.on, questionRegister.days (waivers and the writer have their own subcommands)`);
   if (key === 'ownerApproval.windowHours' && value !== undefined && !validWindow(value)) throw new Error(`ownerApproval.windowHours is a whole number of hours from 1 to ${APPROVAL_WINDOW.max}`);
+  if (key === 'questionRegister.on' && value !== undefined && typeof value !== 'boolean') throw new Error('questionRegister.on is true or false');
+  if (key === 'questionRegister.days' && value !== undefined && !validDays(value)) throw new Error(`questionRegister.days is a whole number of days from 1 to ${REGISTER_DAYS.max}`);
   const next = clone(cfg);
   const parts = key.split('.');
   if (parts.length === 1) { if (value === undefined) delete next[key]; else next[key] = value; return next; }
@@ -294,4 +307,4 @@ function protectedLabel(target, root, {destructive = false, env = process.env, c
   return null;
 }
 
-module.exports = {APPROVAL_WINDOW, approvalWindowHours, FIELDS, checkChange, changeWarnings, MAX_DAYS, WAIVERS, SETTABLE, setKey, waiverProblem, switchOn, patterns, activeWaivers, configProblems, setWriter, setWriterDirs, writerDirs, addWaiver, removeWaiver, applyChange, describe, protectedPaths, protectedLabel, inside, HOOKS_DIR, TRANSCRIPTS, WRITE_ONLY};
+module.exports = {REGISTER_DAYS, questionRegisterDays, APPROVAL_WINDOW, approvalWindowHours, FIELDS, checkChange, changeWarnings, MAX_DAYS, WAIVERS, SETTABLE, setKey, waiverProblem, switchOn, patterns, activeWaivers, configProblems, setWriter, setWriterDirs, writerDirs, addWaiver, removeWaiver, applyChange, describe, protectedPaths, protectedLabel, inside, HOOKS_DIR, TRANSCRIPTS, WRITE_ONLY};
