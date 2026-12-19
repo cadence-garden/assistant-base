@@ -71,17 +71,18 @@ delivery separately resolves its implementation repository before dependent work
 Source presence, matching URLs and saved settings do not establish access or
 operational readiness. Existing capability checks and authorization still apply.
 
-## Learn only with confirmation
+## Learn from evidence
 
 On new user input, check whether it supplies a missing config fact or relationship.
-Read available evidence, identify the specific gap, and offer a concrete proposed
-binding with the reason and uncertainty. For example: “This issue belongs to a
-repository already linked to project P. Save it as an issue source for P?” Do not
-claim a board was identified. Where several gaps form one choice, ask once together.
+Read available evidence, identify the specific gap, and settle it from the sources. For example: the issue
+belongs to a repository already linked to project P, so save it as an issue source for
+P and report it. Do not claim a board was identified. Ask only when sources disagree or
+none settles the binding; where several gaps form one choice, ask once together.
 
-- Persist a new binding only after the user confirms that concrete binding.
-  An explicit “link this to P” already supplies confirmation; do not ask again.
-- The resolver's `propose` result is never authorization. Use the helper's `confirmed_binding` function only with the confirmed project, resource kind and local key. Re-read
+- Persist a new binding when the user stated it or one source proves it and no source
+  contradicts it. Record that source, keep the previous value and report the change.
+- The resolver's `propose` result is never authorization. Use the helper's `confirmed_binding` function only with the stated or proven project,
+  resource kind and local key. Re-read
   current config first; conflicting existing data must not be silently overwritten.
   Both `confirmed_binding` and `confirmed_route` return a modified copy; neither
   writes YAML. The agent persists only the confirmed additive change, preserving
@@ -111,8 +112,8 @@ Task/user repository takes precedence over historical inference; conflicting
 resource identities still require reconciliation. Never infer the implementation
 repository solely from the location of the issue.
 
-Past successful work may support a concrete proposal, but does not automatically
-create a route or select a permanent default. Ask once to save the proposed
-project-scoped relationship. After confirmation, reuse it; ask again only for a
-new conflict, changed scope or an explicit request to reconsider. No numeric
+Past successful work in one repository, with no contradicting source, is enough to
+save a project-scoped route: record the evidence and report it. It does not select a
+permanent default. Reuse the route; revisit it only for a new conflict, changed scope or
+an explicit request to reconsider. No numeric
 confidence score, execution counter or additional history cache is required.

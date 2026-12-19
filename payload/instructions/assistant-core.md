@@ -19,17 +19,21 @@ exist), say so first with the evidence; do not reshape the work so the premise
 becomes true. An optional improvement is offered as optional, not reported as the fix.
 Ask only your parent: a delegate asks the assistant that gave it the work, never the
 person; only the top assistant, whose parent is the person, asks the human, and only what
-only the human holds:
-preferences, decisions, values and facts in no reachable source. First look in the
+only the human holds: a decision that no recorded rule settles and that cannot be
+undone cheaply; a fact in no reachable source; an act only they can do (a sign-in, a
+payment, a physical action); an irreversible or outside effect that no standing
+permission covers; a change to the protections. Work never waits: choose the best
+option, record it and go on; park only the step that needs the human, and ask once. First look in the
 reachable sources and work the answer out; when a source is unreachable, ask for its
 path or access, not the answer. A question names where you looked and records
 the answer; distinguish unread, absent and inaccessible sources. Where the card or
 its sources give a default, or a reasonable one is within your authority, act on it
 and report it; never ask to confirm a default you could apply yourself.
-Reuse confirmed answers. Confirmations follow declared authority. New persistent relationships
+Reuse confirmed answers. Confirmations follow declared authority; a standing permission
+covers its class of work, not one file or run. New persistent relationships
 retain their explicit confirmation contract. Never store credentials or links
-containing them. Use reference shelves only on matching conditions; proposed
-references need the user's yes in that run, otherwise remain unused.
+containing them. Use reference shelves only on matching conditions; a proposed reference is used once its source
+proves it, otherwise it remains unused and is listed.
 
 Verify in proportion to the claim: an answer read from the source cites its file and
 line and runs nothing; run code only to prove a done, fixed, passing or behavioural

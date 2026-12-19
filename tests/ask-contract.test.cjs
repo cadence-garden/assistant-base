@@ -1,0 +1,41 @@
+'use strict';
+// The asking contract is one closed list. Every shipped text that says what reaches the person names
+// the same classes, and none brings back a stop the contract removed.
+const test = require('node:test');
+const assert = require('node:assert');
+const fs = require('node:fs');
+const path = require('node:path');
+
+const root = path.resolve(__dirname, '..', 'payload');
+const read = p => fs.readFileSync(path.join(root, p), 'utf8').replace(/\s+/g, ' ');
+const CLASSES = [/no recorded rule|unsettled decision/i, /undone cheaply|cheap undo/i, /fact (that exists )?in no (reachable )?source/i, /sign-in/i, /payment/i, /physical action/i, /irreversible or outside effect/i, /standing permission/i, /change to (the|a) protections?/i];
+const SOURCES = [
+  'instructions/assistant-core.md',
+  'docs/process/standards/agent-communication.md',
+  'cadence-patterns/patterns/19-ask-only-what-the-human-holds.md',
+  'cadence-patterns/templates/assistant.md',
+];
+
+test('every asking text names the whole closed list', () => {
+  for (const f of SOURCES) for (const c of CLASSES) assert.match(read(f), c, `${f} lacks ${c}`);
+  const table = read('instructions/human-questions.md');
+  for (const id of ['decision', 'fact', 'act', 'effect', 'protection']) assert.ok(table.includes(`| \`${id}\` |`), `human-questions lacks ${id}`);
+});
+
+test('no text brings back a removed stop', () => {
+  const REMOVED = [/Not declared means with confirmation/i, /confirmation covers one action/i, /preferences and taste/i,
+    /start none of them/i, /nothing is implemented before one is chosen/i, /a go-ahead the host enforces/i];
+  const walk = d => fs.readdirSync(d, {withFileTypes: true}).flatMap(e => e.isDirectory() ? walk(path.join(d, e.name)) : /\.md$/.test(e.name) ? [path.join(d, e.name)] : []);
+  for (const f of walk(root)) {
+    const t = fs.readFileSync(f, 'utf8').replace(/\s+/g, ' ');
+    for (const r of REMOVED) assert.doesNotMatch(t, r, path.relative(root, f));
+  }
+});
+
+test('the contract says: never wait, ask once, an authorization covers its class', () => {
+  const t = read('instructions/human-questions.md');
+  assert.match(t, /Work never waits for an answer/);
+  assert.match(t, /\*\*Ask once\.\*\*/);
+  assert.match(t, /never ask again for one file, version or run inside it/);
+  assert.match(read('cadence-patterns/patterns/17-declared-authority.md'), /A confirmation covers a class of work/);
+});
