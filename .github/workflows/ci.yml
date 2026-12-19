@@ -19,6 +19,8 @@ jobs:
         run: node scripts/identity-check.cjs --full
       - name: Packed content leak class (.github/packed-allowlist.json)
         run: node scripts/packed-leak-check.cjs
+      - name: Licence (file, package field, README and packed package agree)
+        run: node scripts/licence-check.cjs
       - name: English only (no Cyrillic in tracked text files)
         run: node scripts/english-only.cjs
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0

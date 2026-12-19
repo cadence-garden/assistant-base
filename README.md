@@ -111,4 +111,4 @@ layout, may change in any release.
 
 ## Licence
 
-Apache-2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE).
+Apache-2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE). If you pass it on, keep both files.
