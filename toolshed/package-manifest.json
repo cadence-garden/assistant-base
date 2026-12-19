@@ -145,7 +145,7 @@
       ],
       "extends": {
         "id": "base-assistant",
-        "revision": "sha256:ac1da916338811ae8293352c7dfd416ec396820d67826f9c389e1b1bc05b31a8",
+        "revision": "sha256:59eed2cdcea36e17d5f2cf07c5e3f9a946ebf5bdb31aa607d58f95369ba737a4",
         "patterns": "installed"
       },
       "contextual": {
@@ -175,7 +175,7 @@
       ],
       "extends": {
         "id": "base-assistant",
-        "revision": "sha256:ac1da916338811ae8293352c7dfd416ec396820d67826f9c389e1b1bc05b31a8",
+        "revision": "sha256:59eed2cdcea36e17d5f2cf07c5e3f9a946ebf5bdb31aa607d58f95369ba737a4",
         "patterns": "installed"
       },
       "contextual": {
@@ -207,7 +207,7 @@
       ],
       "extends": {
         "id": "base-assistant",
-        "revision": "sha256:ac1da916338811ae8293352c7dfd416ec396820d67826f9c389e1b1bc05b31a8",
+        "revision": "sha256:59eed2cdcea36e17d5f2cf07c5e3f9a946ebf5bdb31aa607d58f95369ba737a4",
         "patterns": "installed"
       },
       "contextual": {
@@ -243,7 +243,7 @@
       ],
       "extends": {
         "id": "base-assistant",
-        "revision": "sha256:ac1da916338811ae8293352c7dfd416ec396820d67826f9c389e1b1bc05b31a8",
+        "revision": "sha256:59eed2cdcea36e17d5f2cf07c5e3f9a946ebf5bdb31aa607d58f95369ba737a4",
         "patterns": "installed"
       },
       "contextual": {
@@ -281,7 +281,7 @@
       ],
       "extends": {
         "id": "base-assistant",
-        "revision": "sha256:ac1da916338811ae8293352c7dfd416ec396820d67826f9c389e1b1bc05b31a8",
+        "revision": "sha256:59eed2cdcea36e17d5f2cf07c5e3f9a946ebf5bdb31aa607d58f95369ba737a4",
         "patterns": "installed"
       },
       "contextual": {
@@ -305,7 +305,7 @@
   "capabilities": [
     {
       "id": "crud-comment",
-      "description": "Create, update, delete or verify one comment on an item or pull request from exact caller-accepted bytes, deduplicated by a hidden marker and proven by exact read-back; selected for any single comment publication.",
+      "description": "Called only by Publisher. Create, update, delete or verify one comment on an item or pull request from exact caller-accepted bytes, deduplicated by a hidden marker and proven by exact read-back; selected for any single comment publication.",
       "actor": "instance-crud",
       "status": "planned",
       "public": false,
@@ -315,7 +315,7 @@
     },
     {
       "id": "crud-instance",
-      "description": "Base operator that performs one exact caller-accepted create, read, update or delete on any resource of the target tool and proves it by read-back; selected for any write that no aligned specialized CRUD Skill covers.",
+      "description": "Called only by Publisher. Base operator that performs one exact caller-accepted create, read, update or delete on any resource of the target tool and proves it by read-back; selected for any write that no aligned specialized CRUD Skill covers.",
       "actor": "instance-crud",
       "status": "planned",
       "public": false,
@@ -325,7 +325,7 @@
     },
     {
       "id": "crud-item-field",
-      "description": "Set one or more board fields of one item from exact caller-accepted values with current-value guards and settle read-back; selected for any board field write.",
+      "description": "Called only by Publisher. Set one or more board fields of one item from exact caller-accepted values with current-value guards and settle read-back; selected for any board field write.",
       "actor": "instance-crud",
       "status": "planned",
       "public": false,
@@ -335,7 +335,7 @@
     },
     {
       "id": "crud-pull-request",
-      "description": "Create (as draft), update or read one pull request, or submit one hosted review on it under a reviewer identity distinct from the author, from an exact caller-accepted payload verified by read-back; selected for any single pull request write or review.",
+      "description": "Called only by Publisher. Create (as draft), update or read one pull request, or submit one hosted review on it under a reviewer identity distinct from the author, from an exact caller-accepted payload verified by read-back; selected for any single pull request write or review.",
       "actor": "instance-crud",
       "status": "planned",
       "public": false,
@@ -409,7 +409,7 @@
     {
       "path": "agents/documentation-maintainer/core.md",
       "owner": "@cadence-garden/assistant-base/toolshed",
-      "sha256": "12a9963cfddf01fb2635909a13a51f164c432358b83604b492995559cd84f535"
+      "sha256": "0b0c2bde1c4471a3c6d74eceb42bc3e27470a701ecc8def3f685a023f4c553ea"
     },
     {
       "path": "agents/documentation-maintainer/interface.md",
@@ -429,7 +429,7 @@
     {
       "path": "agents/evidence-judge/core.md",
       "owner": "@cadence-garden/assistant-base/toolshed",
-      "sha256": "e8c06a2b92dad40ec8bbd4e4b1b6515396eff19e33dfd52134a1c606f81e8fbc"
+      "sha256": "ea292d4f28d9222d0f35a027fd613ad4e06325317f2e8d89d659ea9e819fdf84"
     },
     {
       "path": "agents/evidence-judge/interface.md",
@@ -449,7 +449,7 @@
     {
       "path": "agents/instance-crud/core.md",
       "owner": "@cadence-garden/assistant-base/toolshed",
-      "sha256": "1a7f38850c3ddc5abf9cbd3a803d68d2206b21d36bd0c41174fb4dc4d1cab94a"
+      "sha256": "9b37468e7ac646fc77718715ad5b6ba04f4d9c2ba8cc8d48713f1705bae08520"
     },
     {
       "path": "agents/instance-crud/interface.md",
@@ -484,7 +484,7 @@
     {
       "path": "agents/publisher/core.md",
       "owner": "@cadence-garden/assistant-base/toolshed",
-      "sha256": "891d8f3deb22e039bc405a73cbf5446e3359cd9e00b35b3e6d82aedfc7fedcd4"
+      "sha256": "c23e2f437e9c6a6ed7e594c163e3612e0415b9eedacaa53f6d1c37b0b131af3e"
     },
     {
       "path": "agents/publisher/interface.md",
@@ -519,7 +519,7 @@
     {
       "path": "agents/source-reader/core.md",
       "owner": "@cadence-garden/assistant-base/toolshed",
-      "sha256": "3d8e5e17e7824ad5a898e723023ec6cda3f4732de693f66a1888f931ba134181"
+      "sha256": "704ecaae1a6526ceafc973879e1cacbe23b07d3021d491e966d526cbde3db646"
     },
     {
       "path": "agents/source-reader/interface.md",
@@ -544,7 +544,7 @@
     {
       "path": "skills/crud/crud-comment/SKILL.md",
       "owner": "@cadence-garden/assistant-base/toolshed",
-      "sha256": "39f435637d0fcfc2537808db0015b9e02da3731a324cc483b77334c927bc6280"
+      "sha256": "bc529efc662a0adb297c226a8fccf6880ec09460da9443e0817a4b4a8a0c5c82"
     },
     {
       "path": "skills/crud/crud-comment/ticket.md",
@@ -554,7 +554,7 @@
     {
       "path": "skills/crud/crud-instance/SKILL.md",
       "owner": "@cadence-garden/assistant-base/toolshed",
-      "sha256": "06e81325499639f766751ad87cf7edbbc2df6eb8774197b1c8aa75bf171410c1"
+      "sha256": "662913be5e89b053e83a343885b4065a0fc28e1c844c95db409600dc16783a5a"
     },
     {
       "path": "skills/crud/crud-instance/ticket.md",
@@ -564,7 +564,7 @@
     {
       "path": "skills/crud/crud-item-field/SKILL.md",
       "owner": "@cadence-garden/assistant-base/toolshed",
-      "sha256": "8078fe0662077fcae2e51d0a3d612c99c84a35a902e155dec2f8daba0764acc7"
+      "sha256": "7bfe2f61e0b33511e05b06ceb9bf7d128d56ab08d6e53ba8b364e0ef9fd53b34"
     },
     {
       "path": "skills/crud/crud-item-field/ticket.md",
@@ -574,7 +574,7 @@
     {
       "path": "skills/crud/crud-pull-request/SKILL.md",
       "owner": "@cadence-garden/assistant-base/toolshed",
-      "sha256": "3991a1c93fe99ce6e929e4ba2f1ab73cb1592a787a5bde5ed7c6800322882f80"
+      "sha256": "b04e549abde81ccfa049cf8a352fa49a244cab62ab2dc2661010df7e328c8693"
     },
     {
       "path": "skills/crud/crud-pull-request/ticket.md",
