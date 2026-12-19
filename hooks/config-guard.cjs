@@ -396,7 +396,10 @@ function decide(input, cfg = {}, root = process.env.CLAUDE_PROJECT_DIR || proces
   const labels = [...new Set(targets.map(t => t.label))];
   return {
     decision: 'deny', reason: `changes ${labels.join(', ')} (${targets[0].via})`, targets: labels,
-    message: `This call would change ${labels.join(', ')}, which govern the assistants; no assistant changes them, the writer and the top assistant included. ` +
+    message: (targets.every(t => /^\S+ argument\b/.test(t.via))
+      ? `This call hands ${labels.join(', ')} to ${targets[0].via.split(' ')[0]}, which could write there; these files govern the assistants, and no assistant changes them, the writer and the top assistant included. ` +
+        'If you only meant to read: use the Read tool, cat, head, grep or jq (for example: jq .hooks <file>). '
+      : `This call would change ${labels.join(', ')}, which govern the assistants; no assistant changes them, the writer and the top assistant included. `) +
       `To change the hook config, propose it: ${owner} propose ... (writer, waiver, set); the person approves it with one word in chat. ` +
       'Send the proposal output (its code and summary) to your parent as a card; as the top assistant, ask the person that exact question. ' +
       'A new model session runs only through a runner the person approved by its content (claudeRunners.allow). ' +
