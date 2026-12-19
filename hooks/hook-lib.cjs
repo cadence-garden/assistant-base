@@ -27,8 +27,36 @@ function projectRoot(env = process.env, argv = process.argv) {
 }
 const hooksDir = (env = process.env) => path.join(projectRoot(env), '.cadence', 'hooks');
 
+// The hook config as an object; {} when there is none. A file that exists and cannot be read is never
+// an empty config: it throws. Windows PowerShell saves UTF-8 with a byte order mark, or UTF-16: both are
+// read. A file that another process is writing just now is read again a moment later.
+function readConfig(file) {
+  for (let k = 0; ; k++) {
+    try {
+      const b = fs.readFileSync(file);
+      const text = b[0] === 0xff && b[1] === 0xfe ? b.toString('utf16le') : b[0] === 0xfe && b[1] === 0xff ? Buffer.from(b.subarray(0, b.length & ~1)).swap16().toString('utf16le') : b.toString('utf8');
+      const cfg = JSON.parse(text.replace(/^\uFEFF/, ''));
+      if (!cfg || typeof cfg !== 'object' || Array.isArray(cfg)) throw new Error('it is not a JSON object');
+      return cfg;
+    } catch (e) {
+      if (e.code === 'ENOENT') return {};
+      if (k === 2) throw new Error(`the hook config ${file} cannot be read (${e.code || e.message.replace(/["'`].*$/s, '').trim() || 'not JSON'})`);
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
+    }
+  }
+}
+// Written beside it and then put in its place, so that no reader and no crash meets half a file.
+function writeConfig(file, cfg) {
+  const text = JSON.stringify(cfg, null, 2) + '\n', tmp = `${file}.${process.pid}.tmp`;
+  fs.writeFileSync(tmp, text);
+  try { fs.renameSync(tmp, file); } catch { fs.writeFileSync(file, text); fs.rmSync(tmp, {force: true}); } // Windows: held open
+}
+
+// For the hooks: a damaged config gives the defaults, with the reason under DAMAGED, for a hook whose
+// protection depends on what the file says (sole-writer).
+const DAMAGED = Symbol('damaged');
 function config(env = process.env) {
-  try { return JSON.parse(fs.readFileSync(path.join(hooksDir(env), 'config.json'), 'utf8')) || {}; } catch { return {}; }
+  try { return readConfig(path.join(hooksDir(env), 'config.json')); } catch (e) { return {[DAMAGED]: e.message}; }
 }
 
 function log(hook, input, decision, reason, extra = {}, env = process.env) {
@@ -153,4 +181,4 @@ function run(hook, fn) {
   process.exitCode = 0;
 }
 
-module.exports = {MARKER, projectRoot, config, log, stripWrappers, markerOf, firstPrompt, delegateOf, parentName, deny, addContext, run, textOf, hooksDir, logTimeouts};
+module.exports = {MARKER, projectRoot, config, readConfig, writeConfig, DAMAGED, log, stripWrappers, markerOf, firstPrompt, delegateOf, parentName, deny, addContext, run, textOf, hooksDir, logTimeouts};
