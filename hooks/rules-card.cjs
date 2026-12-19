@@ -4,7 +4,8 @@
 // A delegate gets its communication rules in front of it at every turn, including a turn that a
 // message from another session starts (UserPromptSubmit fires for it) and after compaction.
 // Config (.cadence/hooks/config.json, optional): rulesCard.lines - project lines appended to the
-// card (for example a commit identity). The card stays at most 10 lines.
+// card (for example a commit identity); rulesCard.roleCommand - the command that loads a role, with {role}
+// in it. The card stays at most 10 lines; the log says how many were cut.
 const {run, delegateOf, addContext, log, config, parentName} = require('./hook-lib.cjs');
 const HOOK = 'rules-card';
 const MAX_LINES = 10;
@@ -20,9 +21,18 @@ function gardenLines(rc = {}) {
   ];
 }
 
-function card(d, extra = []) {
+// Role and operation come from message text, so only plain ids get into a command.
+const ID = /^[a-z0-9][a-z0-9.-]*$/;
+function roleLine(d, command) {
+  if (typeof command !== 'string' || !command.trim() || !ID.test(d.role || '')) return [];
+  const run = command.trim().replace(/\s+/g, ' ').replaceAll('{role}', () => d.role) + (ID.test(d.operation || '') ? ` --operation ${d.operation}` : '');
+  return [`- Before your first action run: ${run} (once; if it does not know this role, your brief is enough).`];
+}
+
+function cardLines(d, extra = [], command = null) {
   const lines = [
     `You are ${d.role}, a delegate of ${d.parent || 'your parent assistant'}; answer as ${d.role}, not as the top assistant. Delegate rules:`,
+    ...roleLine(d, command),
     `- Talk only to ${parentName(d)}, and only with cards: a Request card, a filled Callback or a question card, sent with SendMessage.`,
     '- Read the handoff and its sources before asking anything.',
     '- A question goes up as a question card: Question: <text> and sources_checked: <what you read>.',
@@ -30,13 +40,15 @@ function card(d, extra = []) {
     '- Reply with the Callback you were given, filled in: keep its heading and every field, and put your answer in place of each you-fill placeholder. A question goes separately, as its own question card.',
     '- Never end a turn "waiting" unless something real is running; otherwise finish or return the filled Callback.',
   ];
-  return [...lines, ...extra.map(l => `- ${String(l).replace(/^[-\s]+/, '')}`)].slice(0, MAX_LINES).join('\n');
+  return [...lines, ...extra.map(l => `- ${String(l).replace(/^[-\s]+/, '')}`)];
 }
+const card = (d, extra, command) => cardLines(d, extra, command).slice(0, MAX_LINES).join('\n');
 
 function decide(input, delegate, cfg = {}) {
   if (!delegate) return {decision: 'pass', reason: 'top assistant'};
+  const lines = cardLines(delegate, gardenLines(cfg.rulesCard), cfg.rulesCard && cfg.rulesCard.roleCommand), cut = Math.max(0, lines.length - MAX_LINES);
   return {decision: 'inject', reason: `${input.hook_event_name}${input.source ? ':' + input.source : ''}`,
-    text: card(delegate, gardenLines(cfg.rulesCard))};
+    text: lines.slice(0, MAX_LINES).join('\n'), ...(cut ? {cut} : {})};
 }
 
 // Only injections and errors are logged; an ordinary turn of the top assistant leaves no trace here.
@@ -49,7 +61,7 @@ function main() {
       if (list) { log(HOOK, input, 'inject', `list of ${list.count} open questions`, {event: input.hook_event_name}); addContext(input.hook_event_name, list.text); }
       return;
     }
-    log(HOOK, input, d.decision, d.reason, {event: input.hook_event_name});
+    log(HOOK, input, d.decision, d.reason, {event: input.hook_event_name, ...(d.cut ? {linesCut: d.cut} : {})});
     addContext(input.hook_event_name, d.text);
   });
 }
