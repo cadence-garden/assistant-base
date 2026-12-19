@@ -906,7 +906,7 @@
     {
       "path": "instructions/assistant-core.md",
       "owner": "@cadence-garden/assistant-base",
-      "sha256": "607d5c7e83cc34fbe432d35e21e2093517b691cdb3c6083e2ca5749cbe3c699a"
+      "sha256": "23b145b469da7f6f8bc936d55064ca39d469f617bfceb9d91db171944da7cf2f"
     },
     {
       "path": "instructions/compute-budget.md",
