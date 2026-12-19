@@ -50,9 +50,11 @@ that keeps coming back is a design defect: propose a one-time setup or a standin
 
 ## How to ask
 
-- In plain words: the case, where you looked and what you found, what is missing and
-  why, what you recommend, and what happens without an answer. Several questions found
-  together go out once, numbered, most consequential first.
+- Put these labels in the question itself, in plain words; a question without them is
+  refused: `Case: <decision|fact|act|effect|protection>. Step: <parked step>.
+  Looked: <where, and what you found>. Recommend: <choice>. Without an answer: <what
+  happens>.` Say what is missing and why. Several questions found together go out once,
+  numbered, most consequential first.
 - **Ask once.** Do not restate an open question, reword it or add "still waiting"
   to later turns. List open questions only when the human asks what is waiting.
 - A refusal by the host or a hook is not a question for the human and never worked
