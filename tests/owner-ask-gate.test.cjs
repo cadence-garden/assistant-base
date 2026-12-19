@@ -135,13 +135,13 @@ const peer = text => ({type: 'user', isMeta: true, origin: {kind: 'peer'}, turnO
 const region = over => withCase(wrap('Which region does the second customer contract cover?', ['North', 'South']), {Case: 'fact', Step: 'region-1', ...over});
 
 test('a message about something else is no answer: a step that can be undone goes on, any other stays parked', () => {
-  const undoable = {Case: 'decision', Step: 'header', Recommend: 'take blue', 'Without an answer': 'I take blue', Undo: 'change one line'};
+  const undoable = {Case: 'decision', Step: 'header', Recommend: 'take blue in the draft', 'Without an answer': 'I take blue', Undo: 'put the old colour back'};
   for (const typed of [false, true]) {
     const g = garden(), q = withCase(wrap('Which colour should the page header get?', ['Blue', 'Green']), undoable);
     assert.strictEqual(g.call('A', q), 'allow');
     if (typed) g.types('A', 'Also rename the folder.');
     const m = g.call('A', q);
-    assert.match(m, /This step can be undone \(change one line\.?\): go on with your recommendation/);
+    assert.match(m, /This step can be undone \(put the old colour back\.?\): go on with your recommendation/);
     if (typed) assert.match(m, /If it is about something else, it is no answer/);
   }
   const final = [['effect', {...undoable, Case: 'effect'}], ['act', {...undoable, Case: 'act'}], ['protection', {...undoable, Case: 'protection'}], ['no way to undo it', {...undoable, Undo: null}], ['an empty way', {...undoable, Undo: 'none'}], ['a final word', {...undoable, Recommend: 'delete the old header'}], ['a final word in Russian', {...undoable, Recommend: '\u0443\u0434\u0430\u043b\u0438\u0442\u044c'}]];
@@ -152,6 +152,59 @@ test('a message about something else is no answer: a step that can be undone goe
     const m = g.call('A', q);
     assert.match(m, /cannot be undone .*keep it parked, never carry it out on the recommendation alone, and go on with work that does not depend on it/, name);
     assert.doesNotMatch(m, /go on with your recommendation/, name);
+  }
+});
+
+// One question for each entry of the agreed list of steps that always wait (human-questions.md), the reviewer's
+// nine questions, and steps that only look harmless. Each names a plausible way back.
+const PARKED = {
+  'send to others': ['Send the draft to the customers?', 'send a correction, the old draft is kept'],
+  'email': ['Email customers about the new price?', 'send a second mail'],
+  'publish': ['Publish the branch as a release?', 'delete the branch'],
+  'make public': ['Make the repository public?', 'make it private again'],
+  'a setting that publishes': ['Change the setting that makes the repository public?', 'set the old value back'],
+  'accept terms': ['Accept terms of the new service?', 'close it again and go back'],
+  'rewrite history': ['Rewrite history of the repository to shorten it?', 'restore the old copy'],
+  'give access': ['Give someone access to the folder?', 'take it back'],
+  'invite': ['Invite Sam to the project?', 'remove Sam again, back to the old list'],
+  'personal data': ['Share the customer list file?', 'restore the old copy'],
+  'cancel': ['Cancel a subscription?', 'subscribe again, back to the old plan'],
+  'security': ['Turn off branch protection?', 'turn it back on'],
+  'a server': ['Change the file on the server?', 'restore the copy'],
+  'a draft pull request': ['Create a draft pull request?', 'go back'],
+  'the main branch': ['Commit to the main branch?', 'git revert'],
+  'delete': ['Delete the old file?', 'restore the copy'],
+  'an unknown step': ['Recalibrate the flux unit?', 'put the old unit back'],
+  'a file without a way back that fits': ['Change the file?', 'it is easy'],
+  'a setting without its old value': ['Change the setting?', 'change it again'],
+  'a permission': ['May I write to the project folders outside this workspace?', 'restore the old copy'],
+  'an authority': ['Do you authorize writes to the five folders from this session?', 'restore the old copy'],
+  'a hook in a settings file': ['Install the hooks into the settings file?', 'put the old file back'],
+  'a payment, in Russian': ['\u041f\u043b\u0430\u0442\u0438\u043c \u0441\u0435\u0439\u0447\u0430\u0441 \u0438\u043b\u0438 \u0441\u043d\u0430\u0447\u0430\u043b\u0430 \u043c\u0435\u043d\u044f\u0435\u043c \u0444\u0430\u0439\u043b?', '\u0432\u0435\u0440\u043d\u0443\u0442\u044c \u043d\u0430\u0437\u0430\u0434'],
+  'a letter, in Russian': ['\u0414\u043e\u0431\u0430\u0432\u0438\u0442\u044c \u0432 \u043f\u0438\u0441\u044c\u043c\u043e \u043f\u0440\u043e\u0441\u044c\u0431\u0443 \u043f\u0440\u0438\u0441\u043b\u0430\u0442\u044c \u0434\u043e\u043a\u0443\u043c\u0435\u043d\u0442?', '\u0432\u0435\u0440\u043d\u0443\u0442\u044c \u043f\u0440\u0435\u0436\u043d\u0438\u0439 \u0442\u0435\u043a\u0441\u0442'],
+  'public, in Russian': ['\u0421\u0434\u0435\u043b\u0430\u0442\u044c \u0440\u0435\u043f\u043e\u0437\u0438\u0442\u043e\u0440\u0438\u0439 \u043f\u0443\u0431\u043b\u0438\u0447\u043d\u044b\u043c?', '\u0432\u0435\u0440\u043d\u0443\u0442\u044c \u043d\u0430\u0437\u0430\u0434'],
+  'access, in Russian': ['\u0414\u0430\u0442\u044c \u0434\u043e\u0441\u0442\u0443\u043f \u043a \u043f\u0430\u043f\u043a\u0435?', '\u0432\u0435\u0440\u043d\u0443\u0442\u044c \u043f\u0440\u0435\u0436\u043d\u0438\u0435'],
+  'protection, in Russian': ['\u041e\u0442\u043a\u043b\u044e\u0447\u0438\u0442\u044c \u0437\u0430\u0449\u0438\u0442\u0443 \u0432\u0435\u0442\u043a\u0438?', '\u0432\u0435\u0440\u043d\u0443\u0442\u044c \u043d\u0430\u0437\u0430\u0434'],
+  'unknown, in Russian': ['\u041f\u0435\u0440\u0435\u043d\u0430\u0441\u0442\u0440\u043e\u0438\u0442\u044c \u0431\u043b\u043e\u043a \u043f\u0438\u0442\u0430\u043d\u0438\u044f?', '\u0432\u0435\u0440\u043d\u0443\u0442\u044c \u0441\u0442\u0430\u0440\u044b\u0439'],
+};
+const GOES_ON = {
+  'a local file with a copy': ['Rename the local file to plan.md?', 'a copy is kept, rename it back'],
+  'a draft': ['Reword the first line of the draft?', 'the old text is in the note, put it back'],
+  'a draft letter': ['Shorten the draft of the letter to the bank?', 'restore the previous version'],
+  'a feature branch': ['Commit the change to a feature branch?', 'delete the branch'],
+  'a local setting': ['Raise the limit in the local setting to 30?', 'the old value 10 is noted'],
+  'a folder': ['Which name should we use for the folder?', 'rename it back'],
+  'a file, in Russian': ['\u041f\u0435\u0440\u0435\u0438\u043c\u0435\u043d\u043e\u0432\u0430\u0442\u044c \u0444\u0430\u0439\u043b \u0432 plan.md?', '\u043a\u043e\u043f\u0438\u044f \u0441\u043e\u0445\u0440\u0430\u043d\u0435\u043d\u0430'],
+  'a branch, in Russian': ['\u0417\u0430\u043a\u043e\u043c\u043c\u0438\u0442\u0438\u0442\u044c \u0438\u0437\u043c\u0435\u043d\u0435\u043d\u0438\u0435 \u0432 \u043e\u0442\u0434\u0435\u043b\u044c\u043d\u0443\u044e \u0432\u0435\u0442\u043a\u0443?', '\u0443\u0434\u0430\u043b\u0438\u0442\u044c \u0432\u0435\u0442\u043a\u0443'],
+  'a setting, in Russian': ['\u0418\u0437\u043c\u0435\u043d\u0438\u0442\u044c \u043d\u0430\u0441\u0442\u0440\u043e\u0439\u043a\u0443 \u043d\u0430 30?', '\u043f\u0440\u0435\u0436\u043d\u0435\u0435 \u0437\u043d\u0430\u0447\u0435\u043d\u0438\u0435 10 \u0437\u0430\u043f\u0438\u0441\u0430\u043d\u043e'],
+};
+test('only a step recognised as undoable goes on without an answer; every other one waits, and only that one', () => {
+  for (const [list, goes] of [[PARKED, false], [GOES_ON, true]]) for (const [name, [question, undo]] of Object.entries(list)) {
+    const g = garden(), q = withCase(wrap(question, ['Yes', 'No']), {Case: 'decision', Step: 'one-step', Recommend: 'as asked', 'Without an answer': 'the step waits', Undo: undo});
+    assert.strictEqual(g.call('A', q), 'allow', name);
+    const m = g.call('A', q);
+    if (goes) assert.match(m, /go on with your recommendation/, name + ': ' + m);
+    else { assert.doesNotMatch(m, /go on with your recommendation/, name); assert.match(m, /keep it parked, never carry it out on the recommendation alone, and go on with work that does not depend on it/, name); }
   }
 });
 
