@@ -12,8 +12,10 @@ role invocation. Requires the compute module.
    the assistant core and the Base Assistant core.
 3. Never invent a role name in a brief. A name without a definition gives the helper
    no rules.
-4. Give the helper the text of both cores, or a path it reads first. A helper started
-   by the host does not receive the parent's context or its rules on its own.
+4. Give the helper the text of both cores, or a path it reads first. When the host layer
+   has a command that loads a role, put that command in the first lines of the helper's
+   task, with the operation it needs. A helper started by the host does not receive the
+   parent's context or its rules on its own.
 
 ## Run it
 

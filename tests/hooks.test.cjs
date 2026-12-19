@@ -197,3 +197,48 @@ test('rules card: the layer registers the role command under its own key; the ga
 test('identity block: a delegate runs the command of its task, not the startup command', () => {
   assert.match(anchor.block({name: 'Steward', startup: 'npm run steward -- start'}), /run npm run steward -- start[^\n]*A session that opens with that line runs the command its task or its rules card names instead, not this one\./);
 });
+
+test('rules card: only an installed role gets the command; a writer folder is told where to run it', () => {
+  const second = (role, cfg, where) => rules.decide({hook_event_name: 'UserPromptSubmit'}, {role, parent: 'p'}, cfg, where).text.split('\n')[1];
+  const made = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'role-from-')), 'installed.json'); fs.writeFileSync(made, 'one');
+  const sha = text => require('node:crypto').createHash('sha256').update(text).digest('hex');
+  const roleCommand = {command: 'steward role {role}', roles: ['qa'], rolesFrom: {[made]: sha('one')}, layer: 'steward'};
+  for (const rolesFrom of [undefined, {}, 'x', {[made]: sha('two')}, {[made]: sha('one'), [made + '.gone']: sha('')}]) assert.match(second('helper-1', {roleCommand: {...roleCommand, rolesFrom}}), /role helper-1 \(/, 'a list that is not known to be right hides nothing');
+  assert.match(second('qa', {roleCommand}), /run: steward role qa \(/);
+  assert.strictEqual(rules.decide({hook_event_name: 'UserPromptSubmit'}, {role: 'helper-1', parent: 'p'}, {roleCommand}).text, rules.decide({hook_event_name: 'UserPromptSubmit'}, {role: 'helper-1', parent: 'p'}, {}).text, 'the card without a command');
+  assert.match(second('helper-1', {roleCommand: {command: 'steward role {role}'}}), /role helper-1 \(/, 'no list: the command decides');
+  assert.match(second('helper-1', {roleCommand, rulesCard: {roleCommand: 'mine {role}'}}), /run: mine helper-1 \(/, 'the list is not about the own command');
+  const garden = fs.mkdtempSync(path.join(os.tmpdir(), 'role-where-')), folder = path.join(garden, 'w', 'writer'), hooks = path.join(garden, '.cadence', 'hooks');
+  fs.mkdirSync(folder, {recursive: true}); fs.mkdirSync(hooks, {recursive: true}); fs.writeFileSync(path.join(hooks, 'config.json'), JSON.stringify({roleCommand}));
+  const card = (start, ...args) => JSON.parse(spawnSync(process.execPath, [path.join(__dirname, '..', 'hooks', 'rules-card.cjs'), ...args], {input: JSON.stringify({session_id: 'S', hook_event_name: 'UserPromptSubmit', prompt: 'Cadence delegate: role=qa parent=p\nwork'}), encoding: 'utf8', env: {...process.env, CLAUDE_PROJECT_DIR: start}}).stdout).hookSpecificOutput.additionalContext.split('\n')[1];
+  assert.match(card(garden), /^- Before your first action run: steward role qa \(/);
+  assert.ok(card(folder, '--garden', '../..').startsWith('- Before your first action run in ' + garden.split(path.sep).join('/') + ': steward role qa ('));
+});
+
+test('rules card: the line with the role command also asks for every command its answer names', () => {
+  const line = rules.decide({hook_event_name: 'UserPromptSubmit'}, {role: 'qa', parent: 'p'}, {roleCommand: {command: 'steward role {role}'}}).text.split('\n')[1];
+  assert.match(line, /^- Before your first action run: steward role qa \(in test mode too: it only prints text and changes nothing; and then every command its answer tells you to run; if it does not know this role, your brief is enough\)\./);
+});
+
+test('rules card: a custom assistant of the garden is told to read its own file; nobody else is', () => {
+  const garden = fs.mkdtempSync(path.join(os.tmpdir(), 'custom-role-')), folder = path.join(garden, 'w', 'writer'), hooks = path.join(garden, '.cadence', 'hooks'), file = '.cadence/custom/agents/cook/core.md';
+  const made = path.join(garden, 'installed.json'); fs.writeFileSync(made, 'one');
+  for (const role of ['cook', 'qa']) { fs.mkdirSync(path.join(garden, '.cadence/custom/agents', role), {recursive: true}); fs.writeFileSync(path.join(garden, '.cadence/custom/agents', role, 'core.md'), '# ' + role); }
+  fs.mkdirSync(path.join(garden, '.cadence/custom/agents/empty/core.md'), {recursive: true}); fs.writeFileSync(path.join(garden, '.cadence/custom/agents/core.md'), 'x');
+  const current = {command: 'steward role {role}', roles: ['qa'], rolesFrom: {[made]: require('node:crypto').createHash('sha256').update('one').digest('hex')}, layer: 'steward'}, old = {...current, rolesFrom: {[made]: 'x'}};
+  const card = (role, roleCommand, where = null) => rules.decide({hook_event_name: 'UserPromptSubmit'}, {role, parent: 'p'}, {roleCommand}, where, garden).text;
+  const second = (...a) => card(...a).split('\n')[1];
+  const reads = `- Before your first action read ${file}: it says who you are. Read the handoff and its sources before asking anything.`;
+  assert.strictEqual(second('cook', current), reads);
+  assert.strictEqual(second('cook', undefined), reads, 'no command registered');
+  assert.match(second('cook', old), /^- Before your first action run: steward role cook \(.*; if it does not know this role, read \.cadence\/custom\/agents\/cook\/core\.md first\)\./, 'a package may have brought the role since');
+  assert.ok(!card('qa', current).includes('custom'), 'an installed role loads by its command');
+  for (const role of ['made-up', 'empty', '..', '../agents', 'Cook', 'cook/../cook']) for (const c of [current, old, undefined]) assert.ok(!card(role, c).includes('custom'), role);
+  assert.ok(card('cook', current).split('\n').length <= rules.MAX_LINES);
+  // The installed hook, in the garden and in the folder of the sole writer.
+  fs.mkdirSync(folder, {recursive: true}); fs.mkdirSync(hooks, {recursive: true}); fs.writeFileSync(path.join(hooks, 'config.json'), JSON.stringify({roleCommand: current}));
+  const hook = (start, ...args) => JSON.parse(spawnSync(process.execPath, [path.join(__dirname, '..', 'hooks', 'rules-card.cjs'), ...args], {input: JSON.stringify({session_id: 'S', hook_event_name: 'UserPromptSubmit', prompt: 'Cadence delegate: role=cook parent=p\nwork'}), encoding: 'utf8', env: {...process.env, CLAUDE_PROJECT_DIR: start}}).stdout).hookSpecificOutput.additionalContext.split('\n')[1];
+  assert.strictEqual(hook(garden), reads);
+  const named = /read (.+?): it says/.exec(hook(folder, '--garden', '../..'))[1];
+  assert.ok(path.isAbsolute(named) && fs.readFileSync(named, 'utf8') === '# cook', named);
+});

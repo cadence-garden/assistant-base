@@ -453,3 +453,43 @@ test('guard: node --test and npm test give the same answer for the same files', 
   for (const c of ['npm test', 'node --test unit/*.test.cjs', 'node --test unit/run.test.cjs', 'node --test ' + RUN + '/tool/unit/run.test.cjs']) assert.strictEqual(decision(bash(cd + c)), 'pass', c);
   for (const c of ['node --test spec/run.test.cjs', 'node --test unit/run.test.cjs spec/run.test.cjs', 'node --test', 'node unit/run.test.cjs', 'node --test -r ./bin/run.cjs unit/run.test.cjs', 'node --test unit/run.test.cjs; node bin/run.cjs']) assert.strictEqual(decision(bash(cd + c)), 'deny', c);
 });
+
+// The short (8.3) name Windows gives a path; the path itself where the volume makes none.
+const shortName = p => spawnSync('cmd.exe', ['/d', '/s', '/c', `for %I in ("${p}") do @echo %~sI`], {encoding: 'utf8', windowsVerbatimArguments: true}).stdout.trim();
+test('guard: short Windows names and a second spelling of the project folder change no decision', {skip: process.platform !== 'win32'}, t => {
+  const base = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'config-guard-short-'))), project = path.join(base, 'project-folder'), kit = path.join(base, 'another-folder', 'kit');
+  for (const f of [project + '/.cadence/hooks/config.json', project + '/.claude/settings.json', project + '/documents-folder/a.md', kit + '/.claude/settings.json', kit + '/documents-folder/a.md']) { fs.mkdirSync(path.dirname(f), {recursive: true}); fs.writeFileSync(f, '{}'); }
+  if (shortName(project) === project) return t.skip('this volume makes no short names');
+  const posix = p => p.replace(/\\/g, '/'), last = p => path.basename(shortName(p)), spelled = p => [p, shortName(p), path.join(path.dirname(p), last(p)), path.join(shortName(path.dirname(p)), path.basename(p))].map(posix);
+  const judge = (command, want) => { for (const root of [project, shortName(project)]) for (const cwd of [project, shortName(project)]) assert.strictEqual(guard.decide({tool_name: 'Bash', tool_input: {command}, cwd}, {}, root).decision, want, `${command} (project ${root}, folder ${cwd})`); };
+  for (const d of ['.cadence', '.claude']) for (const n of [d, last(path.join(project, d))]) { judge('rm -rf ' + n, 'deny'); judge('mv ' + n + ' /tmp/x', 'deny'); }
+  for (const p of [...spelled(project), ...spelled(base)]) judge('rm -rf ' + p, 'deny');
+  for (const p of spelled(kit + '\\.claude')) { judge('cp -r ' + p + ' .', 'deny'); judge('rsync -a ' + p + '/ .claude/', 'deny'); }
+  for (const p of spelled(project + '\\documents-folder')) judge('rm -rf ' + p, 'pass');
+  for (const p of spelled(kit + '\\documents-folder')) judge('cp -r ' + p + ' .', 'pass');
+});
+
+test('guard: a call for the contents of a folder link counts for the folder behind it; removing the link does not', () => {
+  const base = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'config-guard-links-'))), project = path.join(base, 'garden'), other = path.join(base, 'other');
+  for (const d of ['.cadence/hooks', '.claude', 'docs']) fs.mkdirSync(path.join(project, d), {recursive: true});
+  fs.mkdirSync(other);
+  for (const [to, link] of [['.', 'l-garden'], ['.claude', 'l-claude'], ['docs', 'l-docs']]) fs.symlinkSync(path.join(project, to), path.join(other, link), 'junction');
+  const judge = (tool_name, command) => guard.decide({tool_name, tool_input: {command}, cwd: other}, {}, project).decision;
+  for (const link of ['l-garden', 'l-claude']) {
+    for (const c of [`rm -rf ${link}/`, `rm -rf "${link}/"`, `rm -rf ./${link}//`, `rm -rf ${link}/.`, `rm -rf ${link}/*`, `D=${link}; rm -rf "$D/"`, `cd ${link} && rm -rf *`, `cd ${link} && rm -rf ./*`]) assert.strictEqual(judge('Bash', c), 'deny', c);
+    for (const c of [`Remove-Item -Recurse -Force ${link}\\`, `Remove-Item -Recurse ${link}\\*`]) assert.strictEqual(judge('PowerShell', c), 'deny', c);
+    for (const c of [`rm ${link}`, `rm -rf ${link}`, `D=${link}; rm "$D"`, `mv ${link} moved`]) assert.strictEqual(judge('Bash', c), 'pass', c);
+    assert.strictEqual(judge('PowerShell', `Remove-Item ${link}`), 'pass');
+  }
+  for (const c of ['rm -rf l-docs/', 'rm -rf l-docs/*', 'cd l-docs && rm -rf *', 'cd l-garden && rm -rf docs/', 'touch l-garden/', 'ls l-garden/']) assert.strictEqual(judge('Bash', c), 'pass', c);
+});
+
+test('guard: the fixed form for tests takes a short name, and no other ~', () => {
+  const form = 'node --permission --allow-fs-read=* --allow-fs-write=* --test --experimental-test-isolation=none', dir = RUN + '/SHORT-~1/NAME~1', was = process.env.NODE_OPTIONS;
+  fs.mkdirSync(dir, {recursive: true}); fs.writeFileSync(dir + '/run.test.cjs', "require('../../tool/bin/run.cjs');\n");
+  delete process.env.NODE_OPTIONS;
+  try {
+    for (const c of [`${form} ${dir}/run.test.cjs`, `${form} "${dir}/run.test.cjs"`, `cd ${dir} && ${form} run.test.cjs`, `cd "${dir}" && ${form} run.test.cjs`]) assert.strictEqual(decision(bash(c)), 'pass', c);
+    for (const c of [`${form} ~/x.test.cjs ${dir}/run.test.cjs`, `${form} ~1/x.test.cjs ${dir}/run.test.cjs`, `${form} ~user/x.test.cjs ${dir}/run.test.cjs`, `${form} x/~1/x.test.cjs ${dir}/run.test.cjs`, `${form} "~1/x.test.cjs" ${dir}/run.test.cjs`, `${form} a~b/x.test.cjs ${dir}/run.test.cjs`, `${form} ${dir}/run.test.cjs --allow-child-process`, `cd ~ && ${form} ${dir}/run.test.cjs`]) assert.strictEqual(decision(bash(c)), 'deny', c);
+  } finally { if (was !== undefined) process.env.NODE_OPTIONS = was; }
+});

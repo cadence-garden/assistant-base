@@ -6,8 +6,15 @@
 // Config (.cadence/hooks/config.json, optional): rulesCard.lines - project lines appended to the
 // card (for example a commit identity). The command that loads a role, with {role} in it:
 // roleCommand.command, registered by the installing layer; the garden's own rulesCard.roleCommand comes
-// first (false: no command). The card stays at most 10 lines; the log says how many were cut.
-const {run, delegateOf, addContext, log, config, parentName} = require('./hook-lib.cjs');
+// first (false: no command). roleCommand.roles lists the installed roles; a role that is
+// not on it gets the card without the command, but only while roleCommand.rolesFrom (file -> sha256: what
+// the list was made from) still matches. After an install nobody is left without the command. A role that is not
+// on it may be a custom assistant of the garden (.cadence/custom/agents/<role>/core.md): the card then names
+// that file. The card stays at most 10 lines; the log says how many were cut.
+const fs = require('node:fs');
+const path = require('node:path');
+const crypto = require('node:crypto');
+const {run, delegateOf, addContext, log, config, parentName, projectRoot} = require('./hook-lib.cjs');
 const HOOK = 'rules-card';
 const MAX_LINES = 10;
 
@@ -25,15 +32,16 @@ function gardenLines(rc = {}) {
 // Role and operation come from message text, so only plain ids get into a command.
 const ID = /^[a-z0-9][a-z0-9.-]*$/;
 const HANDOFF = 'Read the handoff and its sources before asking anything.';
-function roleLine(d, command) {
-  if (typeof command !== 'string' || !command.trim() || !ID.test(d.role || '')) return [];
+function roleLine(d, command, where, custom) {
+  if (!ID.test(d.role || '')) return [];
+  if (typeof command !== 'string' || !command.trim()) return custom ? [`- Before your first action read ${custom}: it says who you are. ${HANDOFF}`] : [];
   const run = command.trim().replace(/\s+/g, ' ').replaceAll('{role}', () => d.role) + (ID.test(d.operation || '') ? ` --operation ${d.operation}` : '');
-  return [`- Before your first action run: ${run} (once; if it does not know this role, your brief is enough). ${HANDOFF}`];
+  return [`- Before your first action run${where ? ` in ${where}` : ''}: ${run} (in test mode too: it only prints text and changes nothing; and then every command its answer tells you to run; if it does not know this role, ${custom ? `read ${custom} first` : 'your brief is enough'}). ${HANDOFF}`];
 }
 
 // The command shares the line of the handoff, so it takes no line from the garden.
-function cardLines(d, extra = [], command = null) {
-  const role = roleLine(d, command);
+function cardLines(d, extra = [], command = null, where = null, custom = null) {
+  const role = roleLine(d, command, where, custom);
   const lines = [
     `You are ${d.role}, a delegate of ${d.parent || 'your parent assistant'}; answer as ${d.role}, not as the top assistant. Delegate rules:`,
     ...role,
@@ -48,14 +56,30 @@ function cardLines(d, extra = [], command = null) {
 }
 const card = (d, extra, command) => cardLines(d, extra, command).slice(0, MAX_LINES).join('\n');
 
-const roleCommand = cfg => {
-  const own = cfg.rulesCard && cfg.rulesCard.roleCommand;
-  return own !== undefined && own !== null ? own : cfg.roleCommand && cfg.roleCommand.command;
+const listHolds = (from, garden) => {
+  const files = from && typeof from === 'object' ? Object.entries(from) : [];
+  try { return files.length > 0 && files.every(([f, sha]) => crypto.createHash('sha256').update(fs.readFileSync(path.resolve(garden, f))).digest('hex') === sha); } catch { return false; }
 };
+function roleCommand(cfg, role, garden) {
+  const own = cfg.rulesCard && cfg.rulesCard.roleCommand, {command, roles, rolesFrom} = cfg.roleCommand || {};
+  if (own !== undefined && own !== null) return own;
+  return Array.isArray(roles) && !roles.includes(role) && listHolds(rolesFrom, garden) ? null : command;
+}
+// The file of a custom assistant, as a session in `where` opens it; null for an installed role.
+function customRole(cfg, role, garden, where) {
+  const {roles} = cfg.roleCommand || {}, file = `.cadence/custom/agents/${role}/core.md`;
+  if (!ID.test(role || '') || (Array.isArray(roles) && roles.includes(role))) return null;
+  try { return fs.statSync(path.join(garden, file)).isFile() ? (where ? `${where}/` : '') + file : null; } catch { return null; }
+}
+// A session in a folder of the garden (the sole writer's) runs the garden's command in the garden.
+function gardenElsewhere(env = process.env) {
+  const garden = path.resolve(projectRoot(env)), start = path.resolve(env.CLAUDE_PROJECT_DIR || process.cwd());
+  return garden === start ? null : garden.split(path.sep).join('/');
+}
 
-function decide(input, delegate, cfg = {}) {
+function decide(input, delegate, cfg = {}, where = null, garden = projectRoot()) {
   if (!delegate) return {decision: 'pass', reason: 'top assistant'};
-  const lines = cardLines(delegate, gardenLines(cfg.rulesCard), roleCommand(cfg)), cut = Math.max(0, lines.length - MAX_LINES);
+  const lines = cardLines(delegate, gardenLines(cfg.rulesCard), roleCommand(cfg, delegate.role, garden), where, customRole(cfg, delegate.role, garden, where)), cut = Math.max(0, lines.length - MAX_LINES);
   return {decision: 'inject', reason: `${input.hook_event_name}${input.source ? ':' + input.source : ''}`,
     text: lines.slice(0, MAX_LINES).join('\n'), ...(cut ? {cut} : {})};
 }
@@ -63,7 +87,7 @@ function decide(input, delegate, cfg = {}) {
 // Only injections and errors are logged; an ordinary turn of the top assistant leaves no trace here.
 function main() {
   run(HOOK, input => {
-    const d = decide(input, delegateOf(input), config());
+    const d = decide(input, delegateOf(input), config(), gardenElsewhere());
     if (d.decision !== 'inject') {
       // The top assistant: when the person asks what is waiting, the whole list of open questions.
       const list = input.hook_event_name === 'UserPromptSubmit' ? require('./owner-ask-gate.cjs').listFor(input, config()) : null;

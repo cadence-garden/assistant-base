@@ -270,6 +270,7 @@ function real(p) {
     tail.unshift(path.basename(d));
   }
 }
+const isLink = p => { try { return fs.lstatSync(p).isSymbolicLink(); } catch { return false; } };
 const under = (c, p) => c === p || c.startsWith(p.endsWith(path.sep) ? p : p + path.sep); // both normalised
 const inside = (child, parent) => under(norm(child), norm(parent));
 
@@ -310,11 +311,12 @@ function guardedPaths(root, env = process.env, cfg = {}) {
 
 // The label of the protected path that target touches, or null. Destructive changes (delete,
 // move) also count when target contains a protected path.
-function protectedLabel(target, root, {destructive = false, env = process.env, cfg = {}} = {}) {
+function protectedLabel(target, root, {destructive = false, contents = false, env = process.env, cfg = {}} = {}) {
   if (!target) return null;
   const named = path.resolve(usual(target)), leads = real(named);
-  // Removing a link leaves what it points to: for the folders above a protected path the link counts as itself.
-  const own = destructive ? norm(path.join(real(path.dirname(named)), path.basename(named))) : '';
+  // Removing a link leaves what it points to: for the folders above a protected path the link counts as
+  // itself, unless the call means its contents. Anything else counts under its real name, also when it was named by a short (8.3) name.
+  const own = destructive ? norm(!contents && isLink(named) ? path.join(real(path.dirname(named)), path.basename(named)) : leads) : '';
   const n = norm(named), l = norm(leads);
   for (const p of guardedPaths(root, env, cfg)) {
     if (under(n, p.named) && !(p.except && p.except(path.relative(p.path, named)))) return p.label;
@@ -324,4 +326,4 @@ function protectedLabel(target, root, {destructive = false, env = process.env, c
   return null;
 }
 
-module.exports = {APPROVAL_WINDOW, approvalWindowHours, FIELDS, checkChange, changeWarnings, MAX_DAYS, WAIVERS, SETTABLE, setKey, waiverProblem, switchOn, patterns, activeWaivers, configProblems, setWriter, setWriterDirs, writerDirs, addWaiver, removeWaiver, applyChange, describe, protectedPaths, guardedPaths, protectedLabel, forgetPaths: () => { led.clear(); guarded.clear(); }, inside, HOOKS_DIR, TRANSCRIPTS, WRITE_ONLY};
+module.exports = {APPROVAL_WINDOW, approvalWindowHours, FIELDS, checkChange, changeWarnings, MAX_DAYS, WAIVERS, SETTABLE, setKey, waiverProblem, switchOn, patterns, activeWaivers, configProblems, setWriter, setWriterDirs, writerDirs, addWaiver, removeWaiver, applyChange, describe, protectedPaths, real, guardedPaths, protectedLabel, forgetPaths: () => { led.clear(); guarded.clear(); }, inside, HOOKS_DIR, TRANSCRIPTS, WRITE_ONLY};
