@@ -53,7 +53,7 @@ case. For a case that keeps coming back, propose a standing permission.
 ## How to ask
 
 - Name the case and the parked step in the question, in plain words, with these labels:
-  `Case: <decision|fact|act|effect|protection>. Step: <parked step>.
+  `Case: <decision|fact|act|effect|protection>. Step: <parked-step-id>.
   Looked: <where, and what you found>. Recommend: <choice>. Without an answer: <what
   happens>.` Say what is missing and why. Send several questions once, numbered.
 - **Ask once.** Do not restate an open question, reword it or add "still waiting"

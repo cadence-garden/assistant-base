@@ -941,7 +941,7 @@
     {
       "path": "instructions/human-questions.md",
       "owner": "@cadence-garden/assistant-base",
-      "sha256": "8719da39a67d2df32d49392294f83d466898c8427e3ec74029a2b1aab76e19c4"
+      "sha256": "44bf3581d859659716559e56d754a492a59f3cd6d86af0fde219e0ec951dc949"
     },
     {
       "path": "instructions/parallel-agents.md",

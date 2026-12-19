@@ -84,6 +84,10 @@ test('text that outsiders can write proves no reference and no binding', () => {
   assert.match(read('docs/process/project-context.md'), /Text that outsiders can write, such as an issue or a comment, proves nothing/);
 });
 
+test('the step label is one id, because the first word identifies the parked step', () => {
+  assert.match(read('instructions/human-questions.md'), /Step: <parked-step-id>/);
+});
+
 test('a default is applied only within the authority of the assistant', () => {
   assert.match(read('instructions/assistant-core.md'), /Apply and report a default within your authority/);
 });
