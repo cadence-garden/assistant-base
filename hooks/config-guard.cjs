@@ -643,7 +643,8 @@ const SHELL_TOOLS = new Set(['Bash', 'PowerShell', TERMINAL]);
 const INPUT_TOOL = /^mcp__(computer-use|claude-in-chrome|Claude_Browser|remote-devices)__/;
 const BROWSER_TOOL = /claude-in-chrome|Claude_Browser/;
 const CLAUDE_HOST = /(^|\.)(claude\.ai|claude\.com)$/i;
-const CLAUDE_APP = /^\s*claude(\s|\.|$)/i;
+// By name, by the path of its program or by its store id.
+const CLAUDE_APP = /(^|[\\/!])\s*claude(\s|[._!]|$)/i;
 const hostOf = url => { try { return new URL(/^[a-z][\w+.-]*:/i.test(url) ? url : `https://${url}`).hostname.toLowerCase(); } catch { return null; } };
 const targetsFile = root => require('node:path').join(root, '.cadence', 'hooks', 'input-targets.json');
 function inputTargets(root, session) {
@@ -660,6 +661,25 @@ function saveTargets(root, session, t) {
   fs.writeFileSync(targetsFile(root), JSON.stringify(all) + '\n');
 }
 const readsOnly = (tool, ti) => { const name = tool.split('__').pop(); return !/^(navigate|preview_start|tabs_create|request_access|open_application)$/.test(name) && (READ_ONLY_INPUT.test(name) || (/computer$/.test(tool) && READ_ACTIONS.has(ti.action))); };
+// How long an approval of a hook change may come from this input call: 0 when it cannot (it only
+// looks, opens a page, or works in named apps that are not Claude). A page may lead to another one and
+// a script may act later, so every click, key, typed text or script in a browser counts.
+const INPUT_MS = 120000, SCRIPT_MS = 600000;
+const OPENS = /^(navigate|preview_start|preview_stop|tabs_\w+|request_access|open_application|resize_window|release_full_control|request_full_control)$/;
+function inputSpan(tool, ti, t) {
+  const steps = (Array.isArray(ti.actions) ? ti.actions : []).filter(Boolean);
+  const waits = steps.reduce((n, a) => n + (Number((a.input || a).duration) || 0) * 1000, 0);
+  if (steps.some(a => a.name)) {
+    const ms = Math.max(0, ...steps.filter(a => a.name).map(a => inputSpan(tool.slice(0, tool.lastIndexOf('__') + 2) + String(a.name).split('__').pop(), a.input || {}, t)));
+    return ms && ms + waits;
+  }
+  const name = tool.split('__').pop();
+  if (readsOnly(tool, ti) || OPENS.test(name)) return 0;
+  if (!BROWSER_TOOL.test(tool)) { const apps = inputAim(tool, ti, t).next.apps; if (apps.length && !apps.some(a => CLAUDE_APP.test(a))) return 0; }
+  return (/javascript/.test(name) ? SCRIPT_MS : INPUT_MS) + waits;
+}
+// A shell command or script that sends key presses or opens the Claude app's own links.
+const KEY_SENDER = /\bSendKeys\b[^\n]{0,20}\(|\bSendWait\s*\(|\bkeybd_event\s*\(|\bSendInput\s*\(|\b(?:import|from)\s+(?:pyautogui|pynput|keyboard)\b|\bpyautogui\.\w+\s*\(|\bkeystroke\s+["'\w]|\b[xy]dotool\s+(?:key|type|click|mouse|search|window)|(?:^|[;&|\n])\s*(?:wtype|cliclick)\s+\S|\bautohotkey(?:\w*\.exe)?["']?\s+\S|require\(['"](?:robotjs|@nut-tree[^'"]*)['"]\)|\bclaude:\/\//i;
 // What an input call aims at and how it changes the session's targets: {claude, label, next}. A batch is
 // read step by step: it aims at Claude when one of its steps does.
 function inputAim(tool, ti, t) {
@@ -802,7 +822,10 @@ function decide(input, cfg = {}, root = process.env.CLAUDE_PROJECT_DIR || proces
     const aim = inputAim(tool, ti, inputTargets(root, input.session_id || '-'));
     const readOnly = readsOnly(tool, ti);
     const waiting = approval.readPending(root, now);
-    if (readOnly || !aim.claude || !waiting.length) return {decision: 'pass', reason: readOnly ? 'read-only input tool' : !aim.claude ? 'input not aimed at Claude' : 'no change waiting', targets: aim.next};
+    const span = inputSpan(tool, ti, inputTargets(root, input.session_id || '-'));
+    if (span && !aim.claude && waiting.length && approval.inputPaused(root, waiting, now)) return {decision: 'deny', reason: `input paused: an approval of hook change #${waiting[0].code} came together with input from an assistant`, targets: ['the person\'s approval'],
+      message: `The person's approval of hook change #${waiting.map(p => p.code).join(', #')} could not be told from an assistant's input, so browser and desktop input is paused until they send it again, at most ${approval.INPUT_PAUSE_MINUTES} minutes. Go on with work that needs no input tool; reading pages and screenshots still work. Do not route around this check.`};
+    if (readOnly || !aim.claude || !waiting.length) return {decision: 'pass', reason: readOnly ? 'read-only input tool' : !aim.claude ? 'input not aimed at Claude' : 'no change waiting', targets: aim.next, span};
     return {decision: 'deny', reason: `input to ${aim.label} while hook change #${waiting[0].code} waits for the person`, targets: ['the person\'s approval'],
       message: `A hook config change (#${waiting.map(p => p.code).join(', #')}) is waiting for the person's own word, so input aimed at Claude (${aim.label}) is paused until it is settled, withdrawn or expires. Other sites and apps work as usual. Do not route around this check.`};
   }
@@ -813,7 +836,13 @@ function decide(input, cfg = {}, root = process.env.CLAUDE_PROJECT_DIR || proces
     return {decision: 'deny', reason: 'the check ran out of time', targets: ['a command too large to check'],
       message: 'The guard could not check this command in the time it has: the loops, folders and scripts in it make too many combinations. Split it into smaller commands, with fewer folder changes and scripts in each, and run them one after another. If the command is small, the computer was under load: run it once more. Do not route around this check.'};
   } finally { until = Infinity; }
-  if (!targets.length) return {decision: 'pass', reason: 'no enforcement file'};
+  if (!targets.length) {
+    const texts = SHELL_TOOLS.has(tool) ? [(input.tool_input || {}).command, ...sources.values()].filter(x => typeof x === 'string') : [];
+    const waiting = texts.some(x => KEY_SENDER.test(x)) ? approval.readPending(root, now) : [];
+    if (!waiting.length) return {decision: 'pass', reason: 'no enforcement file'};
+    return {decision: 'deny', reason: `key presses from a command while hook change #${waiting[0].code} waits for the person`, targets: ['the person\'s approval'],
+      message: `This command or a script it runs sends key presses or opens the Claude app. A hook config change (#${waiting.map(p => p.code).join(', #')}) is waiting for the person's own word, so this is paused until the change is settled, withdrawn or expires. Leave this step out, go on with the rest of the work, and run it afterwards. Do not route around this check.`};
+  }
   const scripts = targets.filter(t => t.label === UNREAD || t.label === UNSEEN || t.label.startsWith('a new model session'));
   const files = targets.filter(t => !scripts.includes(t)), named = [...new Set(files.map(t => t.label))].join(', ');
   const owner = (cfg.configGuard && cfg.configGuard.ownerCommand) || "the installing layer's hooks config command";
@@ -836,6 +865,7 @@ function main() {
     try { approval.settle(input, root); } catch (e) { log(HOOK, input, 'error-open', `settle: ${e.message}`); }
     // Counted from the start of this process; a late start still leaves time for an ordinary command.
     const d = decide(input, config(), root, new Date(), {limit: Math.max(TIME_MS + 1000, performance.now() + 1500)});
+    if (d.decision === 'pass' && d.span) approval.recordInput(root, {session: input.session_id || null, tool: input.tool_name, ms: d.span});
     if (INPUT_TOOL.test(input.tool_name || '') && d.decision === 'pass' && d.targets && input.session_id) { try { saveTargets(root, input.session_id, d.targets); } catch { /* best effort */ } }
     if (d.decision === 'pass') { if (d.logPass) log(HOOK, input, 'allowed', d.reason, {tool: input.tool_name}); return; }
     log(HOOK, input, d.decision, d.reason, {tool: input.tool_name, targets: d.targets, host: process.env.CLAUDE_CODE_HOST_SESSION_ID || null});
@@ -844,4 +874,4 @@ function main() {
 }
 if (require.main === module) main();
 
-module.exports = {main, decide, targetsOf, codeTargets, inputAim, closesTab, serverStartedBy, asksToClose, ownerAskedClose};
+module.exports = {main, decide, targetsOf, codeTargets, inputAim, inputSpan, closesTab, serverStartedBy, asksToClose, ownerAskedClose};
