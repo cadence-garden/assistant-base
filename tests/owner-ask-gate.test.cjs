@@ -11,6 +11,11 @@ const gate = require('../hooks/owner-ask-gate.cjs');
 const wrap = (ask, labels = []) => ({tool_name: 'mcp__ccd_turn__wrap_up', tool_input: {recap: 'r', ask, actions: labels.map(label => ({label}))}});
 const askq = (question, labels) => ({tool_name: 'AskUserQuestion', tool_input: {questions: [{question, options: labels.map(label => ({label}))}]}});
 const decision = (input, delegate = null, cfg = {}) => gate.decide(input, delegate, cfg).decision;
+// The labels a question needs; a wrap-up may carry them in its recap.
+const full = (over = {}) => Object.entries({Case: 'decision', Step: 'parser-2', Looked: 'the plan and the decisions, no rule there', Recommend: 'the first option', 'Without an answer': 'I take the first option', ...over}).filter(([, v]) => v !== null).map(([k, v]) => `${k}: ${v}.`).join(' ');
+const withCase = (input, over) => { const c = JSON.parse(JSON.stringify(input)); if (c.tool_input.recap) c.tool_input.recap += ' ' + full(over); else for (const q of c.tool_input.questions) q.question += ' ' + full(over); return c; };
+const empty = fs.mkdtempSync(path.join(os.tmpdir(), 'ask-none-'));
+process.env.CLAUDE_PROJECT_DIR = empty;
 
 // The assistant offers its own work and names nothing only the person holds.
 const DENY = [
@@ -46,8 +51,12 @@ test('fixtures: own-work offers are denied', () => {
   for (const [name, input] of DENY) assert.strictEqual(decision(input), 'deny', name);
 });
 
-test('fixtures: owner-held items, choices and non-offers pass', () => {
-  for (const [name, input] of ALLOW) assert.strictEqual(decision(input), 'allow', name);
+test('fixtures: owner-held items, choices and non-offers pass with their case and search, and not without', () => {
+  for (const [name, input] of ALLOW) {
+    assert.strictEqual(decision(withCase(input)), 'allow', name);
+    assert.strictEqual(decision(input), 'deny', `${name}, no case`);
+  }
+  for (const [name, input] of DENY) assert.strictEqual(decision(withCase(input)), 'deny', `${name}: a case does not turn own work into a question`);
 });
 
 test('scope: recap only, delegates, other tools, config', () => {
@@ -59,7 +68,8 @@ test('scope: recap only, delegates, other tools, config', () => {
   assert.strictEqual(decision(offer, null, {ownerAskGate: {off: w8()}}), 'pass', 'off by a waiver in force');
   assert.strictEqual(decision(offer, null, {ownerAskGate: {off: true}}), 'deny', 'a bare off is ignored');
   assert.strictEqual(decision(offer, null, {ownerAskGate: {off: w8({expires: '2000-01-01'})}}), 'deny', 'an expired off is ignored');
-  assert.strictEqual(decision(offer, null, {ownerAskGate: {ownerHeld: [w8({pattern: '\u043c\u043e\u0441\u0442'})]}}), 'allow', 'a garden pattern marks an owner-held item');
+  assert.strictEqual(decision(offer, null, {ownerAskGate: {ownerHeld: [w8({pattern: '\u043c\u043e\u0441\u0442'})]}}), 'deny', 'a garden pattern does not replace the case');
+  assert.strictEqual(decision(withCase(offer), null, {ownerAskGate: {ownerHeld: [w8({pattern: '\u043c\u043e\u0441\u0442'})]}}), 'allow', 'a garden pattern marks an owner-held item');
   assert.strictEqual(decision(offer, null, {ownerAskGate: {ownerHeld: ['\u043c\u043e\u0441\u0442']}}), 'deny', 'a bare pattern is ignored');
   assert.strictEqual(decision(offer, null, {ownerAskGate: {ownerHeld: [w8({pattern: '('})]}}), 'deny', 'a broken pattern is ignored');
   const d = gate.decide(offer, null, {});
@@ -76,10 +86,99 @@ test('script: deny protocol, log line, fail open', () => {
   assert.strictEqual(r.status, 0);
   const out = JSON.parse(r.stdout).hookSpecificOutput;
   assert.strictEqual(out.permissionDecision, 'deny'); assert.match(out.permissionDecisionReason, /^This asks the person whether to do your own work \("fix"\)/);
-  assert.strictEqual(runHook({session_id: 'G', hook_event_name: 'PreToolUse', ...ALLOW[0][1]}).stdout, '');
+  assert.strictEqual(runHook({session_id: 'G', hook_event_name: 'PreToolUse', ...withCase(ALLOW[0][1])}).stdout, '');
   assert.strictEqual(runHook('not json').status, 0);
   const e = runHook({session_id: 'G', ...DENY[1][1]}, {CADENCE_HOOK_FORCE_ERROR: 'owner-ask-gate'});
   assert.strictEqual(e.status, 0); assert.strictEqual(e.stdout, '');
   const lines = fs.readFileSync(path.join(project, '.cadence', 'hooks', 'events.jsonl'), 'utf8').trim().split('\n').map(JSON.parse);
   assert.deepStrictEqual(lines.map(l => [l.hook, l.decision]).slice(0, 2), [['owner-ask-gate', 'deny'], ['owner-ask-gate', 'allow']]);
+});
+
+test('case: each of the five passes with its search; words alone do not let a question through', () => {
+  for (const c of ['decision', 'fact', 'act', 'effect', 'protection', '\u0420\u0435\u0448\u0435\u043d\u0438\u0435', '\u0444\u0430\u043a\u0442']) assert.strictEqual(decision(withCase(wrap('Which colour should the door get?', ['Red', 'Blue']), {Case: c})), 'allow', c);
+  assert.strictEqual(decision({tool_name: 'mcp__ccd_turn__wrap_up', tool_input: {recap: '\u0413\u043e\u0442\u043e\u0432\u043e. \u0421\u043b\u0443\u0447\u0430\u0439: \u0444\u0430\u043a\u0442. \u0428\u0430\u0433: \u0434\u043e\u043c-1. \u0418\u0441\u043a\u0430\u043b: \u0434\u043e\u0433\u043e\u0432\u043e\u0440 \u0438 \u043f\u043e\u0447\u0442\u0430, \u0434\u0430\u0442\u044b \u043d\u0435\u0442. \u0421\u043e\u0432\u0435\u0442\u0443\u044e: \u0432\u0437\u044f\u0442\u044c \u043c\u0430\u0439. \u0411\u0435\u0437 \u043e\u0442\u0432\u0435\u0442\u0430: \u0431\u0435\u0440\u0443 \u043c\u0430\u0439.', ask: '\u041a\u043e\u0433\u0434\u0430 \u0432\u044b \u043f\u0435\u0440\u0435\u0435\u0445\u0430\u043b\u0438?'}}), 'allow', 'Russian labels');
+  assert.strictEqual(decision(wrap('Which colour should the door get? ' + full())), 'allow', 'labels in the question itself');
+  for (const q of ['Merge both changes now?', 'Run the suite?', 'Publish the next version?', 'Start the next part?', 'Which approach for the store?', 'Keep it whole or split it in two?', 'Delegate the review?']) {
+    const d = gate.decide(wrap(q, ['Yes', 'No']), null, {});
+    assert.strictEqual(d.decision, 'deny', q);
+    assert.match(d.message, /^Decide this yourself, record the choice and how to undo it, and go on/);
+    assert.ok(!d.message.includes('\n'), 'one line');
+  }
+  for (const k of ['Case', 'Step', 'Looked', 'Recommend', 'Without an answer']) {
+    const d = gate.decide(withCase(wrap('Which colour?'), {[k]: null}), null, {});
+    assert.strictEqual(d.decision, 'deny', k); assert.match(d.reason, new RegExp(k));
+  }
+  assert.strictEqual(decision(withCase(wrap('Which colour?'), {Case: 'urgent'})), 'deny', 'not one of the five');
+  assert.strictEqual(decision(withCase(wrap('Which colour?'), {Looked: 'nowhere'})), 'deny', 'no search');
+  const two = askq('Which colour? ' + full(), ['Red', 'Blue']); two.tool_input.questions.push({question: 'Which size?', options: []});
+  assert.strictEqual(decision(two), 'deny', 'every question of a dialog');
+  assert.strictEqual(decision({tool_name: 'AskUserQuestion', tool_input: {questions: null}}), 'allow', 'no questions');
+});
+
+test('repeats: the same question is asked once, until it is answered; the list only on the typed request', () => {
+  const project = fs.mkdtempSync(path.join(os.tmpdir(), 'ask-once-'));
+  const file = n => path.join(project, n + '.jsonl');
+  const add = (chat, ...es) => fs.appendFileSync(file(chat), es.map(e => JSON.stringify({timestamp: new Date().toISOString(), ...e}) + '\n').join(''));
+  const person = text => ({type: 'user', origin: {kind: 'human'}, turnOrigin: 'human', message: {content: text}});
+  const peer = text => ({type: 'user', isMeta: true, origin: {kind: 'peer'}, turnOrigin: 'peer', message: {content: text}});
+  const result = (id, over = {}) => ({type: 'user', message: {content: [{type: 'tool_result', tool_use_id: id, content: 'ok', ...over}]}});
+  let n = 0;
+  const call = (chat, input, id = 't' + ++n) => {
+    if (!fs.existsSync(file(chat))) fs.writeFileSync(file(chat), '');
+    const env = {...process.env, CLAUDE_PROJECT_DIR: project, CADENCE_DELEGATE: ''}; delete env.CLAUDE_CODE_HOST_SESSION_ID;
+    const r = spawnSync(process.execPath, [path.join(__dirname, '..', 'hooks', 'owner-ask-gate.cjs')], {input: JSON.stringify({session_id: chat, hook_event_name: 'PreToolUse', tool_use_id: id, transcript_path: file(chat), ...input}), encoding: 'utf8', env});
+    return r.stdout ? JSON.parse(r.stdout).hookSpecificOutput.permissionDecisionReason : 'allow';
+  };
+  const region = (ask, over = {}) => withCase(wrap(ask, ['North', 'South']), {Case: 'fact', Step: 'region-1', ...over});
+  const first = 'Which region does the second customer contract cover?';
+  add('A', person('Go on with the contract.'));
+  assert.strictEqual(call('A', region(first), 'q1'), 'allow');
+  add('A', result('q1'), peer('What is waiting?'));
+  assert.match(call('A', region(first)), /open already/, 'same words');
+  assert.match(call('A', region('Can you tell me where it applies?')), /open already/, 'other words, same step');
+  assert.match(call('A', region('The second customer contract covers which region?', {Step: 'contract-9'})), /open already/, 'reworded, other step');
+  assert.match(call('B', region(first, {Step: 'other-4'})), /open already/, 'another chat');
+  assert.strictEqual(call('A', region('When did the lease start?', {Step: 'lease-1'}), 'q2'), 'allow', 'a different question');
+
+  add('A', person('What is waiting for me?'));
+  assert.strictEqual(call('A', region(first)), 'allow', 'the list, after the typed request');
+  add('A', peer('What is waiting for the person?'));
+  assert.match(call('A', region(first)), /open already/, 'a relayed request does not count');
+  add('A', person('\u041a\u0430\u043a\u0438\u0435 \u0432\u043e\u043f\u0440\u043e\u0441\u044b \u043c\u0435\u043d\u044f \u0436\u0434\u0443\u0442?'));
+  assert.strictEqual(call('A', region(first)), 'allow', 'the request in Russian');
+
+  add('A', person('Also rename the folder.'));
+  assert.match(call('A', region(first)), /The person replied after this question/, 'an unrelated reply does not ask for a repeat');
+  assert.strictEqual(call('A', region('Is the northern office part of it too?'), 'q3'), 'allow', 'a follow-up of the replied step');
+  add('A', person('North'));
+  assert.strictEqual(call('A', region(first)), 'allow', 'answered by its label: a new question may come');
+
+  const dialog = withCase(askq('Who signs the lease for the new office?', ['Me', 'A partner']), {Case: 'fact', Step: 'lease-2'});
+  assert.strictEqual(call('A', dialog, 'q4'), 'allow');
+  add('A', result('q4', {is_error: true, content: 'denied by another hook'}));
+  assert.strictEqual(call('A', dialog, 'q5'), 'allow', 'a call that failed asked nothing');
+  add('A', result('q5'));
+  assert.strictEqual(call('A', dialog, 'q6'), 'allow', 'answered in the dialog');
+  const lines = fs.readFileSync(path.join(project, '.cadence', 'hooks', 'asks.jsonl'), 'utf8').trim().split('\n').map(JSON.parse);
+  assert.ok(lines.every(l => l.case === 'fact' && l.step && l.text && !/Looked/.test(l.text)));
+  const other = withCase(askq('How many seats does the meeting room have?', ['Six', 'Ten']), {Case: 'fact', Step: 'room-1'}).tool_input.questions[0];
+  const twice = {tool_name: 'AskUserQuestion', tool_input: {questions: [other, other]}};
+  assert.match(call('C', twice), /in this call/);
+});
+
+test('similar: reordered and partly replaced words match; other numbers or other words do not', () => {
+  const yes = [['Should the old model leave the package in #22?', 'Should the old model leave the package (option A)?'], ['Start both runs, 10 and 11, today?', 'Start the runs 10 and 11 today?']];
+  const no = [['Give the split in #18 to the process team?', 'Give the split in #19 to the process team?'], ['Take version 0.1.10 into our own garden?', 'Take version 0.1.11 into our own garden?'], ['Which region?', 'Which size?']];
+  for (const [a, b] of yes) assert.ok(gate.similar(a, b), b);
+  for (const [a, b] of no) assert.ok(!gate.similar(a, b), b);
+});
+
+test('a proposed hook change keeps its own fixed question', () => {
+  const project = fs.mkdtempSync(path.join(os.tmpdir(), 'ask-change-'));
+  const p = require('../hooks/owner-approval.cjs').propose(project, {op: 'set', key: 'ownerApproval.windowHours', value: 48});
+  process.env.CLAUDE_PROJECT_DIR = project;
+  try {
+    assert.strictEqual(decision(wrap(p.question, ['Yes'])), 'allow');
+    assert.strictEqual(decision(wrap('Hook change #0000: anything. Approve?', ['Yes'])), 'deny', 'no such proposal');
+  } finally { process.env.CLAUDE_PROJECT_DIR = empty; }
 });
