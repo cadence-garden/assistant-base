@@ -219,8 +219,9 @@ test('guard: a program handed an enforcement file is denied also when its code l
   for (const command of ['cat .claude/settings.json', 'jq .hooks .claude/settings.json']) assert.strictEqual(decision(bash(command)), 'pass', command);
 });
 
-// A fake runner: the guard reads it, nothing runs it.
-const RUN = fs.mkdtempSync(path.join(os.tmpdir(), 'config-guard-runner-')).replace(/\\/g, '/');
+// A fake runner: the guard reads it, nothing runs it. Its folder has its long name: the temporary folder
+// of some Windows machines is a short one (C:/Users/NAME~1/...), and the fixed form for tests takes no ~.
+const RUN = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'config-guard-runner-'))).replace(/\\/g, '/');
 for (const d of ['tool/bin', 'tool/lib', 'tool/spec', 'tool/unit', 'plain']) fs.mkdirSync(`${RUN}/${d}`, {recursive: true});
 fs.writeFileSync(`${RUN}/tool/lib/claude.cjs`, "const {spawnSync} = require('node:child_process');\nmodule.exports = (o, argv) => spawn" + 'Sync(o.claude, argv);\n');
 fs.writeFileSync(`${RUN}/tool/bin/run.cjs`, "require('../lib/claude.cjs');\n");
