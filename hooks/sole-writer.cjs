@@ -5,7 +5,8 @@
 // other session's outward write is denied and redirected to that writer as a Request card.
 // Outward writes: gh write subcommands (pr, issue, release, repo, project, label, gist, secret,
 // variable, workflow, run, cache), gh api with a write method, implicit POST fields or a GraphQL
-// mutation, git push to a remote (a local path and --dry-run pass), npm/pnpm/yarn/bun publish and
+// mutation, git push to a remote (--dry-run passes, and so does a remote that resolves to a local path,
+// also one that the same script sets up), npm/pnpm/yarn/bun publish and
 // registry changes, curl/wget/httpie/Invoke-RestMethod writes to the GitHub API or the npm
 // registry, and write tools of GitHub MCP servers. Commands are parsed as a shell would split
 // them: env prefixes, wrappers (env, sudo, xargs, timeout, wsl ...), &&/||/;/| chains, subshells,
@@ -51,6 +52,7 @@ const GH = {
   cache: {writes: ['delete']},
   ruleset: {writes: []},
 };
+const GIT_VAL = new Set(['-C', '-c', '--git-dir', '--work-tree', '--namespace', '--exec-path', '--super-prefix', '--config-env']);
 const GH_VAL = new Set(['-R', '--repo', '--hostname']);
 const GH_API_VAL = new Set(['-H', '--header', '-q', '--jq', '-t', '--template', '--hostname', '-p', '--preview', '--cache']);
 const LOCAL_REMOTE = /^(\.{1,2}([\/\\]|$)|[\/\\]|~[\/\\]|[A-Za-z]:[\/\\]|file:)/;
@@ -122,7 +124,64 @@ function gh(args, bodies, ctx, words) {
 }
 
 
-const isLocalUrl = u => LOCAL_REMOTE.test(u) || !u.includes(':');
+// A URL that still holds a variable or a substitution is unknown, so it is not local.
+const isLocalUrl = u => LOCAL_REMOTE.test(u) || !/[:$`]/.test(u);
+
+// The remotes a script sets up itself: name -> every URL it gives that name, in any order, because
+// a function may run later than it is written. '*' holds for every name.
+function declaredRemotes(commands) {
+  const out = new Map();
+  const add = (name, url) => out.set(name, [...(out.get(name) || []), url || '$unknown']);
+  const setting = (key, value) => {
+    const m = /^remote\.(.+)\.(push)?url$/i.exec(key);
+    if (m) add(m[1], value);
+    else if (/^(url\.|include)/i.test(key)) add('*');
+  };
+  for (const c of commands) {
+    if (c.p !== 'git') continue;
+    const a = c.args;
+    let i = 0;
+    while (i < a.length && a[i].startsWith('-')) {
+      if (a[i] === '-c') { const [k, ...v] = String(a[i + 1] || '').split('='); setting(k, v.join('=')); }
+      i += GIT_VAL.has(a[i]) ? 2 : 1;
+    }
+    const sub = a[i], rest = a.slice(i + 1);
+    if (sub === 'remote') {
+      const at = rest.findIndex(x => !x.startsWith('-')), verb = rest[at], more = rest.slice(at + 1), pos = [];
+      for (let j = 0; j < more.length; j++) { if (['-t', '-m'].includes(more[j])) j++; else if (!more[j].startsWith('-')) pos.push(more[j]); }
+      if (verb === 'add' || verb === 'set-url') add(pos[0], pos[1]);
+      else if (verb === 'rename') add(pos[1]);
+    } else if (sub === 'clone') {
+      const pos = [];
+      let name = 'origin';
+      for (let j = 0; j < rest.length; j++) {
+        if (['-o', '--origin'].includes(rest[j])) name = rest[++j];
+        else if (rest[j].startsWith('--origin=')) name = rest[j].slice(9);
+        else if (['-b', '--branch', '-c', '--config', '--depth', '-j', '--jobs', '--reference', '--separate-git-dir', '--template', '-u', '--upload-pack', '--filter'].includes(rest[j])) j++;
+        else if (!rest[j].startsWith('-')) pos.push(rest[j]);
+      }
+      add(name, pos[0]);
+    } else if (sub === 'config') {
+      const at = rest.findIndex(x => /^(remote|url|include|includeif)\./i.test(x));
+      if (at >= 0) setting(rest[at], rest[at + 1]);
+    }
+  }
+  return out;
+}
+
+// The script with each variable replaced that it sets exactly once, to a plain value without spaces. A value
+// may use another such variable (B="$A/x"), so this runs until nothing changes, five times at most.
+function withKnownValues(src) {
+  let out = String(src || '');
+  for (let round = 0, before = null; round < 5 && before !== out; round++) {
+    before = out;
+    for (const [, name, dq, sq, bare] of [...out.matchAll(/(?:^|[\n;&(]|\bexport\s)[ \t]*([A-Za-z_]\w*)=(?:"([^"$`\\\s]*)"|'([^'\s]*)'|([\w:\/.#~-]+))(?=[ \t]*(?:[;&\n]|$))/g)]) {
+      if ((out.match(new RegExp(`(?<![\\w$])(?<!\\$\\{)${name}(?!\\w|:[\\\\/])`, 'g')) || []).length !== 1) continue; // C:/ is a drive, not the variable C
+      out = out.replace(new RegExp(`\\$(?:${name}(?!\\w)|\\{${name}\\})`, 'g'), () => dq || sq || bare || '');
+    }
+  }
+  return out;
+}
 
 // The push URL of a named remote, from the repository that holds dir; null when not found.
 function remoteUrl(dir, name) {
@@ -156,9 +215,8 @@ function remoteUrl(dir, name) {
 }
 
 function git(args, words, ctx = {}) {
-  const GLOBAL_VAL = new Set(['-C', '-c', '--git-dir', '--work-tree', '--namespace', '--exec-path', '--super-prefix', '--config-env']);
   let i = 0, dir = ctx.cwd;
-  while (i < args.length && args[i].startsWith('-')) { if (args[i] === '-C') dir = hostPath(dir, args[i + 1]); i += GLOBAL_VAL.has(args[i]) ? 2 : 1; }
+  while (i < args.length && args[i].startsWith('-')) { if (args[i] === '-C') dir = hostPath(dir, args[i + 1]); i += GIT_VAL.has(args[i]) ? 2 : 1; }
   if (args[i] !== 'push') return [];
   const rest = args.slice(i + 1);
   if (rest.some(a => a === '--dry-run' || a === '--help' || (/^-[a-zA-Z]+$/.test(a) && a.includes('n')))) return [];
@@ -172,8 +230,12 @@ function git(args, words, ctx = {}) {
     remote = a; break;
   }
   if (remote && LOCAL_REMOTE.test(remote)) return [];
-  const url = remoteUrl(dir || process.cwd(), remote || 'origin');
-  if (url && isLocalUrl(url)) return [];
+  // Every URL the remote may have, in its repository and in this script, must be a local path.
+  if (!/[$`]/.test(dir || '')) {
+    const name = remote || 'origin', known = ctx.remotes || new Map();
+    const urls = [remoteUrl(dir || process.cwd(), name), ...(known.get(name) || []), ...(known.get('*') || [])].filter(Boolean);
+    if (urls.length && urls.every(isLocalUrl)) return [];
+  }
   return [W('git push', words)];
 }
 
@@ -208,8 +270,8 @@ function http(p, args, words) {
   return write ? [W(`${p} ${m || 'POST'} to an API host`, words)] : [];
 }
 
-function classify(c) {
-  const ctx = {cwd: c.cwd};
+function classify(c, remotes) {
+  const ctx = {cwd: c.cwd, remotes};
   if (c.p === 'gh') return gh(c.args, c.bodies, ctx, c.words);
   if (c.p === 'git') return git(c.args, c.words, ctx);
   if (['npm', 'pnpm', 'yarn', 'bun'].includes(c.p)) return pkgManager(c.p, c.args, c.words);
@@ -217,7 +279,13 @@ function classify(c) {
   return [];
 }
 
-const analyze = (src, mode, ctx) => expand(src, mode, ctx).flatMap(classify);
+function analyze(src, mode, ctx) {
+  const judge = text => { const all = expand(text, mode, ctx), remotes = declaredRemotes(all); return all.flatMap(c => classify(c, remotes)); };
+  const writes = judge(src), isPush = w => w.kind === 'git push';
+  if (mode !== 'bash' || !writes.some(isPush)) return writes;
+  const known = withKnownValues(src);
+  return known === src || judge(known).some(isPush) ? writes : writes.filter(w => !isPush(w));
+}
 
 // The outward writes a tool call would make: [{kind, text}].
 function writesOf(input, opts = {}) {
@@ -258,7 +326,7 @@ function decide(input, cfg = {}, env = process.env, now = new Date(), root = pro
     decision: 'deny', reason: `outward write outside the sole writer (${first.kind})`, writes: blocked.map(x => x.kind),
     message: `Outward write (${first.kind}): only this project's sole writer makes outward writes, and this session is not it. ` +
       `External writes go only through ${channel}. Send it a Request card with the exact command or change, its target and its intent; ` +
-      'the writer runs its egress scan, makes the write and returns a Callback. Read-only commands, local commits and pushes to local paths are not affected. ' +
+      'the writer runs its egress scan, makes the write and returns a Callback. Read-only commands, local commits and pushes to a local path are not affected (write that path out when a variable hides it). ' +
       'Do not route around this check.' +
       (dirs.length ? ` The writer is the session started in ${opts.writerDirs.join(', ')}; a writer session that runs elsewhere is not the writer.` : '') +
       (env.CLAUDE_CODE_HOST_SESSION_ID && !dirs.length ? ` If this session is the sole writer itself (for example after a restart), propose the re-pin for the person's approval: ${owner} propose writer --session ${env.CLAUDE_CODE_HOST_SESSION_ID}.` : ''),
