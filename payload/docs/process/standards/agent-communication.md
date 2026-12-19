@@ -55,6 +55,7 @@ message that breaks it to the right card; they never drop the work.
 | From → to | Calling role, receiving role or skill, and return destination |
 | Request | Specific question or action; input issues, references, scope |
 | Reply required | Yes or no; if yes, specify required fields and acceptance criteria |
+| Limit | Optional: the attempts, rounds of review, time or cost that the receiver may use. Without it: one attempt for each step, and at most 3 rounds of review and correction. A smaller limit of the project wins |
 | Callback | See [Callback](#callback) |
 
 **Receiver returns**
