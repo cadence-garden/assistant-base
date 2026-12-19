@@ -200,7 +200,10 @@ test('identity block: a delegate runs the command of its task, not the startup c
 
 test('rules card: only an installed role gets the command; a writer folder is told where to run it', () => {
   const second = (role, cfg, where) => rules.decide({hook_event_name: 'UserPromptSubmit'}, {role, parent: 'p'}, cfg, where).text.split('\n')[1];
-  const roleCommand = {command: 'steward role {role}', roles: ['qa'], layer: 'steward'};
+  const made = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'role-from-')), 'installed.json'); fs.writeFileSync(made, 'one');
+  const sha = text => require('node:crypto').createHash('sha256').update(text).digest('hex');
+  const roleCommand = {command: 'steward role {role}', roles: ['qa'], rolesFrom: {[made]: sha('one')}, layer: 'steward'};
+  for (const rolesFrom of [undefined, {}, 'x', {[made]: sha('two')}, {[made]: sha('one'), [made + '.gone']: sha('')}]) assert.match(second('helper-1', {roleCommand: {...roleCommand, rolesFrom}}), /role helper-1 \(/, 'a list that is not known to be right hides nothing');
   assert.match(second('qa', {roleCommand}), /run: steward role qa \(/);
   assert.strictEqual(rules.decide({hook_event_name: 'UserPromptSubmit'}, {role: 'helper-1', parent: 'p'}, {roleCommand}).text, rules.decide({hook_event_name: 'UserPromptSubmit'}, {role: 'helper-1', parent: 'p'}, {}).text, 'the card without a command');
   assert.match(second('helper-1', {roleCommand: {command: 'steward role {role}'}}), /role helper-1 \(/, 'no list: the command decides');

@@ -6,9 +6,12 @@
 // Config (.cadence/hooks/config.json, optional): rulesCard.lines - project lines appended to the
 // card (for example a commit identity). The command that loads a role, with {role} in it:
 // roleCommand.command, registered by the installing layer; the garden's own rulesCard.roleCommand comes
-// first (false: no command). With roleCommand.roles, the ids of the installed roles, any other role gets
-// the card without the command. The card stays at most 10 lines; the log says how many were cut.
+// first (false: no command). roleCommand.roles lists the installed roles; a role that is
+// not on it gets the card without the command, but only while roleCommand.rolesFrom (file -> sha256: what
+// the list was made from) still matches. After an install nobody is left without the command. The card stays at most 10 lines; the log says how many were cut.
+const fs = require('node:fs');
 const path = require('node:path');
+const crypto = require('node:crypto');
 const {run, delegateOf, addContext, log, config, parentName, projectRoot} = require('./hook-lib.cjs');
 const HOOK = 'rules-card';
 const MAX_LINES = 10;
@@ -50,10 +53,14 @@ function cardLines(d, extra = [], command = null, where = null) {
 }
 const card = (d, extra, command) => cardLines(d, extra, command).slice(0, MAX_LINES).join('\n');
 
-function roleCommand(cfg, role) {
-  const own = cfg.rulesCard && cfg.rulesCard.roleCommand, {command, roles} = cfg.roleCommand || {};
+const listHolds = (from, garden) => {
+  const files = from && typeof from === 'object' ? Object.entries(from) : [];
+  try { return files.length > 0 && files.every(([f, sha]) => crypto.createHash('sha256').update(fs.readFileSync(path.resolve(garden, f))).digest('hex') === sha); } catch { return false; }
+};
+function roleCommand(cfg, role, garden) {
+  const own = cfg.rulesCard && cfg.rulesCard.roleCommand, {command, roles, rolesFrom} = cfg.roleCommand || {};
   if (own !== undefined && own !== null) return own;
-  return Array.isArray(roles) && !roles.includes(role) ? null : command;
+  return Array.isArray(roles) && !roles.includes(role) && listHolds(rolesFrom, garden) ? null : command;
 }
 // A session in a folder of the garden (the sole writer's) runs the garden's command in the garden.
 function gardenElsewhere(env = process.env) {
@@ -61,9 +68,9 @@ function gardenElsewhere(env = process.env) {
   return garden === start ? null : garden.split(path.sep).join('/');
 }
 
-function decide(input, delegate, cfg = {}, where = null) {
+function decide(input, delegate, cfg = {}, where = null, garden = projectRoot()) {
   if (!delegate) return {decision: 'pass', reason: 'top assistant'};
-  const lines = cardLines(delegate, gardenLines(cfg.rulesCard), roleCommand(cfg, delegate.role), where), cut = Math.max(0, lines.length - MAX_LINES);
+  const lines = cardLines(delegate, gardenLines(cfg.rulesCard), roleCommand(cfg, delegate.role, garden), where), cut = Math.max(0, lines.length - MAX_LINES);
   return {decision: 'inject', reason: `${input.hook_event_name}${input.source ? ':' + input.source : ''}`,
     text: lines.slice(0, MAX_LINES).join('\n'), ...(cut ? {cut} : {})};
 }
