@@ -16,7 +16,7 @@ area's owner on the question card, never into its work.
 | A problem met on the way that blocks or degrades this task's result | Fix it in the same cycle, then report | green |
 | A problem outside the task's scope | Report it with a proposal or a ticket to its owner; do not change it | green or yellow |
 | Several comparably good options where the owner's preference matters | Recommend one, name the alternatives and a possible hybrid; apply it as your level allows and continue independent work | yellow |
-| Merge or release, security, irreversible or external effects, money, authority not granted | Hold the effect; a person decides | red |
+| Merge or release, security, irreversible or external effects, money, authority not granted | Go on only when a standing permission in the person's own words names it and its checks passed; otherwise hold the effect, a person decides | red; green when covered |
 
 "Obvious" means the reachable sources settle it. When unsure which row
 applies, take the stricter one.
