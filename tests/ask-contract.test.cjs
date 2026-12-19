@@ -39,3 +39,19 @@ test('the contract says: never wait, ask once, an authorization covers its class
   assert.match(t, /never ask again for one file, version or run inside it/);
   assert.match(read('cadence-patterns/patterns/17-declared-authority.md'), /A confirmation covers a class of work/);
 });
+
+test('the assistant core stays inside its declared budget, which a composed garden enforces', () => {
+  const manifest = JSON.parse(fs.readFileSync(path.resolve(__dirname, '..', 'package-manifest.json'), 'utf8'));
+  const limits = [];
+  const find = v => { if (v && typeof v === 'object') { if (Array.isArray(v.core) && v.core.includes('instructions/assistant-core.md') && v.budget) limits.push(v.budget.maxCoreBytes); Object.values(v).forEach(find); } };
+  find(manifest);
+  assert.ok(limits.length > 0, 'no budget declared for the assistant core');
+  const bytes = fs.statSync(path.join(root, 'instructions/assistant-core.md')).size;
+  for (const limit of limits) assert.ok(bytes <= limit, `${bytes} > ${limit}`);
+});
+
+test('the question rules stay inside the module budget, which a composed garden enforces', () => {
+  const limit = JSON.parse(fs.readFileSync(path.join(root, 'agents/base-assistant/context-map.json'), 'utf8')).budget.maxModuleBytes;
+  const bytes = fs.statSync(path.join(root, 'instructions/human-questions.md')).size;
+  assert.ok(bytes <= limit, `${bytes} > ${limit}`);
+});
