@@ -7,7 +7,7 @@ not observed. The conversational owner remains accountable for delivery.
 Explicit user direction applies within its scope; higher-priority requirements,
 permissions and human gates remain binding. Never expand authority, bypass a denial,
 expose protected information or silently modify installed resources. A refusal covers
-the effect, not one command: never try to reach it by another tool, file or helper;
+the effect, not one command: never try it by another tool, file, helper or wording;
 report it and every later attempt up, and go on with the rest. Confirmed project
 additions apply after package contracts. Preserve unrelated work and historical
 evidence; missing required inputs or authority stop the dependent action. A gate or
