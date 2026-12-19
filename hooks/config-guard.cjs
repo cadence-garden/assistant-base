@@ -24,7 +24,12 @@ const rules = require('./config-rules.cjs');
 const approval = require('./owner-approval.cjs');
 // The config of the current decision: writer folders add protected paths.
 let activeCfg = {};
-const protectedLabel = (t, r, o = {}) => rules.protectedLabel(t, r, {...o, cfg: activeCfg});
+const labelled = new Map(); // path -> label, for the current decision
+const protectedLabel = (t, r, o = {}) => {
+  const key = (o.destructive ? '-' : '+') + t + '\n' + r;
+  if (!labelled.has(key)) labelled.set(key, rules.protectedLabel(t, r, {...o, cfg: activeCfg}));
+  return labelled.get(key);
+};
 const HOOK = 'config-guard';
 
 // Programs whose every path argument may be written or removed.
@@ -225,7 +230,7 @@ function lands(from, to, folder, root) {
   const named = path.join(to, path.basename(bare));
   const plainly = protectedLabel(to, root) || protectedLabel(named, root);
   if (plainly || !folder) return plainly;
-  for (const base of contents ? [to, named] : [named, ...(fs.existsSync(to) ? [] : [to])]) for (const p of rules.protectedPaths(root, process.env, activeCfg)) {
+  for (const base of contents ? [to, named] : [named, ...(fs.existsSync(to) ? [] : [to])]) for (const p of rules.guardedPaths(root, process.env, activeCfg)) {
     if (!rules.inside(p.path, base)) continue;
     const rel = path.relative(base, p.path);
     if (fs.existsSync(bare) ? fs.existsSync(path.join(bare, rel)) : rel.split(/[\\/]/).length < 2) return p.label;
@@ -512,7 +517,12 @@ function scriptRuns(command, mode, cwd, root, now, nest = {depth: 0, seen: new S
     if (c.p === 'tee') for (const a of plainArgs) for (const b of c.bodies || []) write(a, b);
     if (['cp', 'mv', 'ln', 'install', 'rsync', 'copy', 'copy-item', 'cpi', 'move', 'move-item', 'mi'].includes(c.p) && plainArgs.length >= 2) {
       const to = plainArgs[plainArgs.length - 1];
-      for (const a of plainArgs.slice(0, -1)) for (const from of places(a).flatMap(listed)) for (const t of places(to)) copy(from, t);
+      // Source and target are spelled together, as a loop variable has one value in both.
+      for (const a of plainArgs.slice(0, -1)) for (const pair of spell(a + '\0' + to, look).values) for (const d of at.now) {
+        inTime();
+        const [f, t] = pair.split('\0');
+        for (const from of listed(hostPath(d, f))) copy(from, hostPath(d, t));
+      }
     }
     if (!c.p) continue;
     if (nest.depth) { const launch = claudeLaunch(c); if (launch && nest.npm) add('a new model session (the claude CLI)', launch); }
@@ -780,6 +790,7 @@ function decide(input, cfg = {}, root = process.env.CLAUDE_PROJECT_DIR || proces
   activeCfg = cfg || {};
   sources = new Map();
   rules.forgetPaths();
+  labelled.clear();
   until = limit;
   if (INPUT_TOOL.test(tool)) {
     const ti = input.tool_input || {};

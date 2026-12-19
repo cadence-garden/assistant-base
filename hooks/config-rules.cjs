@@ -270,7 +270,8 @@ function real(p) {
     tail.unshift(path.basename(d));
   }
 }
-const inside = (child, parent) => { const c = norm(child), p = norm(parent); return c === p || c.startsWith(p.endsWith(path.sep) ? p : p + path.sep); };
+const under = (c, p) => c === p || c.startsWith(p.endsWith(path.sep) ? p : p + path.sep); // both normalised
+const inside = (child, parent) => under(norm(child), norm(parent));
 
 // [{path, dir, label}] for a project root and its config (for the writer folders).
 const TRANSCRIPTS = 'the session transcripts';
@@ -300,22 +301,27 @@ function protectedPaths(root, env = process.env, cfg = {}) {
   ];
 }
 
+// The protected paths, each with its normalised forms: as named, and where it really leads.
+function guardedPaths(root, env = process.env, cfg = {}) {
+  const key = JSON.stringify([root, env.CADENCE_HOME_DIR || '', writerDirs(cfg || {}, root)]);
+  if (!guarded.has(key)) guarded.set(key, protectedPaths(root, env, cfg).map(p => { const there = real(p.path); return {...p, there, named: norm(p.path), leads: norm(there)}; }));
+  return guarded.get(key);
+}
+
 // The label of the protected path that target touches, or null. Destructive changes (delete,
 // move) also count when target contains a protected path.
 function protectedLabel(target, root, {destructive = false, env = process.env, cfg = {}} = {}) {
   if (!target) return null;
   const named = path.resolve(usual(target)), leads = real(named);
-  const within = (t, p, except) => inside(t, p) && !(except && except(path.relative(p, t)));
   // Removing a link leaves what it points to: for the folders above a protected path the link counts as itself.
-  const own = path.join(real(path.dirname(named)), path.basename(named));
-  const key = JSON.stringify([root, env.CADENCE_HOME_DIR || '', writerDirs(cfg || {}, root)]);
-  if (!guarded.has(key)) guarded.set(key, protectedPaths(root, env, cfg).map(p => ({...p, there: real(p.path)})));
-  for (const p of guarded.get(key)) {
-    const there = p.there;
-    if (within(named, p.path, p.except) || within(leads, there, p.except)) return p.label;
-    if (destructive && (inside(p.path, named) || inside(there, own))) return p.label;
+  const own = destructive ? norm(path.join(real(path.dirname(named)), path.basename(named))) : '';
+  const n = norm(named), l = norm(leads);
+  for (const p of guardedPaths(root, env, cfg)) {
+    if (under(n, p.named) && !(p.except && p.except(path.relative(p.path, named)))) return p.label;
+    if (under(l, p.leads) && !(p.except && p.except(path.relative(p.there, leads)))) return p.label;
+    if (destructive && (under(p.named, n) || under(p.leads, own))) return p.label;
   }
   return null;
 }
 
-module.exports = {APPROVAL_WINDOW, approvalWindowHours, FIELDS, checkChange, changeWarnings, MAX_DAYS, WAIVERS, SETTABLE, setKey, waiverProblem, switchOn, patterns, activeWaivers, configProblems, setWriter, setWriterDirs, writerDirs, addWaiver, removeWaiver, applyChange, describe, protectedPaths, protectedLabel, forgetPaths: () => { led.clear(); guarded.clear(); }, inside, HOOKS_DIR, TRANSCRIPTS, WRITE_ONLY};
+module.exports = {APPROVAL_WINDOW, approvalWindowHours, FIELDS, checkChange, changeWarnings, MAX_DAYS, WAIVERS, SETTABLE, setKey, waiverProblem, switchOn, patterns, activeWaivers, configProblems, setWriter, setWriterDirs, writerDirs, addWaiver, removeWaiver, applyChange, describe, protectedPaths, guardedPaths, protectedLabel, forgetPaths: () => { led.clear(); guarded.clear(); }, inside, HOOKS_DIR, TRANSCRIPTS, WRITE_ONLY};
