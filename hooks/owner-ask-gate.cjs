@@ -16,8 +16,9 @@
 //      same object. In doubt it is another question and passes.
 // Passed questions go to .cadence/hooks/asks.jsonl (config-guard protects it). Whether one was answered
 // is read from the asking chat's transcript: a dialog answer or a reply that is one of its labels. A
-// message about something else is no answer. A step that can be undone then goes on with the
-// recommendation; one that cannot, or may not, stays parked. A question stays on the list, without a time
+// message about something else is no answer. A step then goes on with the recommendation only when it is
+// recognised as one that can be undone (UNDOABLE) and names nothing final (FINAL, OUTWARD). Every other step,
+// known or not, stays parked: that one step waits, the rest of the work goes on. A question stays on the list, without a time
 // limit, until it is answered or the assistant writes "Settled: <step>" in a wrap-up's recap (answered
 // in other words, or withdrawn). When the person asks what is waiting, the assistant gets the whole list
 // and may repeat open questions in that turn. A question in plain text is not seen: no tool call carries it.
@@ -141,13 +142,35 @@ function fieldsOf(text) {
 }
 const caseOf = v => Object.keys(CASES).find(k => new RegExp(`^(${CASES[k]})(?![\\p{L}])`, 'iu').test(v || ''));
 const stepOf = v => ((/^[\p{L}\d][\p{L}\d._\/#-]*/u.exec(v || '') || [''])[0]).replace(/[._\/#-]+$/, '').toLowerCase();
-// Why a step counts as one that cannot be undone, or null. In doubt it does.
+// Why a step counts as one that cannot be undone, or null. In doubt it does: the kind must be recognised, and
+// a final or outward word outweighs it ("send the draft", "turn off branch protection").
 const FINAL = /\b(delet|destroy|drop|purg|eras|wip|remov|overwrit|force|publish|releas|merg|deploy|send|post|pay|purchas|buy|transfer|revok|sign|submit)\p{L}*|(\u0443\u0434\u0430\u043b|\u0441\u0442\u0435\u0440|\u0443\u043d\u0438\u0447\u0442|\u043f\u0435\u0440\u0435\u0437\u0430\u043f\u0438|\u043f\u0443\u0431\u043b\u0438\u043a|\u0432\u044b\u043f\u0443\u0441\u0442|\u0440\u0435\u043b\u0438\u0437|\u0441\u043b\u0438\u0442|\u043e\u0442\u043f\u0440\u0430\u0432|\u043e\u043f\u043b\u0430\u0442|\u043a\u0443\u043f|\u043f\u0435\u0440\u0435\u0432\u0435\u0441\u0442|\u043f\u043e\u0434\u043f\u0438\u0441|\u043f\u043e\u0434\u0430\u0442)\p{L}*/iu;
+// What leaves this computer, or changes who sees, may or pays something: access, terms, history, protection.
+const OUTWARD = new RegExp([
+  '\\b(outside|authori[sz]|allow|install|uninstall|hooks?\\b|public|accept|agree|terms\\b|histor|access|permission|invit|shar(e|es|ed|ing)\\b|grant|cancel|subscri|protect|secur|password|secret|token|credential|account|disabl|notif|upload|push|submi|server|cloud|database|websit|remote|online|production|pull request|issues?\\b|prs?\\b)\\p{L}*',
+  '\\b(turn|switch)\\p{L}*\\s+(\\S+\\s+){0,3}off\\b', '\\be-?mail(s|ed|ing)?\\s+(the|this|it|them|to|a|an|our|your|all|every|customers?|clients?)\\b',
+  '\\b(may|can|could) i\\b', '\\b(main|master|default|protected)\\s+branch', '\\b(to|on|into)\\s+(main|master)\\b',
+  '(?<!\\p{L})(\u043f\u043b\u0430\u0442(\u0438|\u0435|\u0451)|\u0441\u043f\u0438\u0441(\u0430\u0442\u044c|\u044b\u0432\u0430)|\u0434\u0435\u043d\u044c\u0433|\u043d\u0430\u043b\u043e\u0433|\u043f\u0438\u0441\u044c\u043c|\u043f\u0440\u043e\u0441\u044c\u0431|\u0437\u0430\u043f\u0440\u043e\u0441|\u043c\u043e\u0436\u043d\u043e \u043b\u0438|\u043c\u043d\u0435 \u043c\u043e\u0436\u043d\u043e|\u0432\u043d\u0435\\s|\u0445\u0443\u043a|\u0443\u0441\u0442\u0430\u043d\u043e\u0432|\u043f\u0443\u0431\u043b\u0438\u0447\u043d|\u043f\u0440\u0438\u043d(\u044f\u0442\u044c|\u0438\u043c\u0430|\u044f\u0442)|\u0443\u0441\u043b\u043e\u0432\u0438|\u0438\u0441\u0442\u043e\u0440\u0438|\u0434\u043e\u0441\u0442\u0443\u043f|\u0440\u0430\u0437\u0440\u0435\u0448|\u043f\u0440\u0438\u0433\u043b\u0430\u0441|\u043f\u0440\u0438\u0433\u043b\u0430\u0448|\u043f\u043e\u0434\u0435\u043b|\u043e\u0442\u043c\u0435\u043d\\p{L}*\\s+\u043f\u043e\u0434\u043f\u0438\u0441\u043a|\u043f\u043e\u0434\u043f\u0438\u0441\u043a|\u0437\u0430\u0449\u0438\u0442|\u0431\u0435\u0437\u043e\u043f\u0430\u0441\u043d|\u043f\u0430\u0440\u043e\u043b|\u0441\u0435\u043a\u0440\u0435\u0442|\u0442\u043e\u043a\u0435\u043d|\u0430\u043a\u043a\u0430\u0443\u043d\u0442|\u043e\u0442\u043a\u043b\u044e\u0447|\u0432\u044b\u043a\u043b\u044e\u0447|\u0443\u0432\u0435\u0434\u043e\u043c|\u0440\u0430\u0441\u0441\u044b\u043b|\u0437\u0430\u0433\u0440\u0443\u0437|\u0437\u0430\u043f\u0443\u0448|\u043f\u0443\u0448|\u0441\u0435\u0440\u0432\u0435\u0440|\u043e\u0431\u043b\u0430\u043a|\u0431\u0430\u0437\\p{L}*\\s+\u0434\u0430\u043d\u043d|\u0441\u0430\u0439\u0442|\u043f\u0440\u0430\u0432[\u0430\u043e](?!\\p{L}))\\p{L}*',
+].join('|'), 'iu');
+// The kinds of step that can be undone: what the step is, and a way back that fits it.
+const CHANGE = '(\\b(renam|mov|edit|chang|reword|rewrit|writ|split|sort|format|add|creat|updat|correct|fix|shorten|translat|commit|name|call|use|set|rais|lower|tak|put|keep)\\p{L}*|(?<!\\p{L})(\u043f\u0435\u0440\u0435\u0438\u043c\u0435\u043d|\u043f\u0435\u0440\u0435\u043c\u0435\u0441\u0442|\u0438\u0437\u043c\u0435\u043d|\u0438\u0441\u043f\u0440\u0430\u0432|\u043f\u043e\u043f\u0440\u0430\u0432|\u043f\u0435\u0440\u0435\u043f\u0438\u0441|\u043e\u0442\u0440\u0435\u0434\u0430\u043a\u0442|\u0440\u0435\u0434\u0430\u043a\u0442|\u0434\u043e\u0431\u0430\u0432|\u0440\u0430\u0437\u0434\u0435\u043b|\u043d\u0430\u043f\u0438\u0441|\u0437\u0430\u043f\u0438\u0441|\u0441\u043e\u0437\u0434\u0430|\u043e\u0431\u043d\u043e\u0432|\u0441\u043e\u043a\u0440\u0430\u0442|\u043f\u0435\u0440\u0435\u0432|\u0437\u0430\u043a\u043e\u043c\u043c\u0438\u0442|\u043a\u043e\u043c\u043c\u0438\u0442|\u043d\u0430\u0437\u0432\u0430|\u043d\u0430\u0437\u043e\u0432|\u043f\u043e\u0441\u0442\u0430\u0432|\u0443\u0432\u0435\u043b\u0438\u0447|\u0443\u043c\u0435\u043d\u044c\u0448|\u0432\u0437\u044f\u0442\u044c|\u0432\u043e\u0437\u044c\u043c|\u043e\u0441\u0442\u0430\u0432)\\p{L}*)';
+const BACK = '(\\b(cop(y|ies)\\b|backup|restor|revert|undo|undone\\b|git\\b|back\\b|old\\b|previous|earlier|former|original)|(?<!\\p{L})(\u043a\u043e\u043f\u0438|\u0432\u043e\u0441\u0441\u0442\u0430\u043d|\u0432\u0435\u0440\u043d|\u0432\u043e\u0437\u0432\u0440|\u043e\u0442\u043a\u0430\u0442|\u043e\u0442\u043a\u0430\u0447|\u043f\u0440\u0435\u0436\u043d|\u0441\u0442\u0430\u0440(\u043e\u0435|\u044b\u0439|\u0430\u044f|\u0443\u044e|\u043e\u0433\u043e|\u044b\u0435)(?!\\p{L})|\u043d\u0430\u0437\u0430\u0434|\u043e\u0431\u0440\u0430\u0442\u043d\u043e|\u0438\u0441\u0445\u043e\u0434\u043d))';
+const OLD_VALUE = '(\\b(old|previous|earlier|former|original)\\b|\\bback to\\b|(?<!\\p{L})(\u043f\u0440\u0435\u0436\u043d|\u0441\u0442\u0430\u0440(\u043e\u0435|\u044b\u0439|\u0430\u044f|\u0443\u044e|\u043e\u0433\u043e)(?!\\p{L})|\u0438\u0441\u0445\u043e\u0434\u043d|\u043e\u0431\u0440\u0430\u0442\u043d\u043e \u043d\u0430|\u0432\u0435\u0440\u043d\u0443\u0442\u044c \u043d\u0430))';
+const UNDOABLE = [
+  ['\\b(files?|folders?|notes?|scripts?|templates?)\\b|(?<!\\p{L})(\u0444\u0430\u0439\u043b|\u043f\u0430\u043f\u043a|\u0437\u0430\u043c\u0435\u0442\u043a|\u0441\u043a\u0440\u0438\u043f\u0442|\u0448\u0430\u0431\u043b\u043e\u043d)', BACK], // a local file with a copy
+  ['\\bbranch(es)?\\b|(?<!\\p{L})\u0432\u0435\u0442\u043a', BACK + '|\\b(delet|drop|remov|reset|switch)\\p{L}*|(?<!\\p{L})(\u0443\u0434\u0430\u043b|\u0441\u0431\u0440\u043e\u0441)'],
+  ['\\bdrafts?\\b|(?<!\\p{L})\u0447\u0435\u0440\u043d\u043e\u0432', BACK],
+  ['\\b(settings?|options?|values?|limits?|config(uration)?|parameters?)\\b|(?<!\\p{L})(\u043d\u0430\u0441\u0442\u0440\u043e\u0439\u043a|\u043f\u0430\u0440\u0430\u043c\u0435\u0442\u0440|\u0437\u043d\u0430\u0447\u0435\u043d\u0438|\u043b\u0438\u043c\u0438\u0442|\u043a\u043e\u043d\u0444\u0438\u0433)', OLD_VALUE],
+].map(([what, back]) => [new RegExp(what, 'iu'), new RegExp(back, 'iu')]);
+const CHANGES = new RegExp(CHANGE, 'iu');
 function finalStep(kase, text, f) {
   if (!['decision', 'fact'].includes(kase)) return `its case is ${kase}`;
   if (!f.undo || EMPTY.test(f.undo)) return 'the question does not say how to undo it';
-  const m = FINAL.exec([text, f.recommend, f.without].join('\n'));
-  return m ? `it names "${m[0]}"` : null;
+  const step = [text, f.recommend, f.without].join('\n');
+  const m = FINAL.exec(step) || OUTWARD.exec(step);
+  if (m) return `it names "${m[0]}"`;
+  if (CHANGES.test(step) && UNDOABLE.some(([what, back]) => what.test(step) && back.test(f.undo))) return null;
+  return 'it is not recognised as a step that can be undone: a change to a local file with a copy, a branch, a draft, or a setting with its old value noted';
 }
 const missing = f => Object.keys(LABELS).filter(k => k === 'case' ? !caseOf(f.case) : k === 'step' ? stepOf(f.step).length < 2 : !f[k] || EMPTY.test(f[k]) || (f[k].match(/[\p{L}\d]/gu) || []).length < 3);
 
@@ -333,4 +356,4 @@ function main() {
 }
 if (require.main === module) main();
 
-module.exports = {main, decide, judge, ownWork, sameText, waitingList, listFor, WAITING, CHECKLIST};
+module.exports = {main, decide, judge, ownWork, sameText, waitingList, listFor, finalStep, WAITING, CHECKLIST};
