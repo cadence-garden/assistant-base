@@ -38,7 +38,7 @@ const INLINE = {node: ['-e', '--eval', '-p', '--print'], deno: ['eval'], bun: ['
 const CODE_WRITE = /(writeFile|appendFile|createWriteStream|\brmSync|\brm\(|unlink|rename|copyFile|cpSync|truncate|write_text|write_bytes|shutil\.(copy\w*|move|rmtree)|os\.(remove|replace|rename|unlink)|open\([^)]*['"][rbt]*[wax+][rwbt+]*['"]|Set-Content|Out-File|\.write\()/;
 const PATH_TEXT = /[^\s'"`;,()[\]{}]*(\.cadence[\/\\]+hooks[^\s'"`;,()[\]{}]*|\.claude[\/\\]+settings(\.local)?\.json)/gi;
 // The owner-only subcommands, as separate arguments (a quoted message that mentions them is one word).
-// Options may stand before a subcommand; the word after an unknown option may be its value.
+// Options may come before a subcommand; the word after an unknown option may be its value.
 const HOOK_VERBS = new Set(['install', 'remove', 'config', 'status', 'plan']);
 const CONFIG_READ = new Set(['show', 'check', 'status', 'propose', 'pending', 'withdraw']);
 const CONFIG_VERBS = new Set([...CONFIG_READ, 'writer', 'writer-dirs', 'waiver', 'set', 'unset']);
@@ -800,7 +800,7 @@ function decide(input, cfg = {}, root = process.env.CLAUDE_PROJECT_DIR || proces
   try { targets = targetsOf(input, root, now); } catch (e) {
     if (!(e instanceof OutOfTime)) throw e;
     return {decision: 'deny', reason: 'the check ran out of time', targets: ['a command too large to check'],
-      message: 'The guard could not check this command in the time it has: the loops, folders and scripts in it make too many combinations. Split it into smaller commands, with fewer folder changes and scripts in each, and run them one after another. If the command is small, the computer was busy: run it once more. Do not route around this check.'};
+      message: 'The guard could not check this command in the time it has: the loops, folders and scripts in it make too many combinations. Split it into smaller commands, with fewer folder changes and scripts in each, and run them one after another. If the command is small, the computer was under load: run it once more. Do not route around this check.'};
   } finally { until = Infinity; }
   if (!targets.length) return {decision: 'pass', reason: 'no enforcement file'};
   const scripts = targets.filter(t => t.label === UNREAD || t.label === UNSEEN || t.label.startsWith('a new model session'));

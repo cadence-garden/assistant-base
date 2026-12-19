@@ -349,7 +349,7 @@ test('guard: checks in limited time; a command too large to check is denied, not
   const files = Array.from({length: 30}, (_, i) => RUN + '/plain/ok.cjs').concat(RUN + '/tool/bin/run.cjs').join(' ');
   assert.strictEqual(decision(bash('for f in ' + files + '; do node "$f"; done')), 'deny', 'the last of many values counts too');
 });
-test('guard: a file of the same name in an earlier folder does not stand for the script', () => {
+test('guard: a file of the same name in an earlier folder is not taken for the script', () => {
   const d = guard.decide(bash('cd ' + RUN + '/plain; cd "$(cat where.txt)"; node ok.cjs'), {}, ROOT);
   assert.strictEqual(d.decision, 'deny');
   assert.match(d.message, /cannot tell which script/);
