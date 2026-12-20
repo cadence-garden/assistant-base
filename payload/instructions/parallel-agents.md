@@ -46,7 +46,8 @@ Parallel **perspectives** on one artifact are fine: they read together and write
 separately. Parallel **edits** to one artifact are not.
 
 **Means:** before something heavy starts, look at what is free: processor, memory,
-disk. Take less when the computer gets slow; other work uses the same computer.
+disk, and the limits of the services in use, the usage limit of the plan among them.
+Take less when the computer gets slow; other work uses the same computer.
 
 **Cost:** the same work costs the same side by side. Only a start costs extra: a new
 delegate or chat reads its rules once, and they stay in its cache only while it is used.

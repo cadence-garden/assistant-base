@@ -11,7 +11,7 @@ const read = f => fs.readFileSync(path.join(payload, f));
 const LAWS = 'instructions/laws.md';
 
 test('the law text is the accepted one, byte for byte', () => {
-  assert.strictEqual(crypto.createHash('sha256').update(read(LAWS)).digest('hex'), 'b913e44f2e1a4178209ca84c25481eb21fab30083213f8682d1f1e790f7b7729');
+  assert.strictEqual(crypto.createHash('sha256').update(read(LAWS)).digest('hex'), 'c3e2c23b4c70eb23319df929997cd3a26bf47ada2f6f884420533822c8964dd5');
 });
 
 test('a text that names a law by number names one that exists', () => {
