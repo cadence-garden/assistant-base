@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 'use strict';
 // Hook - Role return (Stop). A delegate whose rules card named the command that loads its role is sent back
-// once when it ends without having run it, or without the part of the answer that holds the steps of its
+// once when it ends without having run it, or without every part of the answer that holds steps of its
 // task. Nothing is lost: it keeps its work and corrects its answer.
 // - The card's command is recorded when the card is given (rules-card calls `remember`): only before the
 //   session's first reply, and only when the recorder was registered by then. A session that is older than
@@ -75,8 +75,8 @@ function alone(command, role) {
   return JOINED.test(own) || /\$\(|`/.test(own) ? null : wants(own, role)[0] || null;
 }
 
-// The part of the answer that is required now, as a command; null when nothing is required. The command
-// of the role gives this one form only when steps of the task are missing. It is text out of an answer, so it is never
+// The part that an answer requires next, as a command; null when it requires nothing. The first answer and
+// every further part give this one form only when steps of the task are still missing. It is text out of an answer, so it is never
 // repeated as it stands: only these plain options are taken from it and added to the command of the card.
 const escaped = text => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const ID = '[a-z0-9][a-z0-9.-]*';
@@ -87,7 +87,8 @@ function required(last, command, role) {
   return own ? {command: own[0] + options[1], part: `${options[2]} ${options[3]}`} : null;
 }
 
-// What the answer of one command shows, as notes in their order: {loaded, required}, {refused} or {part}.
+// What the answer of one command shows, as notes in their order: {loaded, required}, {refused} or
+// {part, required}.
 // Only whole JSON counts, on a line or over several lines.
 function judge(text, ran, role, command) {
   const notes = [], named = parts(ran);
@@ -96,7 +97,7 @@ function judge(text, ran, role, command) {
   for (const a of whole ? [whole] : answers) {
     const own = a.role === role || (a.role && a.role.id === role);
     if (a.ok === true && own) notes.push({loaded: true, required: required(a.last, command, role)});
-    else if (a.ok === true && a.role === undefined && named.length) notes.push({part: named.shift()});
+    else if (a.ok === true && a.role === undefined && named.length) { const next = required(a.last, command, role); notes.push({part: named.shift(), ...(next && {required: next})}); }
     else if (a.ok === false && (own || a.error === `Unknown role: ${role}`)) notes.push({refused: true});
   }
   return notes;
@@ -132,24 +133,38 @@ function history(transcript, role, command) {
   return {notes, damaged, declined: [...declined.values()]};
 }
 
+// The required part that was not read: from the first answer on, each part that was read may require the next
+// one. Only a later part of the same answer counts, so this always comes to an end.
+function unread(first, notes) {
+  let open = first.required;
+  for (let read; open && (read = notes.filter(n => n.part === open.part).at(-1));) {
+    const [at, of] = open.part.split(' '), [next, same] = read.required ? read.required.part.split(' ') : [];
+    open = same === of && Number(next) > Number(at) ? read.required : null;
+  }
+  return open;
+}
+
+// `part`: the role was loaded, so only a part can be missing.
 // {state: 'loaded' | 'part' (with the missing command) | 'never' | 'refused' | 'declined' | 'damaged' | 'failed'}
 function looked(input, role, command) {
   let notes = (read(file(input.session_id, 'role-notes')) || '').split('\n').filter(Boolean).map(l => JSON.parse(l)), damaged = false;
   const left = marks(input.session_id).map(f => parse(read(f) || '') || {}), declined = left.map(m => m.alone).filter(Boolean);
   if (!notes.some(n => n.loaded)) { const h = history(input.transcript_path, role, command); notes = [...notes, ...h.notes]; damaged = h.damaged; declined.push(...h.declined); }
-  const first = notes.filter(n => n.loaded).at(-1), open = first && first.required; // the newest first answer counts
-  if (first && (!open || notes.some(n => n.part === open.part))) return {state: 'loaded'};
+  const first = notes.filter(n => n.loaded).at(-1), open = first && unread(first, notes); // the newest first answer counts
+  if (first && !open) return {state: 'loaded'};
   if (!first && notes.some(n => n.refused)) return {state: 'refused'};
-  if (damaged) return {state: 'damaged'};
-  if (left.some(m => !m.alone)) return {state: 'failed'};
-  if (declined.includes(first ? open.part : 'role')) return {state: 'declined'};
-  return first ? {state: 'part', command: open.command} : {state: 'never'};
+  const part = Boolean(first);
+  if (damaged) return {state: 'damaged', part};
+  if (left.some(m => !m.alone)) return {state: 'failed', part};
+  if (declined.includes(first ? open.part : 'role')) return {state: 'declined', part};
+  return first ? {state: 'part', part, command: open.command} : {state: 'never', part};
 }
 
 const END = 'What you have done stays: do not repeat a write, a message or any other effect. Then check your answer against these texts, correct it, and give your whole answer again. If this command was denied to you, do not run it again: say so in your answer. If you already sent a Callback and your answer changes, send the corrected one once and say that it replaces the first. If you stopped for a good reason, such as an open question or a missing access, and nothing changes, give the same answer again.';
+const NEXT = 'If an answer says "Before anything else, run: ...", run that command too, and go on like this until no answer says it: you are not sent back a second time.';
 const runThis = (command, where) => `Run this now, alone${where ? `, in ${where}` : ''}: \`${command}\``;
-const message = r => `You are ending without having loaded your role. ${runThis(r.command, r.where)}, and then every command that its answer tells you to run. They only print texts; loading your role is part of a test as well. ${END}`;
-const partMessage = (r, command) => `You are ending without having read all the steps of your task. ${runThis(command, r.where)}. It only prints texts; reading them is part of a test as well. ${END}`;
+const message = r => `You are ending without having loaded your role. ${runThis(r.command, r.where)}, and then every command that its answer tells you to run. ${NEXT} They only print texts; loading your role is part of a test as well. ${END}`;
+const partMessage = (r, command) => `You are ending without having read all the steps of your task. ${runThis(command, r.where)}. ${NEXT} They only print texts; reading them is part of a test as well. ${END}`;
 
 // {decision, reason, text?, record}: what happens at this end of a turn; null when there is nothing to do.
 function decide(input, d, cfg, record, garden) {
@@ -157,8 +172,8 @@ function decide(input, d, cfg, record, garden) {
   const done = (decision, reason, extra = {}) => ({decision, reason, record: {...record, settled: decision}, ...extra});
   if (record && record.settled && record.settled !== 'sent-back') return null;
   if (record && record.settled) {
-    const {state} = looked(input, d.role, record.command);
-    return state === 'loaded' ? done('loaded', 'after it was sent back') : done('still-not-loaded', `after it was sent back: ${state === 'part' ? 'a required part was not read' : 'no command answered with this role'}`);
+    const {state, part} = looked(input, d.role, record.command);
+    return state === 'loaded' ? done('loaded', 'after it was sent back') : done('still-not-loaded', `after it was sent back: ${part ? 'a required part was not read' : 'no command answered with this role'}`);
   }
   if (input.stop_hook_active) return null; // another hook continued this turn
   const no = reason => done('not-applicable', reason);

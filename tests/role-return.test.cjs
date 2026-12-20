@@ -59,8 +59,9 @@ function session(root, {id = 'S1', first = 'Cadence delegate: role=qa parent=p\n
 }
 const ends = (s, why) => { s.say('Done.'); assert.strictEqual(s.end(), null); assert.match(s.log().join('\n'), why); assert.strictEqual(s.log().length, 1); };
 const END = 'What you have done stays: do not repeat a write, a message or any other effect. Then check your answer against these texts, correct it, and give your whole answer again. If this command was denied to you, do not run it again: say so in your answer. If you already sent a Callback and your answer changes, send the corrected one once and say that it replaces the first. If you stopped for a good reason, such as an open question or a missing access, and nothing changes, give the same answer again.';
-const SENT = (run = RUN, where = '') => `You are ending without having loaded your role. Run this now, alone${where}: \`${run}\`, and then every command that its answer tells you to run. They only print texts; loading your role is part of a test as well. ${END}`;
-const PART = (run, where = '') => `You are ending without having read all the steps of your task. Run this now, alone${where}: \`${run}\`. It only prints texts; reading them is part of a test as well. ${END}`;
+const NEXT = 'If an answer says "Before anything else, run: ...", run that command too, and go on like this until no answer says it: you are not sent back a second time.';
+const SENT = (run = RUN, where = '') => `You are ending without having loaded your role. Run this now, alone${where}: \`${run}\`, and then every command that its answer tells you to run. ${NEXT} They only print texts; loading your role is part of a test as well. ${END}`;
+const PART = (run, where = '') => `You are ending without having read all the steps of your task. Run this now, alone${where}: \`${run}\`. ${NEXT} They only print texts; reading them is part of a test as well. ${END}`;
 const returned = (s, text = SENT()) => { s.say('Done.'); assert.strictEqual(s.end(), text); assert.match(s.log().at(-1), /^sent-back: /); };
 
 test('a delegate whose role was loaded ends, whatever form the command had', () => {
@@ -169,6 +170,46 @@ test('a part with the steps of the task is required, and the message names exact
   assert.strictEqual(w.end(), PART(RUN + MORE, ', in ' + root.split(path.sep).join('/')));
   const broken = session(root, {id: 'B2', transcript: false}); broken.note(RUN, last(NOW + RUN + MORE)); fs.writeFileSync(path.join(root, '.cadence/hooks/sessions/B2.role-run-x'), '');
   assert.strictEqual(broken.end(), null); assert.match(broken.log()[0], /the recorder did not finish/);
+});
+
+// A task in three answers: the first requires part two, and part two requires part three.
+test('every further part that still holds steps of the task is required, one after the other', () => {
+  const root = garden(), OF = ' --of 0a1b2c', TWO = RUN + ' --from 5' + OF, THREE = RUN + ' --from 9' + OF, WHY = 'a required part was not read';
+  const part = text => JSON.stringify({first: 'Read on.', ok: true, resources: [], ...(text && {last: text})}) + '\n', one = last(NOW + TWO), two = part(NOW + THREE);
+  for (const source of ['transcript', 'recorder', 'both']) {
+    let n = 0, call = 0; const start = over => session(root, {id: 'T' + source + ++n, transcript: source !== 'recorder', ...over});
+    const does = (s, command, stdout) => { if (source !== 'recorder') s.command(command, stdout); if (source !== 'transcript') { const id = {tool_use_id: 'c' + ++call}; s.begin(command, id); s.note(command, stdout, id); } return s; };
+    const declines = (s, command) => { if (source !== 'recorder') s.failed(command, 'Permission to use Bash has been denied.'); if (source !== 'transcript') s.begin(command, {tool_use_id: 'c' + ++call}); return s; };
+    const again = s => { s.say('Again.'); assert.strictEqual(s.end({stop_hook_active: true}), null); assert.strictEqual(s.end(), null); return s.log()[1]; };
+    const good = s => ends(s, /^loaded: a command answered with this role$/), back = (s, command) => { returned(s, PART(command)); assert.strictEqual(s.log()[0], 'sent-back: ' + WHY); };
+    // One, two and three answers read; each time the next command that is missing.
+    let s = does(start(), RUN, one); back(s, TWO); does(s, TWO, two); assert.strictEqual(again(s), 'still-not-loaded: after it was sent back: ' + WHY, 'once for the whole session');
+    s = does(does(start(), RUN, one), TWO, two); back(s, THREE); does(s, THREE, LATER); assert.strictEqual(again(s), 'loaded: after it was sent back');
+    good(does(does(does(start(), RUN, one), TWO, two), THREE, LATER));
+    s = does(start(), RUN, one); back(s, TWO); does(s, TWO, two); does(s, THREE, LATER); assert.strictEqual(again(s), 'loaded: after it was sent back');
+    s = start(); returned(s); does(s, RUN, one); does(s, TWO, two); assert.strictEqual(again(s), 'still-not-loaded: after it was sent back: ' + WHY);
+    // In one joined command, all of them or not.
+    good(does(start(), [RUN, TWO, THREE].join(' && '), one + two + LATER + '\n')); good(does(does(start(), RUN, one), TWO + '; ' + THREE, two + LATER));
+    back(does(start(), RUN + ' && ' + TWO, one + two), THREE);
+    // Four answers; the third alone does not stand for the second.
+    back(does(does(does(start(), RUN, one), TWO, two), THREE, part(NOW + RUN + ' --from 12' + OF)), RUN + ' --from 12' + OF);
+    back(does(does(start(), RUN, one), THREE, LATER), TWO);
+    // Declined: alone it is not demanded again; joined with another command it counts as not made.
+    s = declines(does(does(start(), RUN, one), TWO, two), THREE); ends(s, /^not-applicable: the command was declined/);
+    back(declines(does(does(start(), RUN, one), TWO, two), 'ls; ' + THREE), THREE); back(declines(does(does(start(), RUN, one), TWO, two), TWO), THREE);
+    s = does(start(), RUN, one); back(s, TWO); does(s, TWO, two); declines(s, THREE); assert.strictEqual(again(s), 'still-not-loaded: after it was sent back: ' + WHY);
+    // The older form of part two, and an answer that requires nothing more.
+    for (const text of ['Before you change anything, run: ' + THREE, 'Before you say that it is done, run: ' + RUN + ' --text finish', undefined]) good(does(does(start(), RUN, one), TWO, part(text)));
+    // Doubt: another role, another text, or no step forward. It always comes to an end.
+    for (const next of ['steward role dev --from 9' + OF, RUN + ' --from 9 --of ffff', TWO, RUN + ' --from 4' + OF, THREE + '; rm x']) good(does(does(start(), RUN, one), TWO, part(NOW + next)));
+    // The newest first answer counts: parts of an older one do not close it.
+    const other = RUN + ' --contexts execution.test', at = other + ' --from 5 --of ffff', on = other + ' --from 9 --of ffff';
+    s = does(does(does(start(), RUN, one), TWO, two), THREE, LATER); does(s, other, last(NOW + at)); back(s, at);
+    s = does(does(does(start(), RUN, one), TWO, two), other, last(NOW + at)); does(s, at, part(NOW + on)); does(s, THREE, LATER); back(s, on);
+    s = does(does(start(), RUN, one), TWO, two); does(s, other, answer()); good(s);
+    // Numbers are compared as numbers.
+    const ten = RUN + ' --from 10' + OF; back(does(does(start(), RUN, one), TWO, part(NOW + ten)), ten);
+  }
 });
 
 test('a delegate that was at work before the person agreed to the hook is never judged', () => {
