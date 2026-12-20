@@ -951,7 +951,7 @@
     {
       "path": "instructions/parallel-agents.md",
       "owner": "@cadence-garden/assistant-base",
-      "sha256": "c371ba95813659336fce2fd2b3fe73a604bcf7e8cd54e80ad7131091a260a5f6"
+      "sha256": "8974d479085f4fb5f87a596eb564cf2218687b080a723d25279f475ff4fb8983"
     },
     {
       "path": "instructions/project-storage.md",

@@ -44,8 +44,8 @@ computer gets slow.
 
 **Cost:** side by side costs the same, except a start: a new delegate or chat reads
 its rules once, cached only while used. A one-off part goes to an agent; a returning
-area or work with long waits to a chat used again, preferably one already holding
-the area, a new one only when it is full or off its subject. Do tiny work on the
+area or work with long waits to a chat used again: look first for one holding the
+area; a new one only when it is full or off its subject. Do tiny work on the
 spot; near a plan limit, start fewer.
 
 **The person's choice** (all, less, or one after another) is kept by the Gardener
