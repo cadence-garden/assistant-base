@@ -213,6 +213,20 @@ test('a word typed in time counts when its turn ends after the change expired', 
     assert.strictEqual(approval.readPending(root, end).length, 0, name);
     assert.ok(!approval.records(root).some(r => r.kind === 'expired' && r.code === p.code), name + ': it was applied, not expired');
   }
+  // Meanwhile another session is told that the change expired and proposes it again: once the word
+  // applies the first, the second is withdrawn, so nobody is asked again about a change in force.
+  {
+  const twin = garden(), change = {op: 'writer', sessions: ['local_t'], add: true}, p = approval.propose(twin, change, {now: T0});
+  say(twin, {session: 'K', id: 'K1', prompt: `${YES} ${p.code}`, file: transcript(twin, 'K', [{say: p.question}]), now: at(24 * 60 - 1)});
+  const q = approval.propose(twin, change, {now: at(24 * 60 + 5)});
+  assert.notStrictEqual(q.code, p.code);
+  const tell = approval.onStop({session_id: 'K', transcript_path: transcript(twin, 'K', [{say: p.question, prompt: `${YES} ${p.code}`, id: 'K1', origin: 'human', when: at(24 * 60)}])}, twin, at(24 * 60 + 10)).tell;
+  assert.match(tell, new RegExp(`^Hook config approval: Applied: Hook change #${p.code}: .* The same change, proposed again as #${q.code}, is withdrawn: do not ask about it again\\.`));
+  assert.deepStrictEqual(approval.readPending(twin, at(24 * 60 + 11)), []);
+  assert.deepStrictEqual(cfgOf(twin).soleWriter.writerSessions, ['local_old', 'local_t']);
+  const late = approval.onPrompt({session_id: 'M', prompt_id: 'M2', prompt: `${YES} ${q.code}`, transcript_path: path.join(twin, 'none.jsonl')}, twin, at(24 * 60 + 12));
+  assert.match(late.notice.reason, new RegExp(`#${q.code} was withdrawn at .* \\(the same change was applied as #${p.code}\\)`));
+  }
   // A word that is not taken lets the change expire then; a word for another change does not keep it.
   const root = garden(), p = approval.propose(root, {op: 'writer', sessions: ['local_p'], add: true}, {now: T0}), o = approval.propose(root, {op: 'writer', sessions: ['local_o'], add: true}, {now: T0});
   const file = transcript(root, 'N', [{say: p.question, prompt: `${YES} ${p.code}`, id: 'N1', origin: 'peer'}]);
