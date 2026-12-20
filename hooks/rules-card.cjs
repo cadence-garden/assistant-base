@@ -32,10 +32,11 @@ function gardenLines(rc = {}) {
 // Role and operation come from message text, so only plain ids get into a command.
 const ID = /^[a-z0-9][a-z0-9.-]*$/;
 const HANDOFF = 'Read the handoff and its sources before asking anything.';
+const commandOf = (d, command) => command.trim().replace(/\s+/g, ' ').replaceAll('{role}', () => d.role) + (ID.test(d.operation || '') ? ` --operation ${d.operation}` : '');
 function roleLine(d, command, where, custom) {
   if (!ID.test(d.role || '')) return [];
   if (typeof command !== 'string' || !command.trim()) return custom ? [`- Before your first action read ${custom}: it says who you are. ${HANDOFF}`] : [];
-  const run = command.trim().replace(/\s+/g, ' ').replaceAll('{role}', () => d.role) + (ID.test(d.operation || '') ? ` --operation ${d.operation}` : '');
+  const run = commandOf(d, command);
   return [`- Before your first action run${where ? ` in ${where}` : ''}: ${run} (in test mode too: it only prints text and changes nothing; and then every command its answer tells you to run; if it does not know this role, ${custom ? `read ${custom} first` : 'your brief is enough'}). ${HANDOFF}`];
 }
 
@@ -65,10 +66,21 @@ function customFile(role, garden, name) {
   const file = `.cadence/custom/agents/${role}/${name}`;
   try { return ID.test(role || '') && fs.statSync(path.join(garden, file)).isFile() ? file : null; } catch { return null; }
 }
+// A custom assistant that the garden's command can load: it has a context map.
+const loadable = (role, garden) => Boolean(customFile(role, garden, 'context-map.json'));
+const ownCommand = cfg => { const own = cfg.rulesCard && cfg.rulesCard.roleCommand; return own === null ? undefined : own; };
+// Why it is not certain that the garden's command knows this role; null when it is: the role is on the
+// current list of installed roles, or it is a custom assistant that the command can load.
+function uncertain(cfg, role, garden) {
+  const {roles, rolesFrom} = cfg.roleCommand || {};
+  if (loadable(role, garden)) return null;
+  if (!Array.isArray(roles) || !roles.includes(role)) return 'the role is not on the list of installed roles';
+  return listHolds(rolesFrom, garden) ? null : 'the list of installed roles is not current';
+}
 function roleCommand(cfg, role, garden) {
-  const own = cfg.rulesCard && cfg.rulesCard.roleCommand, {command, roles, rolesFrom} = cfg.roleCommand || {};
-  if (own !== undefined && own !== null) return own;
-  return Array.isArray(roles) && !roles.includes(role) && !customFile(role, garden, 'context-map.json') && listHolds(rolesFrom, garden) ? null : command;
+  const own = ownCommand(cfg), {command, roles, rolesFrom} = cfg.roleCommand || {};
+  if (own !== undefined) return own;
+  return Array.isArray(roles) && !roles.includes(role) && !loadable(role, garden) && listHolds(rolesFrom, garden) ? null : command;
 }
 // The core of a custom assistant, as a session in `where` opens it; null for an installed role.
 function customRole(cfg, role, garden, where) {
@@ -84,14 +96,15 @@ function gardenElsewhere(env = process.env) {
 function decide(input, delegate, cfg = {}, where = null, garden = projectRoot()) {
   if (!delegate) return {decision: 'pass', reason: 'top assistant'};
   const lines = cardLines(delegate, gardenLines(cfg.rulesCard), roleCommand(cfg, delegate.role, garden), where, customRole(cfg, delegate.role, garden, where)), cut = Math.max(0, lines.length - MAX_LINES);
-  return {decision: 'inject', reason: `${input.hook_event_name}${input.source ? ':' + input.source : ''}`,
+  const command = roleCommand(cfg, delegate.role, garden), named = roleLine(delegate, command).length > 0;
+  return {decision: 'inject', ...(named ? {command: commandOf(delegate, command), role: delegate.role} : {}), reason: `${input.hook_event_name}${input.source ? ':' + input.source : ''}`,
     text: lines.slice(0, MAX_LINES).join('\n'), ...(cut ? {cut} : {})};
 }
 
 // Only injections and errors are logged; an ordinary turn of the top assistant leaves no trace here.
 function main() {
   run(HOOK, input => {
-    const d = decide(input, delegateOf(input), config(), gardenElsewhere());
+    const where = gardenElsewhere(), d = decide(input, delegateOf(input), config(), where);
     if (d.decision !== 'inject') {
       // The top assistant: when the person asks what is waiting, the whole list of open questions.
       const list = input.hook_event_name === 'UserPromptSubmit' ? require('./owner-ask-gate.cjs').listFor(input, config()) : null;
@@ -100,8 +113,10 @@ function main() {
     }
     log(HOOK, input, d.decision, d.reason, {event: input.hook_event_name, ...(d.cut ? {linesCut: d.cut} : {})});
     addContext(input.hook_event_name, d.text);
+    // For the hook that sends a delegate back once when it never ran this command.
+    if (d.command) require('./role-return.cjs').remember(input, d.role, d.command, where);
   });
 }
 if (require.main === module) main();
 
-module.exports = {main, decide, card, gardenLines, MAX_LINES};
+module.exports = {main, decide, card, gardenLines, uncertain, ownCommand, MAX_LINES};
