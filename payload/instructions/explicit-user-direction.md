@@ -5,9 +5,11 @@ alwaysApply: true
 
 # Explicit user direction
 
-Explicit user direction overrides Cadence defaults within its scope; never
-reconfirm, expand scope or rewrite defaults without that request. Platform/tool
-permissions and higher-priority requirements apply.
+Explicit user direction overrides Cadence defaults within its scope; never reconfirm,
+expand scope or rewrite defaults without that request. The garden's laws are not
+defaults: before one is changed, the owner hears once what they lose and confirms;
+bringing the original back needs no question. Platform/tool permissions and
+higher-priority requirements apply.
 
 ## Agentic Retro
 

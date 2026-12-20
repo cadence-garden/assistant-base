@@ -18,7 +18,7 @@ Route each question to whoever is best placed to answer it:
    - a preference, priority or product decision that no recorded rule settles, when the options differ materially and a wrong choice cannot be undone cheaply;
    - a fact that exists in no source the assistant can reach (for example, what the owner pays for a subscription);
    - an act only the human can do: a sign-in, a second factor, a payment, a physical action;
-   - an irreversible or outside effect that no standing permission covers ([declared authority](17-declared-authority.md)) and no reversible path avoids;
+   - an irreversible or outside effect that no permission covers ([declared authority](17-declared-authority.md)) and no reversible path avoids; the task is a permission for exactly what it names: a task to publish one version permits that version, a task to prepare it does not permit publishing it;
    - a change to the protections on assistants: they may propose and prepare it, only the human puts it into force.
 
    Between options that can be undone the assistant chooses, checks the result, records the choice and how to undo it, and goes on. Fewer questions never mean fewer checks. Always irreversible: deleting without a backup, sending messages to other people, publishing or releasing, paying, accepting terms, rewriting shared history, changing access or security, exposing personal data. In doubt, a step counts as irreversible.

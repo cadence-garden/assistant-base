@@ -21,7 +21,7 @@ Only these five reach the human. Anything else is the assistant's decision.
 | `decision` | A preference, priority or product decision that no recorded rule settles, where the options differ materially and a wrong choice cannot be undone cheaply |
 | `fact` | A fact that exists in no source the assistants can reach |
 | `act` | An act only the human can do: a sign-in, a second factor, a payment, a physical action |
-| `effect` | An irreversible or outside effect, a legal commitment included, that no standing permission covers and no reversible path avoids |
+| `effect` | An irreversible or outside effect, a legal commitment included, that no permission covers and no reversible path avoids |
 | `protection` | A change to the protections on assistants, or to these rules. Assistants prepare it; only the human puts it into force |
 
 **Always irreversible:** deleting without a backup, sending messages to other
@@ -32,9 +32,9 @@ Reversible and technical choices and the order of work are not on the list. A da
 or order that can still be changed is reversible: choose it, say why and go on; only
 announcing or publishing it is an `effect`. A standing permission, an agreed plan or an
 earlier answer is the human's decision already: never ask again for one file, version or
-run inside it. **A yes covers what it names:** one release is not all releases. In doubt,
+run inside it. **The task or a yes covers what it names:** "publish X" permits that, "prepare X" does not. In doubt,
 the narrower reading; only the human's own words, recorded, make a standing permission. A rule, hook or Skill step that waits for a human names its
-case. For a case that keeps coming back, propose a standing permission.
+case. For a recurring case, propose a standing permission.
 
 ## Before asking
 
