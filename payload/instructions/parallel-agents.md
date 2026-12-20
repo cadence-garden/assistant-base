@@ -9,7 +9,7 @@ Work runs in parallel at two levels. They have different owners.
 
 | Level | Who decides | Example |
 |-------|-------------|---------|
-| **Top-level agents** (PO, Dev, QA) | **The user.** Do not start a second assistant in charge on your own initiative. A sub-chat that takes a part of your task and reports to you is a delegate, not a second top-level agent | "Run PO and QA on this epic at the same time" |
+| **Top-level agents** (PO, Dev, QA) | **The user.** Do not start a second assistant in charge on your own initiative; a sub-chat that does part of your task and reports to you is a delegate | "Run PO and QA on this epic at the same time" |
 | **Delegation modes** of one top-level agent | **That top-level agent**, as a judgement call | Dev fans out Implementation Planner across three independent stories |
 
 Apply [execution boundaries](../docs/process/assistant-execution.md) before choosing
@@ -31,36 +31,26 @@ or simulate a missing delegate. Record requested and observed settings separatel
 
 ## Work side by side
 
-Law 4.4: what does not depend on each other runs side by side by default.
+By law 4.4, independent work runs side by side by default. One after another
+only: two writers of one place (lost updates, the most common failure); a step
+that needs the result of another; a check and changes to what it checks (other
+work goes on beside it); anything that disturbs a measurement; a person's decision
+between the steps. Parallel **perspectives** on one artifact are fine, parallel
+**edits** not.
 
-**One after another only:**
+**Means:** before heavy work, see what is free: processor, memory, disk, and the
+limits of the services in use, the plan's usage limit too. Take less when the
+computer gets slow.
 
-- Two writers of one file, issue thread, field or other place. Concurrent writes
-  to one target lose updates; this is the most common failure.
-- A step that needs the result of another, such as a plan that feeds an implementation.
-- A check and changes to the state it checks. Other work goes on beside a check.
-- Anything that disturbs a measurement.
-- A person's decision that sits between the steps.
+**Cost:** side by side costs the same, except a start: a new delegate or chat reads
+its rules once, cached only while used. A one-off part goes to an agent; a returning
+area or work with long waits to a chat used again, preferably one already holding
+the area, a new one only when it is full or off its subject. Do tiny work on the
+spot; near a plan limit, start fewer.
 
-Parallel **perspectives** on one artifact are fine: they read together and write
-separately. Parallel **edits** to one artifact are not.
-
-**Means:** before something heavy starts, look at what is free: processor, memory,
-disk, and the limits of the services in use, the usage limit of the plan among them.
-Take less when the computer gets slow; other work uses the same computer.
-
-**Cost:** the same work costs the same side by side. Only a start costs extra: a new
-delegate or chat reads its rules once, and they stay in its cache only while it is used.
-A one-off part goes to an agent. An area that comes back, or work with long waits, goes
-to a chat that is used again. Before starting a chat, look for one that already holds the
-area and send the work there; start a new one only when the old one is full or has turned
-to another subject. Tiny work is done on the spot. Near a plan limit, start fewer.
-
-**The person's choice** (all, less, or one after another) is kept by the Gardener and
-holds until the person changes it.
-
-**Side by side gives no new right.** A refused step is not tried by a second branch.
-Questions for a person are collected and asked once.
+**The person's choice** (all, less, or one after another) is kept by the Gardener
+until the person changes it. **Side by side gives no new right:** a refused step is
+not tried by a second branch, and questions for a person are asked once, together.
 
 ## The parent stays accountable
 
