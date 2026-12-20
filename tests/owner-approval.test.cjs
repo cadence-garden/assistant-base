@@ -186,13 +186,6 @@ test('an approval of an expired, withdrawn or applied change says which and when
   assert.match(r.notice.reason, new RegExp(`#${p.code} expired at ${at(24 * 60).toISOString().replace(/\./g, '\\.')}`));
   assert.match(r.notice.howTo, /Propose the same change again now; it gets a new code .* in this same turn, tell the person it expired and ask again/);
   assert.ok(approval.records(root).some(x => x.kind === 'expired' && x.code === p.code), 'the expiry is recorded');
-  // A candidate taken in time but settled after the change expired: the turn's end says the same.
-  const q = approval.propose(root, {op: 'writer', sessions: ['local_new'], add: true}, {now: T0});
-  const edge = at(24 * 60 - 1);
-  const file = transcript(root, 'E2', [{say: 'x', prompt: `${YES} ${q.code}`, id: 'E2', origin: 'human', when: at(24 * 60 + 5)}]);
-  approval.onPrompt({session_id: 'E2', prompt_id: 'E2', prompt: `${YES} ${q.code}`, transcript_path: file}, root, edge);
-  const stop = approval.onStop({session_id: 'E2', transcript_path: file}, root, at(24 * 60 + 6));
-  assert.match(stop.tell, new RegExp(`Not applied: #${q.code} expired at .*Propose the same change again now`));
   // Withdrawn and applied changes name what happened.
   const w = approval.propose(root, {op: 'writer', sessions: ['local_w'], add: true}, {now: late});
   approval.withdraw(root, w.code, at(24 * 60 + 40));
@@ -201,6 +194,35 @@ test('an approval of an expired, withdrawn or applied change says which and when
   const fa = transcript(root, 'E4', [{say: 'x', prompt: `${YES} ${a.code}`, id: 'E4', origin: 'human', when: at(24 * 60 + 42)}]);
   assert.deepStrictEqual(say(root, {session: 'E4', id: 'E4', prompt: `${YES} ${a.code}`, file: fa, now: at(24 * 60 + 42)}).settled.map(x => x.kind), ['approved']);
   assert.match(ask(`${YES} ${a.code}`, 'E5', at(24 * 60 + 43)).notice.reason, new RegExp(`#${a.code} was already approved and applied at `));
+});
+
+// The person typed the word while the change waited; the turn ran on and ended after the change expired.
+test('a word typed in time counts when its turn ends after the change expired', () => {
+  for (const [name, bare] of [['with the code', false], ['a bare word', true]]) {
+    const root = garden(), p = approval.propose(root, {op: 'writer-dirs', dirs: ['workspaces/publisher-sole']}, {now: T0}), word = bare ? YES : `${YES} ${p.code}`;
+    const edge = at(24 * 60 - 1), end = at(24 * 60 + 90);
+    // The host writes the prompt after this hook, so its time there can be a little later.
+    assert.strictEqual(say(root, {session: 'L', id: 'L1', prompt: word, file: transcript(root, 'L', [{say: p.question}]), now: edge}).candidate.prompt, 'L1', name);
+    const file = transcript(root, 'L', [{say: p.question, prompt: word, id: 'L1', origin: 'human', when: at(24 * 60 + 1)}]);
+    // Meanwhile other sessions look at what waits: the change is no longer offered, but it stays for the word.
+    assert.deepStrictEqual(approval.readPending(root, at(24 * 60 + 30)), [], name);
+    assert.match(approval.onPrompt({session_id: 'M', prompt_id: 'M1', prompt: `${YES} ${p.code}`, transcript_path: path.join(root, 'none.jsonl')}, root, at(24 * 60 + 31)).notice.reason, new RegExp(`#${p.code} expired at `), name);
+    const stop = approval.onStop({session_id: 'L', transcript_path: file}, root, end);
+    assert.match(stop.tell, new RegExp(`^Hook config approval: Applied: `), name);
+    assert.deepStrictEqual(cfgOf(root).soleWriter.writerDirs, ['workspaces/publisher-sole'], name);
+    assert.strictEqual(approval.readPending(root, end).length, 0, name);
+    assert.ok(!approval.records(root).some(r => r.kind === 'expired' && r.code === p.code), name + ': it was applied, not expired');
+  }
+  // A word that is not taken lets the change expire then; a word for another change does not keep it.
+  const root = garden(), p = approval.propose(root, {op: 'writer', sessions: ['local_p'], add: true}, {now: T0}), o = approval.propose(root, {op: 'writer', sessions: ['local_o'], add: true}, {now: T0});
+  const file = transcript(root, 'N', [{say: p.question, prompt: `${YES} ${p.code}`, id: 'N1', origin: 'peer'}]);
+  approval.onPrompt({session_id: 'N', prompt_id: 'N1', prompt: `${YES} ${p.code}`, transcript_path: file}, root, at(24 * 60 - 1));
+  assert.deepStrictEqual(approval.readPending(root, at(24 * 60 + 2)), []);
+  assert.deepStrictEqual(fs.readdirSync(path.join(root, '.cadence/hooks/pending')), [p.code + '.json'], 'only the change that the word names stays');
+  assert.match(approval.onStop({session_id: 'N', transcript_path: file}, root, at(24 * 60 + 5)).tell, /Not applied: not typed by the person/);
+  assert.strictEqual(fs.readdirSync(path.join(root, '.cadence/hooks/pending')).length, 0);
+  assert.deepStrictEqual(approval.records(root).filter(r => r.kind === 'expired').map(r => r.code).sort(), [p.code, o.code].sort());
+  assert.deepStrictEqual(cfgOf(root).soleWriter.writerSessions, ['local_old']);
 });
 
 test('each proposal gets a fresh code: an old reply never approves a later proposal of the same change', () => {

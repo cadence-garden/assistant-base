@@ -19,7 +19,9 @@
 //      AskUserQuestion question (a reply button counts: its click arrives as the person's prompt),
 //      and the turn puts no other question to the person; with several changes shown, a code;
 //   4. the prompt came after the change was proposed and before it expired: 24 hours, or the
-//      person's ownerApproval.windowHours (1 to 168), so an answer hours later still counts.
+//      person's ownerApproval.windowHours (1 to 168), so an answer hours later still counts. What counts
+//      is the moment this hook noted the word: a change that expires while such a word waits for the
+//      end of its turn stays until it is settled (applied, or expired then).
 // Each proposal gets a fresh code, never one this garden used before, so an old "\u0434\u0430 cef0" never
 // approves a later proposal of the same change. Each prompt settles at most one change; a settled,
 // withdrawn or expired change is gone, so a replayed or reused approval does nothing, and the person
@@ -55,15 +57,18 @@ const textOf = c => typeof c === 'string' ? c : Array.isArray(c) ? c.filter(b =>
 const isToolResult = e => Array.isArray(e.message && e.message.content) && e.message.content.some(b => b && b.type === 'tool_result');
 const appendEvent = (root, e) => { try { fs.mkdirSync(dirs(root).hooks, {recursive: true}); fs.appendFileSync(path.join(dirs(root).hooks, 'events.jsonl'), JSON.stringify(e) + '\n'); } catch { /* best effort */ } };
 
-// ---- Pending changes.
-function readPending(root, now = new Date()) {
-  const out = [];
+// ---- Pending changes. `waitingFor`: a noted word that is being settled; an expired change that it
+// came in time for is still listed for it.
+function readPending(root, now = new Date(), {waitingFor = null} = {}) {
+  const out = [], words = waiting(root, now);
   let names = [];
   try { names = fs.readdirSync(dirs(root).pending).filter(n => /^[0-9a-f]{4}\.json$/.test(n)); } catch { return out; }
   for (const n of names) {
     try {
       const p = JSON.parse(fs.readFileSync(path.join(dirs(root).pending, n), 'utf8'));
       if (Date.parse(p.expires) < now.getTime()) {
+        const inTime = c => Date.parse(c.time) <= Date.parse(p.expires) && (!c.code || c.code === p.code);
+        if (words.some(inTime)) { if (waitingFor && inTime(waitingFor)) out.push(p); continue; } // kept for a word that came in time
         try { fs.unlinkSync(path.join(dirs(root).pending, n)); record(root, {kind: 'expired', time: p.expires, code: p.code, summary: p.summary}); } catch { /* raced */ }
         continue;
       }
@@ -137,6 +142,12 @@ function gone(root, code, now = new Date()) {
 // "told" once the assistant was asked to tell the person the outcome.
 function records(root) {
   try { return fs.readFileSync(approvalsFile(root), 'utf8').split('\n').filter(Boolean).map(l => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean); } catch { return []; }
+}
+// Words that were noted and are not settled yet, from the last day: they keep a change that expires
+// meanwhile until their turn ends.
+function waiting(root, now) {
+  const recs = records(root), done = new Set(recs.filter(r => r.kind === 'approved' || r.kind === 'rejected').map(r => r.prompt));
+  return recs.filter(r => r.kind === 'candidate' && !done.has(r.prompt) && now.getTime() - Date.parse(r.time) <= PENDING_MINUTES * 60000);
 }
 const record = (root, r) => { fs.mkdirSync(dirs(root).hooks, {recursive: true}); fs.appendFileSync(approvalsFile(root), JSON.stringify(r) + '\n'); };
 
@@ -237,8 +248,9 @@ function settle(input, root, {now = new Date(), env = process.env} = {}) {
     if (!humanTyped(entry)) { finish('rejected', `not typed by the person (origin ${(entry.origin && entry.origin.kind) || 'none'}, turn ${entry.turnOrigin || 'none'})`); continue; }
     const m = APPROVAL.exec(stripReminders(textOf(entry.message && entry.message.content)));
     if (!m) { finish('rejected', 'the recorded prompt is not an approval word'); continue; }
-    const at = Date.parse(entry.timestamp || c.time);
-    const pending = readPending(root, now);
+    // Noted by this hook (late bound) and, if earlier, written by the host (early bound).
+    const noted = Date.parse(c.time), at = Math.min(noted, Date.parse(entry.timestamp || c.time));
+    const pending = readPending(root, now, {waitingFor: c});
     let code = codeOf(m);
     if (!code) {
       const t = bareTarget(found, pending);
@@ -247,7 +259,7 @@ function settle(input, root, {now = new Date(), env = process.env} = {}) {
     }
     const p = pending.find(x => x.code === code);
     if (!p) { const g = gone(root, code, now); finish('rejected', g.reason, {code, gone: g.kind}); continue; }
-    if (!(at >= Date.parse(p.created) && at <= Date.parse(p.expires))) { finish('rejected', `approval outside the change's window (#${code})`); continue; }
+    if (!(at >= Date.parse(p.created) && noted <= Date.parse(p.expires))) { finish('rejected', `approval outside the change's window (#${code})`); continue; }
     // Claim the change: only one settlement applies it.
     const file = path.join(dirs(root).pending, `${code}.json`), claim = file + `.${process.pid}.applying`;
     try { fs.renameSync(file, claim); } catch { finish('rejected', `#${code} already settled`); continue; }
