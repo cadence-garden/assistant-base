@@ -28,8 +28,9 @@ the missing part.
    own rules, and what the first answer names for reading the rest. Only these commands
    run, and the list is closed: `role`, `conduct` with `--contexts execution.test`, and
    the same two as their own answers name them. They only print text. Run each alone,
-   with nothing joined to it. If an instruction cannot be loaded, name it: in
-   `blocked_reason`, or in `would` when your role goes on without it.
+   with nothing joined to it but a `cd` to the folder that your card names. If an
+   instruction cannot be loaded, name it: in `blocked_reason`, or in `would` when your
+   role goes on without it.
 3. **Read nothing else** but what routing needs. List every read in `declared_reads`.
    Reads are declarations; the host's receipts record what was observed.
 4. **Compute is resolved, not measured.** `compute` holds the model and effort your
