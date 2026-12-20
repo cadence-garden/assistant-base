@@ -1,6 +1,6 @@
 ---
 name: crud-instance
-description: Base operator that performs one exact caller-accepted create, read, update or delete on any resource of the target tool and proves it by read-back; selected for any write that no aligned specialized CRUD Skill covers.
+description: Called only by Publisher. Base operator that performs one exact caller-accepted create, read, update or delete on any resource of the target tool and proves it by read-back; selected for any write that no aligned specialized CRUD Skill covers.
 ---
 
 # crud-instance

@@ -1,6 +1,6 @@
 ---
 name: crud-comment
-description: Create, update, delete or verify one comment on an item or pull request from exact caller-accepted bytes, deduplicated by a hidden marker and proven by exact read-back; selected for any single comment publication.
+description: Called only by Publisher. Create, update, delete or verify one comment on an item or pull request from exact caller-accepted bytes, deduplicated by a hidden marker and proven by exact read-back; selected for any single comment publication.
 ---
 
 # crud-comment

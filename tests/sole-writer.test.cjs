@@ -135,6 +135,45 @@ test('the writer passes; config gates the hook', () => {
   assert.strictEqual(sw.decide(write, {soleWriter: {writerSessions: ['w'], channel: 'X'}}, ENV, NOW).message.includes('only through X.'), true, 'own channel');
 });
 
+test('git push: a remote that the same script points at a local folder passes, an unknown one does not', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'sole-writer-script-')), R = root.replace(/\\/g, '/');
+  const gh = path.join(root, 'gh');
+  fs.mkdirSync(path.join(gh, '.git'), {recursive: true});
+  fs.writeFileSync(path.join(gh, '.git', 'config'), '[remote "origin"]\n\turl = https://github.com/o/r.git\n');
+  const at = (command, cwd = root) => sw.writesOf({tool_name: 'Bash', tool_input: {command}, cwd}).length;
+  const pass = [
+    'git init -q --bare r.git; git init -q w; cd w; git remote add origin ../r.git; git push origin HEAD:main',
+    'git init -q --bare r.git; git init -q w; cd w; git remote add origin ../r.git\ntry(){ git push origin HEAD:main 2>&1 | head -4; }\ntry',
+    'git init --bare r.git && git clone r.git w && cd w && git push',
+    'git clone -o up ./r.git w && git -C w push up main',
+    'git init w && cd w && git config remote.origin.url ../r.git && git push origin main',
+    `SP="${R}"; mkdir -p "$SP/a" && cd "$SP/a"; git init -q; git remote add origin "$SP/r.git"; git push origin main`,
+    `export B=${R}/r.git\ngit init w; cd w; git push "\${B}" main`,
+    `SP="${R}"; B="$SP/x"; G="$B/#a garden"; git init -q --bare "$B/r.git"; git init -q "$B/w"; cd "$B/w"; git remote add origin "$B/r.git"; git push -q origin main; echo "$?"; git push -q origin main`,
+    `A=${R}; B=$A/b; C=$B/c.git; git push "$C" main`,
+  ];
+  const deny = [
+    'git init w; cd w; git remote add origin https://github.com/o/r.git; git push origin main',
+    'git init w; cd w; git remote add origin ../r.git; git remote set-url origin git@github.com:o/r.git; git push origin main',
+    'git init w; cd w; git remote add origin ../r.git; p(){ git push origin main; }; git remote set-url --push origin https://github.com/o/r.git; p',
+    'git init w; cd w; git remote add origin ../r.git; git push other main',
+    'git init w; cd w; git remote add origin "$URL"; git push origin main',
+    'git remote add origin ../r.git; cd "$W"; git push origin main',
+    'git remote add origin ../r.git; git config url.https://github.com/.insteadOf ../; git push origin main',
+    'git remote add old ../r.git; git remote rename old origin; git push origin main',
+    `B=${R}/r.git; B=https://github.com/o/r.git; git push "$B" main`,
+    `read B; B=${R}/r.git; git push "$B" main`,
+    'U=https://github.com/o/r.git; git push "$U" main',
+    'H=https://github.com; U="$H/o/r.git"; git remote add origin "$U"; git push origin main',
+    `A=${R}; A=https://github.com/o; B="$A/r.git"; git push "$B" main`,
+    `B="$A/r.git"; git push "$B" main`,
+    `cd "${R}/gh"; git remote add origin ../r.git; git push origin main`,
+  ];
+  for (const c of pass) assert.strictEqual(at(c), 0, c);
+  for (const c of deny) assert.strictEqual(at(c), 1, c);
+  assert.strictEqual(at(`B=${R}/r.git; git push "$B" main; gh pr merge 1`), 1, 'another write in the script still counts');
+});
+
 test('git push resolves a named remote: a local URL passes', () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'sole-writer-git-'));
   const work = path.join(root, 'w');

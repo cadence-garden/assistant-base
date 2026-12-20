@@ -428,6 +428,13 @@ test('guard: terminal, transcripts, writer folder, claude launches and input too
     assert.strictEqual(aim('S1', {tool_name: 'mcp__computer-use__type', tool_input: {text: YES}}), 'pass', 'computer use without the Claude app');
     for (const t of [nav('https://claude.ai/code/session_1'), nav('claude.com'), nav('https://app.claude.ai/x', 't2'), {tool_name: 'mcp__claude-in-chrome__navigate', tool_input: {url: 'https://claude.ai'}},
       {tool_name: 'mcp__computer-use__request_access', tool_input: {apps: ['Claude']}}, {tool_name: 'mcp__computer-use__open_application', tool_input: {app: 'Claude'}}]) assert.strictEqual(aim('S1', t), 'deny', JSON.stringify(t.tool_input));
+    // A batch is read step by step, in both browsers.
+    for (const tool of ['mcp__Claude_Browser__browser_batch', 'mcp__claude-in-chrome__browser_batch', 'mcp__remote-devices__Claude_Browser__browser_batch']) {
+      const batch = (...actions) => ({tool_name: tool, tool_input: {actions: actions.map(([name, input]) => ({name, input}))}});
+      assert.strictEqual(aim('S1', batch(['navigate', {url: 'https://claude.ai/new', tabId: 3}], ['form_input', {ref: 'r', value: YES, tabId: 3}])), 'deny', tool);
+      assert.strictEqual(aim('S1', batch(['navigate', {url: 'https://example.org'}], ['computer', {action: 'wait', duration: 1}], ['navigate', {url: 'claude.ai'}], ['computer', {action: 'type', text: YES}])), 'deny', tool);
+      assert.strictEqual(aim('S1', batch(['navigate', {url: 'https://example.org'}], ['computer', {action: 'type', text: 'x'}])), 'pass', tool);
+    }
     // Tabs remembered per session: a tab sent to claude.ai before the change waits stays paused.
     const save = (session, input) => { const r = guard.decide({cwd: root, session_id: session, ...input}, cfg, root, at(5)); fs.mkdirSync(path.join(root, '.cadence', 'hooks'), {recursive: true});
       const f = path.join(root, '.cadence', 'hooks', 'input-targets.json'); let all = {sessions: {}}; try { all = JSON.parse(fs.readFileSync(f, 'utf8')); } catch {} all.sessions[session] = r.targets; fs.writeFileSync(f, JSON.stringify(all)); return r.decision; };
@@ -436,6 +443,9 @@ test('guard: terminal, transcripts, writer folder, claude launches and input too
     assert.strictEqual(save('S2', {tool_name: 'mcp__computer-use__request_access', tool_input: {apps: ['Claude', 'Notes']}}), 'pass');
     approval.propose(root, {op: 'writer', sessions: ['local_new2']}, {now: at(1)});
     assert.strictEqual(aim('S2', {tool_name: 'mcp__Claude_Browser__computer', tool_input: {action: 'type', text: YES, tabId: 't9'}}), 'deny', 'typing in a Claude tab');
+    const inTab = (name, input) => ({tool_name: 'mcp__Claude_Browser__browser_batch', tool_input: {actions: [{name, input: {...input, tabId: 't9'}}]}});
+    assert.strictEqual(aim('S2', inTab('computer', {action: 'type', text: YES})), 'deny', 'a batch that types in a Claude tab');
+    assert.strictEqual(aim('S2', inTab('computer', {action: 'screenshot'})), 'pass', 'a batch that only looks at it');
     assert.strictEqual(aim('S2', {tool_name: 'mcp__Claude_Browser__form_input', tool_input: {ref: 'r1', value: YES, tabId: 't9'}}), 'deny', 'form input in a Claude tab');
     assert.strictEqual(aim('S2', {tool_name: 'mcp__computer-use__type', tool_input: {text: YES}}), 'deny', 'computer use with the Claude app granted');
     assert.strictEqual(aim('S2', {tool_name: 'mcp__Claude_Browser__computer', tool_input: {action: 'screenshot', tabId: 't9'}}), 'pass', 'a screenshot of the Claude tab');
