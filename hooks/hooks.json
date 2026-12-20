@@ -1,7 +1,7 @@
 {
   "schema": "cadence-hook-set-v1",
   "set": "assistant-base",
-  "description": "Communication contract: assistants talk only with cards; a delegate asks only its parent; the top assistant asks the person only what only the person holds; only the project's sole writer makes outward writes; no assistant changes the hooks that govern it; the person approves a proposed hook change with one word in chat. Identity anchor: the top assistant's registered identity, restated at session start and each turn.",
+  "description": "Communication contract: assistants talk only with cards; a delegate asks only its parent; the top assistant asks the person only what only the person holds; only the project's sole writer makes outward writes; no assistant changes the hooks that govern it; the person approves a proposed hook change with one word in chat; a delegate that never loaded its role is sent back once. Identity anchor: the top assistant's registered identity, restated at session start and each turn.",
   "hooks": [
     {"id": "parent-channel", "event": "PreToolUse", "matcher": "AskUserQuestion|mcp__ccd_turn__wrap_up", "script": "hooks/parent-channel.cjs", "timeout": 30},
     {"id": "owner-ask-gate", "event": "PreToolUse", "matcher": "AskUserQuestion|mcp__ccd_turn__wrap_up", "script": "hooks/owner-ask-gate.cjs", "timeout": 30},
@@ -13,6 +13,13 @@
     {"id": "identity-anchor-start", "event": "SessionStart", "matcher": "startup|resume|compact", "script": "hooks/identity-anchor.cjs", "timeout": 30},
     {"id": "identity-anchor", "event": "UserPromptSubmit", "script": "hooks/identity-anchor.cjs", "timeout": 30},
     {"id": "owner-approval", "event": "UserPromptSubmit", "script": "hooks/owner-approval.cjs", "timeout": 30},
-    {"id": "owner-approval-stop", "event": "Stop", "script": "hooks/owner-approval.cjs", "timeout": 30}
+    {"id": "owner-approval-stop", "event": "Stop", "script": "hooks/owner-approval.cjs", "timeout": 30},
+    {"id": "role-record-before-bash", "event": "PreToolUse", "matcher": "Bash", "if": "Bash(* role *)", "script": "hooks/role-record.cjs", "timeout": 30},
+    {"id": "role-record-before-powershell", "event": "PreToolUse", "matcher": "PowerShell", "if": "PowerShell(* role *)", "script": "hooks/role-record.cjs", "timeout": 30},
+    {"id": "role-record-bash", "event": "PostToolUse", "matcher": "Bash", "if": "Bash(* role *)", "script": "hooks/role-record.cjs", "timeout": 30},
+    {"id": "role-record-powershell", "event": "PostToolUse", "matcher": "PowerShell", "if": "PowerShell(* role *)", "script": "hooks/role-record.cjs", "timeout": 30},
+    {"id": "role-record-failed-bash", "event": "PostToolUseFailure", "matcher": "Bash", "if": "Bash(* role *)", "script": "hooks/role-record.cjs", "timeout": 30},
+    {"id": "role-record-failed-powershell", "event": "PostToolUseFailure", "matcher": "PowerShell", "if": "PowerShell(* role *)", "script": "hooks/role-record.cjs", "timeout": 30},
+    {"id": "role-return", "event": "Stop", "script": "hooks/role-return.cjs", "timeout": 30}
   ]
 }

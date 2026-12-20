@@ -171,14 +171,14 @@ function logTimeouts(hook, input) {
   try { for (const t of timeouts(input)) log(hook, input, 'timed-out', `${t.name}: ${t.ms} ms, the check did not run`, {at: t.at, command: t.command}); } catch (e) { log(hook, input, 'error-open', `timeouts: ${e.message}`); }
 }
 
-// Run a hook body; on its own error allow (no output), log, exit 0.
-function run(hook, fn) {
+// Run a hook body; on its own error allow (no output), log, exit 0. `failed` runs after such an error.
+function run(hook, fn, failed) {
   const input = readInput();
   try {
     if (process.env.CADENCE_HOOK_FORCE_ERROR === hook) throw new Error('forced test error');
     fn(input);
-  } catch (e) { log(hook, input, 'error-open', String((e && e.message) || e)); }
+  } catch (e) { log(hook, input, 'error-open', String((e && e.message) || e)); try { if (failed) failed(input); } catch { /* logged above */ } }
   process.exitCode = 0;
 }
 
-module.exports = {MARKER, projectRoot, config, readConfig, writeConfig, DAMAGED, log, stripWrappers, markerOf, firstPrompt, delegateOf, parentName, deny, addContext, run, textOf, hooksDir, logTimeouts};
+module.exports = {MARKER, projectRoot, config, readConfig, writeConfig, DAMAGED, log, stripWrappers, markerOf, firstPrompt, delegateOf, parentName, deny, addContext, run, textOf, hooksDir, logTimeouts, statePath};

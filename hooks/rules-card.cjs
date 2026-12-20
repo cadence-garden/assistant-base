@@ -32,10 +32,11 @@ function gardenLines(rc = {}) {
 // Role and operation come from message text, so only plain ids get into a command.
 const ID = /^[a-z0-9][a-z0-9.-]*$/;
 const HANDOFF = 'Read the handoff and its sources before asking anything.';
+const commandOf = (d, command) => command.trim().replace(/\s+/g, ' ').replaceAll('{role}', () => d.role) + (ID.test(d.operation || '') ? ` --operation ${d.operation}` : '');
 function roleLine(d, command, where, custom) {
   if (!ID.test(d.role || '')) return [];
   if (typeof command !== 'string' || !command.trim()) return custom ? [`- Before your first action read ${custom}: it says who you are. ${HANDOFF}`] : [];
-  const run = command.trim().replace(/\s+/g, ' ').replaceAll('{role}', () => d.role) + (ID.test(d.operation || '') ? ` --operation ${d.operation}` : '');
+  const run = commandOf(d, command);
   return [`- Before your first action run${where ? ` in ${where}` : ''}: ${run} (in test mode too: it only prints text and changes nothing; and then every command its answer tells you to run; if it does not know this role, ${custom ? `read ${custom} first` : 'your brief is enough'}). ${HANDOFF}`];
 }
 
@@ -60,9 +61,10 @@ const listHolds = (from, garden) => {
   const files = from && typeof from === 'object' ? Object.entries(from) : [];
   try { return files.length > 0 && files.every(([f, sha]) => crypto.createHash('sha256').update(fs.readFileSync(path.resolve(garden, f))).digest('hex') === sha); } catch { return false; }
 };
+const ownCommand = cfg => { const own = cfg.rulesCard && cfg.rulesCard.roleCommand; return own === null ? undefined : own; };
 function roleCommand(cfg, role, garden) {
-  const own = cfg.rulesCard && cfg.rulesCard.roleCommand, {command, roles, rolesFrom} = cfg.roleCommand || {};
-  if (own !== undefined && own !== null) return own;
+  const own = ownCommand(cfg), {command, roles, rolesFrom} = cfg.roleCommand || {};
+  if (own !== undefined) return own;
   return Array.isArray(roles) && !roles.includes(role) && listHolds(rolesFrom, garden) ? null : command;
 }
 // The file of a custom assistant, as a session in `where` opens it; null for an installed role.
@@ -80,14 +82,15 @@ function gardenElsewhere(env = process.env) {
 function decide(input, delegate, cfg = {}, where = null, garden = projectRoot()) {
   if (!delegate) return {decision: 'pass', reason: 'top assistant'};
   const lines = cardLines(delegate, gardenLines(cfg.rulesCard), roleCommand(cfg, delegate.role, garden), where, customRole(cfg, delegate.role, garden, where)), cut = Math.max(0, lines.length - MAX_LINES);
-  return {decision: 'inject', reason: `${input.hook_event_name}${input.source ? ':' + input.source : ''}`,
+  const command = roleCommand(cfg, delegate.role, garden), named = roleLine(delegate, command).length > 0;
+  return {decision: 'inject', ...(named ? {command: commandOf(delegate, command), role: delegate.role} : {}), reason: `${input.hook_event_name}${input.source ? ':' + input.source : ''}`,
     text: lines.slice(0, MAX_LINES).join('\n'), ...(cut ? {cut} : {})};
 }
 
 // Only injections and errors are logged; an ordinary turn of the top assistant leaves no trace here.
 function main() {
   run(HOOK, input => {
-    const d = decide(input, delegateOf(input), config(), gardenElsewhere());
+    const where = gardenElsewhere(), d = decide(input, delegateOf(input), config(), where);
     if (d.decision !== 'inject') {
       // The top assistant: when the person asks what is waiting, the whole list of open questions.
       const list = input.hook_event_name === 'UserPromptSubmit' ? require('./owner-ask-gate.cjs').listFor(input, config()) : null;
@@ -96,8 +99,10 @@ function main() {
     }
     log(HOOK, input, d.decision, d.reason, {event: input.hook_event_name, ...(d.cut ? {linesCut: d.cut} : {})});
     addContext(input.hook_event_name, d.text);
+    // For the hook that sends a delegate back once when it never ran this command.
+    if (d.command) require('./role-return.cjs').remember(input, d.role, d.command, where);
   });
 }
 if (require.main === module) main();
 
-module.exports = {main, decide, card, gardenLines, MAX_LINES};
+module.exports = {main, decide, card, gardenLines, listHolds, ownCommand, MAX_LINES};
