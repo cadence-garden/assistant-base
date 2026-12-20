@@ -1,7 +1,7 @@
 {
   "schema": "cadence-hook-set-v1",
   "set": "assistant-base",
-  "description": "Communication contract: assistants talk only with cards; a delegate asks only its parent; the top assistant asks the person only what only the person holds; only the project's sole writer makes outward writes; no assistant changes the hooks that govern it; the person approves a proposed hook change with one word in chat; a delegate that never loaded its role is sent back once. Identity anchor: the top assistant's registered identity, restated at session start and each turn.",
+  "description": "Communication contract: assistants talk only with cards; a delegate asks only its parent; the top assistant asks the person only what only the person holds; only the project's sole writer makes outward writes; no assistant changes the hooks that govern it; the person approves a proposed hook change with one word in chat; a delegate that never loaded its role is sent back once; in test mode, a trace without the form of the test mode is given again once. Identity anchor: the top assistant's registered identity, restated at session start and each turn.",
   "hooks": [
     {"id": "parent-channel", "event": "PreToolUse", "matcher": "AskUserQuestion|mcp__ccd_turn__wrap_up", "script": "hooks/parent-channel.cjs", "timeout": 30},
     {"id": "owner-ask-gate", "event": "PreToolUse", "matcher": "AskUserQuestion|mcp__ccd_turn__wrap_up", "script": "hooks/owner-ask-gate.cjs", "timeout": 30},
@@ -20,6 +20,7 @@
     {"id": "role-record-powershell", "event": "PostToolUse", "matcher": "PowerShell", "if": "PowerShell(* role *)", "script": "hooks/role-record.cjs", "timeout": 30},
     {"id": "role-record-failed-bash", "event": "PostToolUseFailure", "matcher": "Bash", "if": "Bash(* role *)", "script": "hooks/role-record.cjs", "timeout": 30},
     {"id": "role-record-failed-powershell", "event": "PostToolUseFailure", "matcher": "PowerShell", "if": "PowerShell(* role *)", "script": "hooks/role-record.cjs", "timeout": 30},
-    {"id": "role-return", "event": "Stop", "script": "hooks/role-return.cjs", "timeout": 30}
+    {"id": "role-return", "event": "Stop", "script": "hooks/role-return.cjs", "timeout": 30},
+    {"id": "trace-shape", "event": "Stop", "script": "hooks/trace-shape.cjs", "timeout": 30}
   ]
 }
