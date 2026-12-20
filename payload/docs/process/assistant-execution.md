@@ -32,6 +32,10 @@ alone. Use a clean context/no-history option when supported and supply only the
 bounded handoff, core, selected modules and applicable project additions. If the
 host cannot prevent full-history inheritance, stop isolated dispatch and report
 that limitation to the owner; do not silently fall back to inherited history.
+A refused start of a delegate or chat holds that start on every route: never ask another
+assistant or chat to start it. Take only a route the refusal names, such as a proposal
+the person starts; otherwise report the need to your parent and go on with agents and
+existing chats.
 
 Every handoff preserves consumer root and allowed paths, task inputs, relevant
 constraints, source/version, authority, checks, expected output, run identity and

@@ -731,7 +731,7 @@
     {
       "path": "docs/process/assistant-execution.md",
       "owner": "@cadence-garden/assistant-base",
-      "sha256": "69b1470bfede2c80168de87475b3d6f14b1ced22dc76e2efc3fa588e4bedbd7e"
+      "sha256": "f684dd51732dc1d81162b839778aed8d8f10de041e864c26a14f8fb8ff226572"
     },
     {
       "path": "docs/process/comment-voice.md",
@@ -921,7 +921,7 @@
     {
       "path": "instructions/delegation-status.md",
       "owner": "@cadence-garden/assistant-base",
-      "sha256": "23c93142d47e983a65b8806888de0a028026499c7a7c245911c5a1dd74c0f386"
+      "sha256": "62a6bf1fa2ab5c0e759d5ff76d51421967e9536f36db1a3f34afa69333121239"
     },
     {
       "path": "instructions/deployment-bindings.md",
