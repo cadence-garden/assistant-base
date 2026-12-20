@@ -37,8 +37,9 @@ Every handoff preserves consumer root and allowed paths, task inputs, relevant
 constraints, source/version, authority, checks, expected output, run identity and
 known gaps. Return result, exact revision, evidence, partial effects and escalation.
 The parent independently reconciles outputs and reviews the exact revision before
-its next gate. Parallel work needs disjoint writes and a real benefit over setup
-and reconciliation; dependent steps remain sequential. An empty child result is
+its next gate. Independent work runs side by side by default and dependent steps one after
+another ([work side by side](../../instructions/parallel-agents.md)). A delegate
+needs a real benefit over its own setup and reconciliation. An empty child result is
 a gap. Keep actual child usage distinct and deduplicated under the recording contract.
 
 For an established role without an explicit interface, see

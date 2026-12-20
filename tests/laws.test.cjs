@@ -11,12 +11,12 @@ const read = f => fs.readFileSync(path.join(payload, f));
 const LAWS = 'instructions/laws.md';
 
 test('the law text is the accepted one, byte for byte', () => {
-  assert.strictEqual(crypto.createHash('sha256').update(read(LAWS)).digest('hex'), 'e112a8c9548bdc668cdc14ca036bace69731f910a7ab7eb1b5ce36f41dea5397');
+  assert.strictEqual(crypto.createHash('sha256').update(read(LAWS)).digest('hex'), 'b913e44f2e1a4178209ca84c25481eb21fab30083213f8682d1f1e790f7b7729');
 });
 
 test('a text that names a law by number names one that exists', () => {
   const numbers = new Set([...read(LAWS).toString().matchAll(/\*\*(\d\.\d) /g)].map(m => m[1]));
-  assert.strictEqual(numbers.size, 12);
+  assert.strictEqual(numbers.size, 13);
   const walk = d => fs.readdirSync(d, {withFileTypes: true}).flatMap(e => e.isDirectory() ? walk(path.join(d, e.name)) : [path.join(d, e.name)]);
   for (const f of walk(payload).filter(f => f.endsWith('.md'))) for (const m of fs.readFileSync(f, 'utf8').matchAll(/\blaw (\d\.\d)\b/g)) assert.ok(numbers.has(m[1]), path.relative(payload, f) + ' names law ' + m[1]);
 });

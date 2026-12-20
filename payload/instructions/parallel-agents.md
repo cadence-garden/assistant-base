@@ -1,5 +1,5 @@
 ---
-description: Who decides to run agents in parallel, when fan-out is worth it, and what every spawned agent must be given
+description: What runs side by side by default, who starts other agents, and what every spawned agent must be given
 alwaysApply: true
 ---
 
@@ -9,7 +9,7 @@ Work runs in parallel at two levels. They have different owners.
 
 | Level | Who decides | Example |
 |-------|-------------|---------|
-| **Top-level agents** (PO, Dev, QA) | **The user.** Do not start a second top-level agent on your own initiative | "Run PO and QA on this epic at the same time" |
+| **Top-level agents** (PO, Dev, QA) | **The user.** Do not start a second assistant in charge on your own initiative. A sub-chat that takes a part of your task and reports to you is a delegate, not a second top-level agent | "Run PO and QA on this epic at the same time" |
 | **Delegation modes** of one top-level agent | **That top-level agent**, as a judgement call | Dev fans out Implementation Planner across three independent stories |
 
 Apply [execution boundaries](../docs/process/assistant-execution.md) before choosing
@@ -29,29 +29,37 @@ If isolation is unavailable, report that gap before isolated dispatch. Preserve
 all relevant constraints and independent review requirements. Never silently retier
 or simulate a missing delegate. Record requested and observed settings separately.
 
-## When fan-out is worth it
+## Work side by side
 
-Fan out when **all** hold:
+Law 4.4: what does not depend on each other runs side by side by default.
 
-- The units are genuinely independent — different issues, different files, no
-  shared write target.
-- No unit's output is another's input.
-- Each unit is substantial enough to outweigh the setup and reconciliation cost.
-- The work is read-heavy, or writes to disjoint targets.
+**One after another only:**
 
-Stay sequential when **any** holds:
+- Two writers of one file, issue thread, field or other place. Concurrent writes
+  to one target lose updates; this is the most common failure.
+- A step that needs the result of another, such as a plan that feeds an implementation.
+- A check and changes to the state it checks. Other work goes on beside a check.
+- Anything that disturbs a measurement.
+- A person's decision that sits between the steps.
 
-- Two branches would write the same issue thread, field, or file. Concurrent
-  writes to one target lose updates — this is the most common failure.
-- Order carries meaning (an estimate that feeds a facilitation; a plan that
-  feeds an implementation).
-- A human gate sits between the steps.
-- The batch is small enough that sequencing costs less than coordinating.
-- The branches would duplicate each other rather than cover different ground.
+Parallel **perspectives** on one artifact are fine: they read together and write
+separately. Parallel **edits** to one artifact are not.
 
-Parallel **perspectives** on one artifact (Dev and QA reading the same story)
-are fine — they read together and write separately. Parallel **edits** to one
-artifact are not.
+**Means:** before something heavy starts, look at what is free: processor, memory,
+disk. Take less when the computer gets slow; other work uses the same computer.
+
+**Cost:** the same work costs the same side by side. Only a start costs extra: a new
+delegate or chat reads its rules once, and they stay in its cache only while it is used.
+A one-off part goes to an agent. An area that comes back, or work with long waits, goes
+to a chat that is used again. Before starting a chat, look for one that already holds the
+area and send the work there; start a new one only when the old one is full or has turned
+to another subject. Tiny work is done on the spot. Near a plan limit, start fewer.
+
+**The person's choice** (all, less, or one after another) is kept by the Gardener and
+holds until the person changes it.
+
+**Side by side gives no new right.** A refused step is not tried by a second branch.
+Questions for a person are collected and asked once.
 
 ## The parent stays accountable
 
@@ -65,7 +73,7 @@ Fan-out delegates work, never responsibility. The spawning agent:
   empty or failed. A branch that returned nothing is a finding, not a silent
   gap.
 
-When fan-out is declined, say so in one line and continue sequentially. Do not
+When independent parts still run one after another, say why in one line. Do not
 ask the user to adjudicate a judgement that belongs to the acting agent.
 
 For an established role without an explicit compact interface, use only the

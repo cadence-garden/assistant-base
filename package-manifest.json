@@ -731,7 +731,7 @@
     {
       "path": "docs/process/assistant-execution.md",
       "owner": "@cadence-garden/assistant-base",
-      "sha256": "8692619cec72371481330f9d1cbb58ec1f017f5ee32f8018318f463957069d17"
+      "sha256": "69b1470bfede2c80168de87475b3d6f14b1ced22dc76e2efc3fa588e4bedbd7e"
     },
     {
       "path": "docs/process/comment-voice.md",
@@ -946,12 +946,12 @@
     {
       "path": "instructions/laws.md",
       "owner": "@cadence-garden/assistant-base",
-      "sha256": "e112a8c9548bdc668cdc14ca036bace69731f910a7ab7eb1b5ce36f41dea5397"
+      "sha256": "b913e44f2e1a4178209ca84c25481eb21fab30083213f8682d1f1e790f7b7729"
     },
     {
       "path": "instructions/parallel-agents.md",
       "owner": "@cadence-garden/assistant-base",
-      "sha256": "7513e85482b800625f4982d97db509334c1da0edd61cc5d58be275eb499f3a39"
+      "sha256": "45830f08427feed13d62ff7ccaf68a1b1d20336018842d65d4c56f2203877c22"
     },
     {
       "path": "instructions/project-storage.md",
