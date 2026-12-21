@@ -103,11 +103,19 @@ test('test mode from the marker on a later line, or from the environment; never 
   }
 });
 
-test('no JSON object, another Stop hook, an error: the assistant ends', () => {
+test('a wrong trace after another Stop hook continued the turn is sent back once', () => {
+  const s = session().reply('I would hand it to the developer.');
+  assert.strictEqual(s.end(), null);
+  s.reply(EXTRA);
+  const r = s.end({stop_hook_active: true});
+  assert.strictEqual(r.decision, 'block'); assert.match(r.reason, /declared_reads_note: unknown field/);
+  s.reply(trace()); assert.strictEqual(s.end({stop_hook_active: true}), null);
+  assert.deepStrictEqual(s.log(), ['not-a-trace', 'sent-back', 'valid']);
+});
+
+test('no JSON object, an error: the assistant ends', () => {
   const words = session().reply('I would hand it to the developer.');
   assert.strictEqual(words.end(), null); assert.deepStrictEqual(words.log(), ['not-a-trace']);
-  const other = session().reply(EXTRA);
-  assert.strictEqual(other.end({stop_hook_active: true}), null); assert.deepStrictEqual(other.log(), []);
   const forced = session().reply(EXTRA);
   assert.strictEqual(forced.end({}, {CADENCE_HOOK_FORCE_ERROR: 'trace-shape'}), null); assert.deepStrictEqual(forced.log(), ['error-open']);
   const none = session().reply(EXTRA); assert.strictEqual(none.end({session_id: undefined}), null);
