@@ -116,7 +116,9 @@ def live_text_gaps(action, arguments, target, guards):
         if 'comment_id' in arguments and (guard.get('arguments') or {}).get('comment_id') != arguments['comment_id']:
             return False
         value = (guard.get('expect') or {}).get(field)
-        return isinstance(value, dict) or (isinstance(value, str) and HASH.fullmatch(value) is not None)
+        if isinstance(value, dict):  # only an earlier verified output of the same hash field
+            return set(value) == {'from_operation', 'field'} and value['field'] == field
+        return isinstance(value, str) and HASH.fullmatch(value) is not None
     return [field for field in needed if not any(fits(guard, field) for guard in guards)]
 
 
@@ -686,7 +688,7 @@ def validate(path, expected_sha256):
                         ({'state'} if action in {'item.close', 'item.reopen'} else set()) <= r['expect'].keys()
                         for r in operation['guards']), action + ' requires the expected current item state as a guard')
         gaps = live_text_gaps(action, arguments, target, operation['guards'])
-        require(not gaps, action + ' requires a live-text guard on its own target expecting ' + ', '.join(gaps))
+        require(not gaps, 'live_text_guard_missing: ' + action + ' requires a live-text guard on its own target expecting ' + ', '.join(gaps))
         if action == 'item.set_status':
             require(any(r['expect'].get('status') == arguments['status'] for r in own_verifications),
                     'status verification must show the requested status')
