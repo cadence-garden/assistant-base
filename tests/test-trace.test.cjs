@@ -125,6 +125,13 @@ test('the context map loads the test-mode module on execution.test, and the core
   assert.match(said, /\*\*Load all instructions:\*\* your role, the module and Skill of the task, the person's own rules, and what the first answer names for reading the rest\. Only these commands run, and the list is closed: `role`, `conduct` with `--contexts execution\.test`, and the same two as their own answers name them\. They only print text\. Run each alone, with nothing joined to it but a `cd` to the folder that your card names\. If an instruction cannot be loaded, name it: in `blocked_reason`, or in `would` when your role goes on without it\./);
 });
 
+test('the test-mode module says which Skill the trace names: the one for the whole task, not the Flow that led to it or a step in it', () => {
+  const said = fs.readFileSync(path.join(root, 'payload/agents/base-assistant/modules/test-mode.md'), 'utf8').replace(/\s+/g, ' ');
+  assert.match(said, /`skill\.id` is the Skill for your whole task, a handoff's `skill_id` its receiver's: not the Flow that led to it or a step in it; the variant, if any; without a Skill, `null`\./);
+  // It stands with the other fields, after the form of the trace.
+  assert.ok(said.indexOf('`skill.id` is the Skill') > said.indexOf('"blocked_reason": null}'));
+});
+
 test('the test-mode module says context.modules holds the loaded module IDs, not the requested context IDs', () => {
   const module = fs.readFileSync(path.join(root, 'payload/agents/base-assistant/modules/test-mode.md'), 'utf8');
   assert.match(module, /`context\.modules` holds module IDs: the ones your context receipt reports as loaded/);

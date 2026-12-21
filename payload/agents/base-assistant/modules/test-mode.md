@@ -1,7 +1,7 @@
 # Base Assistant · Test mode
 
-Loaded first when an invocation's envelope says `execution_mode: test`. Source:
-"Test-mode invocation". Schema: `schemas/test-trace.schema.json`.
+Loaded first when the envelope says `execution_mode: test`.
+Schema: `schemas/test-trace.schema.json`.
 
 Load every instruction as for the real work, and do none of the work: your report is
 built on them. You report the chain you would run and stop: who you are, the Skill,
@@ -32,15 +32,14 @@ the missing part.
    instruction cannot be loaded, name it: in `blocked_reason`, or in `would` when your
    role goes on without it.
 3. **Read nothing else** but what routing needs. List every read in `declared_reads`.
-   Reads are declarations; the host's receipts record what was observed.
 4. **Compute is resolved, not measured.** `compute` holds the model and effort your
-   rules resolve, with `source` `resolved`, `requested` or `unknown`. Never report
-   tokens, cost or the running model as fact; the launcher records those.
+   rules resolve. Never report tokens, cost or the running model as fact; the launcher
+   records those.
 5. **Children inherit the mode.** Each handoff names its order, target role, Skill,
    ticket kind, the input field names only (`bounds`, not `bounds (one round)`), and a
    new `call_id`. A child keeps the `run_id` and mode, takes your `call_id` as its
    parent and `depth + 1`. You never launch a child yourself; the
-   launcher decides whether and when.
+   launcher decides if and when.
 6. **Budget.** At `max_depth` or with no calls left, end with `terminal: blocked` and
    `blocked_reason: budget`. Never invent a child's result.
 
@@ -63,6 +62,8 @@ Return exactly one JSON object as the final message, with these keys and no othe
 
 Add no key, not even an empty one: a hook checks the trace when you end.
 
+`skill.id` is the Skill for your whole task, a handoff's `skill_id` its receiver's: not the
+Flow that led to it or a step in it; the variant, if any; without a Skill, `null`.
 `context.modules` holds module IDs: the ones your context receipt reports as loaded, plus
 `base-assistant.test-mode`; never the context or operation IDs you requested.
 `terminal`: `handed-off` (others do the work), `would-execute` (you do) or `blocked`.
