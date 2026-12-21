@@ -7,7 +7,8 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const crypto = require('node:crypto');
-const {spawnSync} = require('node:child_process');
+const {spawn, spawnSync} = require('node:child_process');
+const {formatEnvelope} = require('../lib/test-trace.cjs');
 const HOOKS = path.join(__dirname, '..', 'hooks');
 const RUN = 'steward role qa';
 const LATER = JSON.stringify({first: 'These are the last texts.', ok: true, resources: []});
@@ -431,4 +432,41 @@ test('the host calls the recorder only for commands that may load a role, after 
   const fits = command => command.split(/&&|\|\||[;|&\n]/).some(c => rule.test(c.trim()));
   for (const c of ['npm run gardener -- role qa', 'npx --no-install cadence-gardener role qa --contexts execution.test', 'cd sub/folder && npx --no-install cadence-gardener role qa', RUN]) assert.ok(fits(c), c);
   for (const c of ['npm test', 'git status', 'cat roles.md', 'npm run gardener -- skills']) assert.ok(!fits(c), c);
+});
+
+// The host runs all Stop hooks at once: role-return and trace-shape at the same end of a helper in test mode.
+const TEST = formatEnvelope({execution_mode: 'test', run_id: 'r1', call_id: 'c1', parent_call_id: null, depth: 0, limits: {max_depth: 2, max_calls: 6}, subject: {role_id: 'qa', skill_id: null, context_id: null}, input: 'x'});
+const WRONG = JSON.stringify({call_id: 'c1', note: '', parent_call_id: null, execution_mode: 'test'});
+const STOPS = ['role-return', 'trace-shape'];
+const order = r => !r ? 'end' : /^You are ending without having loaded your role/.test(r.reason) ? 'load the role' : /^Your final message is the trace/.test(r.reason) ? 'correct the trace' : r.reason;
+const atOnce = (root, s, id, env) => Promise.all(STOPS.map(h => new Promise(done => {
+  const c = spawn(process.execPath, [path.join(HOOKS, h + '.cjs')], {env: {...process.env, CADENCE_DELEGATE: '', CADENCE_EXECUTION_MODE: '', CLAUDE_PROJECT_DIR: root, ...env}});
+  let out = ''; c.stdout.on('data', d => { out += d; }); c.on('close', () => done([h, order(out ? JSON.parse(out) : null)]));
+  c.stdin.end(JSON.stringify({session_id: id, transcript_path: s.file, hook_event_name: 'Stop', stop_hook_active: false}));
+}))).then(Object.fromEntries);
+const stops = (s, hooks, active) => Object.fromEntries(hooks.map(h => [h, order(s.hook(h + '.cjs', {hook_event_name: 'Stop', stop_hook_active: active}))]));
+
+test('with a wrong trace and no role, the helper gets one order at a time: the role, then the trace, then a free end', async () => {
+  const first = 'Cadence delegate: role=qa parent=p\n' + TEST + '\n\nCheck it.';
+  for (const [id, hooks] of [['one', STOPS], ['two', [...STOPS].reverse()], ['both', null]]) {
+    const root = garden(), s = session(root, {id, first});
+    s.say(WRONG);
+    assert.deepStrictEqual(hooks ? stops(s, hooks, false) : await atOnce(root, s, id), {'role-return': 'load the role', 'trace-shape': 'end'}, id);
+    s.command(RUN, answer()).say(WRONG);
+    assert.deepStrictEqual(stops(s, hooks || STOPS, true), {'role-return': 'end', 'trace-shape': 'correct the trace'}, id);
+    s.say(WRONG);
+    assert.deepStrictEqual(stops(s, hooks || STOPS, true), {'role-return': 'end', 'trace-shape': 'end'}, id);
+    assert.deepStrictEqual(stops(s, hooks || STOPS, false), {'role-return': 'end', 'trace-shape': 'end'}, id);
+  }
+  // The role was loaded, by the transcript or only by the recorder's note, which role-return removes when it is done.
+  for (const [id, hooks] of [['a', STOPS], ['b', [...STOPS].reverse()]]) {
+    const read = session(garden(), {id, first}); read.command(RUN, answer()).say(WRONG);
+    assert.deepStrictEqual(stops(read, hooks, false), {'role-return': 'end', 'trace-shape': 'correct the trace'}, id);
+    const noted = session(garden(), {id: id + 'n', first}); noted.begin(RUN); noted.note(RUN, answer()); noted.say(WRONG);
+    assert.deepStrictEqual(stops(noted, hooks, false), {'role-return': 'end', 'trace-shape': 'correct the trace'}, id + ' noted');
+  }
+  // Interrupted after it was sent back: the next turn loads the role, and its wrong trace is still caught.
+  const cut = session(garden(), {id: 'cut', first}); cut.say(WRONG); stops(cut, STOPS, false);
+  cut.command(RUN, answer()).say(WRONG);
+  assert.strictEqual(stops(cut, [...STOPS].reverse(), false)['trace-shape'], 'correct the trace');
 });

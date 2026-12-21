@@ -340,9 +340,9 @@ test('guard: checks in limited time; a command too large to check is denied, not
     const t = performance.now();
     const d = guard.decide(input, {}, ROOT);
     assert.strictEqual(d.decision, 'deny');
-    assert.match(d.message, /Split it into smaller commands/);
+    assert.match(d.message, /split it into smaller/i);
     assert.doesNotMatch(d.message, /ask the person|propose/);
-    assert.ok(performance.now() - t < 7000, 'well below the ten seconds after which the host stops a hook');
+    assert.ok(performance.now() - t < 10000, 'below the 10 seconds after which the host stops a hook of an older set-up');
   }
   assert.strictEqual(guard.decide(bash('node writer.cjs'), {}, ROOT, new Date(), {limit: 0}).reason, 'the check ran out of time');
   assert.strictEqual(decision(bash('for i in ' + Array.from({length: 60}, (_, i) => i).join(' ') + '; do node ' + RUN + '/plain/ok.cjs $i; done')), 'pass', 'an ordinary loop is checked in full');
@@ -431,6 +431,61 @@ test('guard: a copy into a folder counts by what it puts there', () => {
   assert.strictEqual(decision(bash("cd .cadence/hooks && python -c \"print(open('events.jsonl', 'rb').read())\"")), 'pass', 'reading there is no write');
   assert.strictEqual(decision(bash('for r in ' + twenty('r') + '; do cp -r ' + kit + '/$r-a/agents/$r/. "docs/$r/"; done')), 'pass', 'a loop that copies folder by folder');
   for (const input of [bash('cp ' + kit + '/notes.md .claude/'), bash('cp -r ' + kit + '/plain .claude/'), bash('cp -r ' + kit + '/plain/ .'), bash('cp .claude/settings.json ' + kit + '/'), bash('cp settings.json docs/')]) assert.strictEqual(decision(input), 'pass', input.tool_input.command);
+});
+// A computer under load: every reading of the clock after the first is `lost` ms later.
+const stalled = (lost, fn) => {
+  const real = performance.now; let first = true;
+  performance.now = () => first ? (first = false, 0) : lost;
+  try { return fn(); } finally { performance.now = real; }
+};
+const COPIES = 'for r in ' + twenty('r') + '; do cp -r /kit/$r-a/agents/$r/. "docs/$r/"; done';
+test('guard: a check that the computer slows down answers by the command, not by the clock', () => {
+  assert.strictEqual(decision(bash(COPIES)), 'pass');
+  assert.strictEqual(stalled(4500, () => decision(bash(COPIES))), 'pass', '4.5 seconds lost to load change nothing');
+  assert.strictEqual(stalled(4500, () => decision(bash('cp /kit/settings.json .claude/'))), 'deny');
+  // Past the backstop below the host's limit the check is denied, and says that the computer was slow.
+  const late = stalled(8100, () => guard.decide(bash(COPIES), {}, ROOT));
+  assert.deepStrictEqual([late.decision, late.reason], ['deny', 'the check ran out of time']);
+  assert.match(late.message, /under heavy load/);
+});
+test('guard: the time limit counts from the start of the process and ends before 10 seconds, the oldest limit of the host', () => {
+  // The real hook, in a process whose clock says that starting took this long.
+  const slow = ms => { const f = path.join(OTHER, 'slow-' + ms + '.cjs'); fs.writeFileSync(f, 'const real = performance.now.bind(performance); performance.now = () => real() + ' + ms + ';'); return f; };
+  const hook = ms => { const r = spawnSync(process.execPath, ['--require', slow(ms), path.join(__dirname, '..', 'hooks', 'config-guard.cjs')], {input: JSON.stringify({session_id: 'S', ...bash(COPIES)}), encoding: 'utf8', env: {...process.env, CLAUDE_PROJECT_DIR: ROOT}}); return r.stdout ? JSON.parse(r.stdout).hookSpecificOutput : null; };
+  assert.strictEqual(hook(0), null);
+  for (const ms of [8000, 9000]) { const d = hook(ms); assert.strictEqual(d && d.permissionDecision, 'deny', ms + ' ms'); assert.match(d.permissionDecisionReason, /before the time a hook has/); }
+});
+test('guard: a command with the character the guard marks places with is denied, wherever it comes from', () => {
+  const M = '\u0001', script = path.join(ROOT, 'marked.sh'); fs.writeFileSync(script, 'b=docs; cp /kit/$b/x "$b/' + M + '0' + M + '"\n');
+  const env = 'GUARD_TEST_MARK'; process.env[env] = M + '7' + M;
+  try {
+    for (const input of [bash('cp /kit/x "docs/' + M + '3' + M + '"'), bash('b=' + M + '9' + M + '; cp /kit/$b "$b/$b"'), bash('echo ' + M), bash('sh marked.sh'), bash('cp /kit/x "docs/$' + env + '"'), bash('b=docs; cp /kit/$b "$b/$' + env + '"'),
+      ps('Copy-Item C:/kit/x "docs/' + M + '3' + M + '"'), ps('$b="' + M + '9' + M + '"; Copy-Item C:/kit/x "docs/$b"'), ps('Copy-Item C:/kit/x "docs/$env:' + env + '"')]) {
+      const d = guard.decide(input, {}, ROOT), c = JSON.stringify(input.tool_input.command);
+      assert.deepStrictEqual([d.decision, d.reason], ['deny', 'the command holds the character U+0001'], c);
+      assert.match(d.message, /Write the command without that character/);
+    }
+  } finally { delete process.env[env]; fs.rmSync(script); }
+});
+test('guard: a command over the step budget is denied, however fast the computer is', () => {
+  const deep = 'for a in ' + twenty('a') + '; do for b in ' + twenty('b') + '; do for c in ' + twenty('c') + '; do ' + Array.from({length: 8}, (_, i) => 'cp -r /kit/$a/$b/$c/. "docs' + i + '/$a/$b/$c/"').join('; ') + '; done; done; done';
+  for (const c of [HUGE, deep]) {
+    const d = guard.decide(bash(c), {}, ROOT, new Date(), {steps: 500, time: () => 0});
+    assert.deepStrictEqual([d.decision, d.reason], ['deny', 'the command makes too many combinations to check'], c.slice(0, 60));
+    assert.match(d.message, /Split it into smaller commands/);
+  }
+});
+test('guard: a variable named twice in one command has one value there', () => {
+  // The check reads the clock once in each step.
+  const real = performance.now; let steps = 0;
+  performance.now = () => (steps++, 0);
+  try { assert.strictEqual(decision(bash(COPIES)), 'pass'); } finally { performance.now = real; }
+  assert.ok(steps > 20 && steps < 200, steps + ' steps for twenty copies');
+  // A place that comes in with another variable's value holds what was true when that was assigned.
+  for (const c of ['b=.claude; a=$b; b=settings.json; cp /kit/x $a/$b', 'p=docs; for b in .claude settings.json; do cp /kit/x "$p/$b"; p=$b; done', 'b=settings.json; t=/kit/$b; b=.claude; cp $t $b/', 'b=.claude; a=${b}; b=settings.json; echo "{}" > ${a}/${b}', 'b=.claude; a=$b; b=settings.json; tee $a/$b < /kit/x']) assert.strictEqual(decision(bash(c)), 'deny', c);
+  for (const c of ['$b=".claude"; $a=$b; $b="settings.json"; Copy-Item C:/kit/x "$a/$b"', '$b=".claude"; $a="$b"; $b="settings.json"; Set-Content -Path "$a/$b" -Value 1']) assert.strictEqual(decision(ps(c)), 'deny', c);
+  // Each value still counts, in every place it is used, and two variables still combine.
+  for (const c of ['for d in docs .claude; do cp /kit/$d/settings.json "$d/settings.json"; done', 'for d in docs .claude; do cp "/kit/$d/$d.json" "$d/settings.json"; done', 'A=.claude; for n in notes settings; do cp /kit/$n.json "$A/$n.json"; done', 'for d in docs .claude; do for n in notes settings; do cp /kit/$d/$n/$n.json "${d}/$n.json"; done; done']) assert.strictEqual(decision(bash(c)), 'deny', c);
 });
 test('guard: the same file under another name, a link or another program', () => {
   for (const [to, link] of [['.claude', 'l-claude'], ['.cadence/hooks', 'l-hooks']]) fs.symlinkSync(path.join(ROOT, to), path.join(ROOT, link), 'junction');

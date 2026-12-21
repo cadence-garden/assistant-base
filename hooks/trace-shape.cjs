@@ -9,9 +9,12 @@
 // - Only a final message that holds one JSON object is checked: the whole message, its one fenced block, or
 //   the text from its first `{` to its last `}`. Anything else ends as before: the caller judges it.
 // - Once for each session; after that the assistant ends with what it gives. Every doubt lets it end.
+// - One order at a time: where role-return sends the assistant back at this same end to load its role, this
+//   hook says nothing and does not count that end. It checks the trace at the next one.
 const fs = require('node:fs');
 const path = require('node:path');
-const {run, log, firstPrompt, statePath} = require('./hook-lib.cjs');
+const {run, log, config, delegateOf, projectRoot, firstPrompt, statePath} = require('./hook-lib.cjs');
+const roleReturn = require('./role-return.cjs');
 const {MARKER, readEnvelope, traceProblems} = require('../lib/test-trace.cjs');
 const HOOK = 'trace-shape';
 const SHOWN = 12; // problems named in the message; the rest are counted
@@ -61,6 +64,26 @@ function hint(problem, named = new Set()) {
 }
 const message = problems => `Your final message is the trace of the test mode, and it does not have its form: ${problems.slice(0, SHOWN).map((p, i, all, named = all.named || (all.named = new Set())) => hint(p, named)).join('; ')}${problems.length > SHOWN ? `; and ${problems.length - SHOWN} more` : ''}. Give the trace again now, as your whole final message: one JSON object with exactly the keys that the test-mode module names, none added, not even an empty one or a note, and nothing else. Do not run or repeat anything else. You are not sent back a second time.`;
 
+// The record of role-return, which may be written by that hook at this moment.
+function roleRecord(session) {
+  for (let left = 5; ; left--) {
+    try { return roleReturn.readRecord(session); } catch (e) { if (!left) throw e; Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20); }
+  }
+}
+// Whether role-return sends the assistant back at this end. The host runs both hooks at once, so its
+// decision may be written already or not yet: it is asked what it decides without it. A turn that a hook
+// continued is never sent back by it. Asking writes nothing; an error there lets the assistant end.
+function roleFirst(input) {
+  if (input.stop_hook_active) return false;
+  try {
+    const d = delegateOf(input), open = r => !r || !r.settled || r.settled === 'sent-back';
+    const record = d && roleRecord(input.session_id);
+    if (!record || !open(record)) return false;
+    const r = roleReturn.decide(input, d, config(), {...record, settled: undefined}, projectRoot());
+    return Boolean(r && r.text) && open(roleRecord(input.session_id)); // it removes its notes once it has decided for good
+  } catch { return false; }
+}
+
 // {decision, reason, text?}: what happens at this end of a turn; null when there is nothing to do.
 function decide(input, env = process.env) {
   if (!input.session_id) return null;
@@ -73,6 +96,7 @@ function decide(input, env = process.env) {
   const problems = traceProblems(trace, mode.envelope);
   if (!problems.length) return {decision: 'valid', reason: sent ? 'after it was sent back' : 'the trace has the form of the test mode'};
   if (sent) return {decision: 'still-wrong', reason: problems.slice(0, SHOWN).join('; ')};
+  if (roleFirst(input)) return {decision: 'role-first', reason: 'role-return sends it back at this end; the trace is checked at the next one'};
   return {decision: 'sent-back', reason: problems.slice(0, SHOWN).join('; '), text: message(problems)};
 }
 
