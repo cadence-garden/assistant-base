@@ -164,6 +164,7 @@ test('what is not certainly a damaged trace ends as before', () => {
     'a trace inside other JSON': '{"expected": ' + TEXT + ', "result": ', 'a list of traces': '[' + TEXT + ',' + TEXT + ']',
     'two traces, one damaged': fence(TEXT) + '\n' + fence(MISSING), 'the keys in words': 'The trace has "call_id": and "execution_mode": and "identity": and "terminal": in it {',
     'cut off before its second part': TEXT.slice(0, TEXT.indexOf('"skill"')),
+    'a quoted trace of another call': 'The helper returned this, it is broken:\n' + fence(JSON.stringify(trace({call_id: 'c2', parent_call_id: 'c1'})).slice(0, -1)) + '\nI would ask again.',
     'a whole trace and a word in braces': TEXT + '\nI used {this}.',
   };
   for (const [name, text] of Object.entries(ends)) {

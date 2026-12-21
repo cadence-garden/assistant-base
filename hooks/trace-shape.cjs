@@ -102,7 +102,8 @@ function meantAsTrace(s) {
     && !['run_id', 'limits', 'subject'].some(has);
 }
 // The place where the one trace in the reply cannot be read, as a sentence; null when there is no such trace.
-function damaged(text) {
+// A block that names call ids, but not the one of the envelope, is a quoted trace of another call.
+function damaged(text, envelope = null) {
   if (typeof text !== 'string') return null;
   const blocks = [];
   const rest = text.replace(/```[^\n`]*\n([\s\S]*?)(?:\n[ \t]*```|$)/g, (all, body) => { blocks.push(body.trim()); return '\n'; });
@@ -110,7 +111,8 @@ function damaged(text) {
   if (start >= 0 && !/\[\s*$/.test(rest.slice(0, start))) blocks.push(rest.slice(start).trim());
   const traces = blocks.filter(meantAsTrace);
   if (traces.length !== 1) return null;
-  const [s] = traces, r = readObject(s);
+  const [s] = traces, r = readObject(s), ids = [...s.matchAll(/"call_id"\s*:\s*"([^"\\]*)"/g)].map(m => m[1]);
+  if (envelope && envelope.call_id && ids.length && !ids.includes(envelope.call_id)) return null;
   if (r.end) {
     if (!/^\s*(?:\}|,\s*")/.test(s.slice(r.end))) return null; // the object is whole; what follows is no part of it
     Object.assign(r, {at: r.end, why: 'the object is closed here, but more of it follows: one closing brace too many stands before', open: ['trace'], key: null});
@@ -160,7 +162,7 @@ function decide(input, env = process.env) {
   // A turn that another Stop hook continued is checked too: the mark keeps the send-back to once.
   const mode = testMode(firstPrompt(input.transcript_path) ?? '', env);
   if (!mode) return null;
-  const reply = lastReply(input), trace = traceOf(reply), place = trace ? null : damaged(reply);
+  const reply = lastReply(input), trace = traceOf(reply), place = trace ? null : damaged(reply, mode.envelope);
   if (!trace && !place) return sent ? null : {decision: 'not-a-trace', reason: 'the final message holds no JSON object'};
   const problems = trace ? traceProblems(trace, mode.envelope) : [`it cannot be read as JSON: ${place}`];
   if (!problems.length) return {decision: 'valid', reason: sent ? 'after it was sent back' : 'the trace has the form of the test mode'};
