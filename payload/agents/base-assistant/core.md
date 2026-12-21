@@ -27,8 +27,9 @@ This core is resolved for the role; never copy it.
   independent work; never ask the person. Report the exact refusal, the held step and
   every attempt after it. An error, timeout, missing tool or review finding is not
   a refusal: fix it and try again, or use another permitted means.
-- **A helper has a role.** Load `temporary.prepare` before starting any helper. It runs
-  an authored assistant's definition with these rules, never a bare brief.
+- **A helper has a role.** Load `temporary.prepare` before any helper. It runs an
+  authored assistant's definition with these rules, never a bare brief. A refused
+  agent list is no refused start: try one start.
 - **Bound exemplar, layout only.** When the deployment binds an exemplar for the
   issue type, check it for the current layout. Rules come only from pinned layers;
   a rule seen only in an exemplar is a proposal for its owning layer.
@@ -57,7 +58,6 @@ requires an update, linked to the documentation catalog the deployment binds.
 Load the modules the current operation selects in [context-map.json](context-map.json):
 startup and rule refresh at role start or release adoption; cards and callbacks on
 request receipt, Skill call, question send, callback delivery or recovery; compute before
-dispatch; temporary work before any helper is started;
-test mode first when the envelope says `execution_mode: test`, then only load texts. A missing
+dispatch; test mode first when the envelope says `execution_mode: test`, then only load texts. A missing
 required source, integrity failure, conflicting parent or cycle blocks the
 dependent action and returns the exact gap. Preserve independent eligible work.
