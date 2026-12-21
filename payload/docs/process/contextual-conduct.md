@@ -22,7 +22,10 @@ English keyword heuristic chooses authority or bypasses a requirement. Unknown
 IDs fail. Transitive `requires` load before their dependants. No loaded-set cache
 is kept: resolve again after a source change, continuation or context loss. The
 response's `contextProfile` includes `id`, `version`, `revision`, `catalog`,
-`selected`, requested `contexts` and `legacyOwners`. This is resolution evidence,
+`selected`, requested `contexts` and `legacyOwners`. A role that only named roles may
+call declares them in its catalog entry (`"callers": ["publisher"]`); `catalog` then
+repeats `callers` on each of that role's modules. It is a declaration for the reader,
+not an access check. This is resolution evidence,
 not a receipt proving a host read or obeyed those resources.
 
 ## Package declaration and composition
@@ -63,10 +66,12 @@ compact interface. This does not relax fresh bounded dispatch or failure gates.
 ## Consumer precedence and required context
 
 Existing `AGENTS.md`, `.cadence/shared-conduct.md`, mirrored additions and confirmed
-unscoped `projectAdditions` remain last, including mirrors of legacy baseline files
-that contextual loading deferred. This conservative behavior prevents a migration
-from silently dropping local constraints. Consumers seeking further reduction
-must explicitly classify their own additions; no historical document is rewritten.
+unscoped `projectAdditions` remain last, including mirrors of legacy baseline files that
+contextual loading deferred. This conservative behavior prevents a migration from
+silently dropping local constraints. Last means above every package text and below the
+garden's laws, as they stand in this garden with any change its owner made knowingly.
+Consumers seeking further reduction must explicitly classify their own additions; no
+historical document is rewritten.
 
 An addition may contain `path`, `capabilityId`, `roleId`, `flowId`, `contexts` and
 `required`. Identity filters combine with AND; a nonempty `contexts` list matches

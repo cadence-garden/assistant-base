@@ -156,3 +156,109 @@ test('hook set manifest names existing scripts; no upward references', () => {
   for (const h of set.hooks) assert.ok(fs.existsSync(path.join(__dirname, '..', h.script)), h.script);
   for (const f of fs.readdirSync(HOOKS)) assert.doesNotMatch(fs.readFileSync(path.join(HOOKS, f), 'utf8'), /gardener|scrum/i, f);
 });
+
+test('rules card: the command that loads the role is its second line; a cut is logged', () => {
+  const op = lib.markerOf('Cadence delegate: role=qa parent=steward operation=review.start\nwork');
+  assert.deepStrictEqual(op, {role: 'qa', parent: 'steward', operation: 'review.start'});
+  const at = (d, rulesCard) => rules.decide({hook_event_name: 'UserPromptSubmit'}, d, {rulesCard});
+  const second = (d, rc = {roleCommand: 'npm run steward -- role {role}'}) => at(d, rc).text.split('\n')[1];
+  assert.match(second(op), /^- Before your first action run: npm run steward -- role qa --operation review\.start \(/);
+  assert.match(second({role: 'qa', parent: 'p'}), /run: npm run steward -- role qa \(/);
+  // Ids come from message text: anything but a plain id never gets into the command.
+  for (const role of ['qa;whoami', '$(x)', '--help', 'QA', '../x']) assert.match(second({role, parent: 'p'}), /^- Talk only to/, role);
+  for (const operation of ['a;b', '--yes', '`x`']) assert.match(second({role: 'qa', parent: 'p', operation}), /role qa \(/, operation);
+  for (const roleCommand of [undefined, '', 5]) assert.strictEqual(at(op, {roleCommand}).text, at({role: 'qa', parent: 'steward'}, {}).text, 'no command, the same card as before');
+  // The command takes no line from the garden: three garden lines fit with it and without it.
+  const full = {roleCommand: 'run {role}', lines: ['a', 'b', 'c', 'd']};
+  for (const roleCommand of ['run {role}', false]) {
+    const three = at(op, {roleCommand, writeChannel: 'the Writer', commitIdentity: 'X', lines: ['the last line']});
+    assert.strictEqual(three.cut, undefined); assert.match(three.text, /\n- the last line$/);
+    assert.strictEqual(three.text.split('Read the handoff and its sources').length, 2, 'the generic rule stays, once');
+  }
+  // What is over is cut, and said.
+  assert.deepStrictEqual([at(op, full).cut, at(op, full).text.split('\n').length], [1, rules.MAX_LINES]);
+  const project = fs.mkdtempSync(path.join(os.tmpdir(), 'role-command-')), hooks = path.join(project, '.cadence', 'hooks');
+  fs.mkdirSync(hooks, {recursive: true}); fs.writeFileSync(path.join(hooks, 'config.json'), JSON.stringify({rulesCard: full}));
+  const say = prompt => spawnSync(process.execPath, [path.join(__dirname, '..', 'hooks', 'rules-card.cjs')], {input: JSON.stringify({session_id: 'S', hook_event_name: 'UserPromptSubmit', prompt}), encoding: 'utf8', env: {...process.env, CLAUDE_PROJECT_DIR: project}}).stdout;
+  say('Cadence delegate: role=qa parent=steward operation=review.start\nwork');
+  assert.match(say('a later message'), /run qa --operation review\.start/, 'kept for the session');
+  assert.deepStrictEqual(fs.readFileSync(path.join(hooks, 'events.jsonl'), 'utf8').trim().split('\n').map(l => JSON.parse(l).linesCut), [1, 1]);
+});
+
+test('rules card: the layer registers the role command under its own key; the garden has the last word', () => {
+  const second = cfg => rules.decide({hook_event_name: 'UserPromptSubmit'}, {role: 'qa', parent: 'p'}, cfg).text.split('\n')[1];
+  const roleCommand = {command: 'steward role {role}', layer: 'steward'};
+  assert.match(second({roleCommand}), /run: steward role qa \(/);
+  assert.match(second({roleCommand, rulesCard: {lines: ['x']}}), /run: steward role qa \(/, 'own lines do not hide it');
+  assert.match(second({roleCommand, rulesCard: {roleCommand: 'mine {role}'}}), /run: mine qa \(/);
+  for (const cfg of [{roleCommand, rulesCard: {roleCommand: false}}, {roleCommand: 'text'}, {roleCommand: null}, {roleCommand: {}}, {}]) assert.match(second(cfg), /^- Talk only to/, JSON.stringify(cfg));
+});
+
+test('identity block: a delegate runs the command of its task, not the startup command', () => {
+  assert.match(anchor.block({name: 'Steward', startup: 'npm run steward -- start'}), /run npm run steward -- start[^\n]*A session that opens with that line runs the command its task or its rules card names instead, not this one\./);
+});
+
+test('rules card: only an installed role gets the command; a writer folder is told where to run it', () => {
+  const second = (role, cfg, where) => rules.decide({hook_event_name: 'UserPromptSubmit'}, {role, parent: 'p'}, cfg, where).text.split('\n')[1];
+  const made = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'role-from-')), 'installed.json'); fs.writeFileSync(made, 'one');
+  const sha = text => require('node:crypto').createHash('sha256').update(text).digest('hex');
+  const roleCommand = {command: 'steward role {role}', roles: ['qa'], rolesFrom: {[made]: sha('one')}, layer: 'steward'};
+  for (const rolesFrom of [undefined, {}, 'x', {[made]: sha('two')}, {[made]: sha('one'), [made + '.gone']: sha('')}]) assert.match(second('helper-1', {roleCommand: {...roleCommand, rolesFrom}}), /role helper-1 \(/, 'a list that is not known to be right hides nothing');
+  assert.match(second('qa', {roleCommand}), /run: steward role qa \(/);
+  assert.strictEqual(rules.decide({hook_event_name: 'UserPromptSubmit'}, {role: 'helper-1', parent: 'p'}, {roleCommand}).text, rules.decide({hook_event_name: 'UserPromptSubmit'}, {role: 'helper-1', parent: 'p'}, {}).text, 'the card without a command');
+  assert.match(second('helper-1', {roleCommand: {command: 'steward role {role}'}}), /role helper-1 \(/, 'no list: the command decides');
+  assert.match(second('helper-1', {roleCommand, rulesCard: {roleCommand: 'mine {role}'}}), /run: mine helper-1 \(/, 'the list is not about the own command');
+  const garden = fs.mkdtempSync(path.join(os.tmpdir(), 'role-where-')), folder = path.join(garden, 'w', 'writer'), hooks = path.join(garden, '.cadence', 'hooks');
+  fs.mkdirSync(folder, {recursive: true}); fs.mkdirSync(hooks, {recursive: true}); fs.writeFileSync(path.join(hooks, 'config.json'), JSON.stringify({roleCommand}));
+  const card = (start, ...args) => JSON.parse(spawnSync(process.execPath, [path.join(__dirname, '..', 'hooks', 'rules-card.cjs'), ...args], {input: JSON.stringify({session_id: 'S', hook_event_name: 'UserPromptSubmit', prompt: 'Cadence delegate: role=qa parent=p\nwork'}), encoding: 'utf8', env: {...process.env, CLAUDE_PROJECT_DIR: start}}).stdout).hookSpecificOutput.additionalContext.split('\n')[1];
+  assert.match(card(garden), /^- Before your first action run: steward role qa \(/);
+  assert.ok(card(folder, '--garden', '../..').startsWith('- Before your first action run in ' + garden.split(path.sep).join('/') + ': steward role qa ('));
+});
+
+test('rules card: the line with the role command also asks for every command its answer names', () => {
+  const line = rules.decide({hook_event_name: 'UserPromptSubmit'}, {role: 'qa', parent: 'p'}, {roleCommand: {command: 'steward role {role}'}}).text.split('\n')[1];
+  assert.match(line, /^- Before your first action run: steward role qa \(in test mode too: it only prints text and changes nothing; and then every command its answer tells you to run; if it does not know this role, your brief is enough\)\./);
+});
+
+test('rules card: a custom assistant of the garden is told to read its own file; nobody else is', () => {
+  const garden = fs.mkdtempSync(path.join(os.tmpdir(), 'custom-role-')), folder = path.join(garden, 'w', 'writer'), hooks = path.join(garden, '.cadence', 'hooks'), file = '.cadence/custom/agents/cook/core.md';
+  const made = path.join(garden, 'installed.json'); fs.writeFileSync(made, 'one');
+  for (const role of ['cook', 'qa']) { fs.mkdirSync(path.join(garden, '.cadence/custom/agents', role), {recursive: true}); fs.writeFileSync(path.join(garden, '.cadence/custom/agents', role, 'core.md'), '# ' + role); }
+  fs.mkdirSync(path.join(garden, '.cadence/custom/agents/empty/core.md'), {recursive: true}); fs.writeFileSync(path.join(garden, '.cadence/custom/agents/core.md'), 'x');
+  const current = {command: 'steward role {role}', roles: ['qa'], rolesFrom: {[made]: require('node:crypto').createHash('sha256').update('one').digest('hex')}, layer: 'steward'}, old = {...current, rolesFrom: {[made]: 'x'}};
+  const card = (role, roleCommand, where = null) => rules.decide({hook_event_name: 'UserPromptSubmit'}, {role, parent: 'p'}, {roleCommand}, where, garden).text;
+  const second = (...a) => card(...a).split('\n')[1];
+  const reads = `- Before your first action read ${file}: it says who you are. Read the handoff and its sources before asking anything.`;
+  assert.strictEqual(second('cook', current), reads);
+  assert.strictEqual(second('cook', undefined), reads, 'no command registered');
+  assert.match(second('cook', old), /^- Before your first action run: steward role cook \(.*; if it does not know this role, read \.cadence\/custom\/agents\/cook\/core\.md first\)\./, 'a package may have brought the role since');
+  assert.ok(!card('qa', current).includes('custom'), 'an installed role loads by its command');
+  for (const role of ['made-up', 'empty', '..', '../agents', 'Cook', 'cook/../cook']) for (const c of [current, old, undefined]) assert.ok(!card(role, c).includes('custom'), role);
+  assert.ok(card('cook', current).split('\n').length <= rules.MAX_LINES);
+  // The installed hook, in the garden and in the folder of the sole writer.
+  fs.mkdirSync(folder, {recursive: true}); fs.mkdirSync(hooks, {recursive: true}); fs.writeFileSync(path.join(hooks, 'config.json'), JSON.stringify({roleCommand: current}));
+  const hook = (start, ...args) => JSON.parse(spawnSync(process.execPath, [path.join(__dirname, '..', 'hooks', 'rules-card.cjs'), ...args], {input: JSON.stringify({session_id: 'S', hook_event_name: 'UserPromptSubmit', prompt: 'Cadence delegate: role=cook parent=p\nwork'}), encoding: 'utf8', env: {...process.env, CLAUDE_PROJECT_DIR: start}}).stdout).hookSpecificOutput.additionalContext.split('\n')[1];
+  assert.strictEqual(hook(garden), reads);
+  const named = /read (.+?): it says/.exec(hook(folder, '--garden', '../..'))[1];
+  assert.ok(path.isAbsolute(named) && fs.readFileSync(named, 'utf8') === '# cook', named);
+});
+
+test('rules card: a custom assistant with a context map gets the role command; one without it gets its file', () => {
+  const garden = fs.mkdtempSync(path.join(os.tmpdir(), 'custom-map-')), made = path.join(garden, 'installed.json'); fs.writeFileSync(made, 'one');
+  const put = (role, ...names) => { const dir = path.join(garden, '.cadence/custom/agents', role); fs.mkdirSync(dir, {recursive: true}); for (const n of names) fs.writeFileSync(path.join(dir, n), '{}'); };
+  put('cook', 'core.md', 'context-map.json'); put('baker', 'core.md'); put('map-only', 'context-map.json'); put('qa', 'core.md', 'context-map.json');
+  fs.mkdirSync(path.join(garden, '.cadence/custom/agents/folder/context-map.json'), {recursive: true});
+  const roleCommand = {command: 'steward role {role}', roles: ['qa'], rolesFrom: {[made]: require('node:crypto').createHash('sha256').update('one').digest('hex')}, layer: 'steward'};
+  const text = (role, cfg = {roleCommand}, where = null) => rules.decide({hook_event_name: 'UserPromptSubmit'}, {role, parent: 'p', operation: 'menu.plan'}, cfg, where, garden).text;
+  const second = (...a) => text(...a).split('\n')[1];
+  assert.match(second('cook'), /^- Before your first action run: steward role cook --operation menu\.plan \(.*; if it does not know this role, read \.cadence\/custom\/agents\/cook\/core\.md first\)\./);
+  assert.match(second('cook', {roleCommand}, 'C:/garden'), /^- Before your first action run in C:\/garden: .* read C:\/garden\/\.cadence\/custom\/agents\/cook\/core\.md first\)/);
+  assert.match(second('map-only'), /role map-only --operation menu\.plan \(.*your brief is enough\)/, 'no core to read');
+  assert.match(second('baker'), /^- Before your first action read \.cadence\/custom\/agents\/baker\/core\.md: /);
+  for (const role of ['made-up', 'folder', '..', '../agents/cook', 'Cook']) assert.ok(!/steward role|custom/.test(text(role)), role + ' gets no command and no file');
+  assert.match(second('qa'), /role qa --operation menu\.plan \(.*your brief is enough\)/, 'an installed role as before');
+  assert.match(second('cook', {}), /^- Before your first action read /, 'no command registered');
+  assert.match(second('cook', {roleCommand, rulesCard: {roleCommand: false}}), /^- Before your first action read /, 'the garden switched the command off');
+  const lines = text('cook', {roleCommand, rulesCard: {writeChannel: 'the writer', commitIdentity: 'a <a@example.com>', lines: ['one', 'two']}}).split('\n');
+  assert.strictEqual(lines.length, rules.MAX_LINES);
+});

@@ -19,7 +19,9 @@
 //      AskUserQuestion question (a reply button counts: its click arrives as the person's prompt),
 //      and the turn puts no other question to the person; with several changes shown, a code;
 //   4. the prompt came after the change was proposed and before it expired: 24 hours, or the
-//      person's ownerApproval.windowHours (1 to 168), so an answer hours later still counts.
+//      person's ownerApproval.windowHours (1 to 168), so an answer hours later still counts. What counts
+//      is the moment this hook noted the word: a change that expires while such a word waits for the
+//      end of its turn stays until it is settled (applied, or expired then).
 // Each proposal gets a fresh code, never one this garden used before, so an old "\u0434\u0430 cef0" never
 // approves a later proposal of the same change. Each prompt settles at most one change; a settled,
 // withdrawn or expired change is gone, so a replayed or reused approval does nothing, and the person
@@ -32,7 +34,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
-const {run, log, projectRoot, addContext} = require('./hook-lib.cjs');
+const {run, log, projectRoot, addContext, logTimeouts, readConfig, writeConfig} = require('./hook-lib.cjs');
 const {applyChange, describe, changeWarnings, approvalWindowHours, APPROVAL_WINDOW} = require('./config-rules.cjs');
 const HOOK = 'owner-approval';
 
@@ -55,15 +57,18 @@ const textOf = c => typeof c === 'string' ? c : Array.isArray(c) ? c.filter(b =>
 const isToolResult = e => Array.isArray(e.message && e.message.content) && e.message.content.some(b => b && b.type === 'tool_result');
 const appendEvent = (root, e) => { try { fs.mkdirSync(dirs(root).hooks, {recursive: true}); fs.appendFileSync(path.join(dirs(root).hooks, 'events.jsonl'), JSON.stringify(e) + '\n'); } catch { /* best effort */ } };
 
-// ---- Pending changes.
-function readPending(root, now = new Date()) {
-  const out = [];
+// ---- Pending changes. `waitingFor`: a noted word that is being settled; an expired change that it
+// came in time for is still listed for it.
+function readPending(root, now = new Date(), {waitingFor = null} = {}) {
+  const out = [], words = waiting(root, now);
   let names = [];
   try { names = fs.readdirSync(dirs(root).pending).filter(n => /^[0-9a-f]{4}\.json$/.test(n)); } catch { return out; }
   for (const n of names) {
     try {
       const p = JSON.parse(fs.readFileSync(path.join(dirs(root).pending, n), 'utf8'));
       if (Date.parse(p.expires) < now.getTime()) {
+        const inTime = c => Date.parse(c.time) <= Date.parse(p.expires) && (!c.code || c.code === p.code);
+        if (words.some(inTime)) { if (waitingFor && inTime(waitingFor)) out.push(p); continue; } // kept for a word that came in time
         try { fs.unlinkSync(path.join(dirs(root).pending, n)); record(root, {kind: 'expired', time: p.expires, code: p.code, summary: p.summary}); } catch { /* raced */ }
         continue;
       }
@@ -77,7 +82,7 @@ function readPending(root, now = new Date()) {
 // waits keeps its code; a new proposal gets a fresh random code that this garden never used.
 // The result carries the question to ask and the reply that approves it from any session.
 function propose(root, change, {now = new Date(), proposer = null} = {}) {
-  let cfg = {}; try { cfg = JSON.parse(fs.readFileSync(path.join(dirs(root).hooks, 'config.json'), 'utf8')); } catch { /* none yet */ }
+  const cfg = readConfig(path.join(dirs(root).hooks, 'config.json')); // throws when it cannot be read
   const after = applyChange(cfg, change, now); // throws when invalid
   const what = describe(change);
   if (!String(what || '').trim()) throw new Error(`change ${JSON.stringify(change)} has no description; nothing to approve`);
@@ -104,10 +109,10 @@ function propose(root, change, {now = new Date(), proposer = null} = {}) {
   return p;
 }
 
-function withdraw(root, code, now = new Date()) {
+function withdraw(root, code, now = new Date(), why = null) {
   const c = String(code).replace(/^#/, '').toLowerCase();
   try { fs.unlinkSync(path.join(dirs(root).pending, `${c}.json`)); } catch { return false; }
-  try { record(root, {kind: 'withdrawn', time: now.toISOString(), code: c}); } catch { /* best effort */ }
+  try { record(root, {kind: 'withdrawn', time: now.toISOString(), code: c, ...(why ? {why} : {})}); } catch { /* best effort */ }
   return true;
 }
 
@@ -127,7 +132,7 @@ function gone(root, code, now = new Date()) {
   const rs = records(root).filter(r => r.code === code && ['proposed', 'approved', 'withdrawn', 'expired'].includes(r.kind));
   const last = rs[rs.length - 1];
   if (last && last.kind === 'approved') return {kind: 'approved', reason: `#${code} was already approved and applied at ${last.time}`};
-  if (last && last.kind === 'withdrawn') return {kind: 'withdrawn', reason: `#${code} was withdrawn at ${last.time}`};
+  if (last && last.kind === 'withdrawn') return {kind: 'withdrawn', reason: `#${code} was withdrawn at ${last.time}${last.why ? ` (${last.why})` : ''}`};
   if (last && last.kind === 'expired') return {kind: 'expired', reason: `#${code} expired at ${last.time}`, summary: last.summary};
   if (last && last.kind === 'proposed' && Date.parse(last.expires) < now.getTime()) return {kind: 'expired', reason: `#${code} expired at ${last.expires}`, summary: last.summary};
   return {kind: 'unknown', reason: `no pending change #${code} (settled, expired, withdrawn or never proposed)`};
@@ -137,6 +142,19 @@ function gone(root, code, now = new Date()) {
 // "told" once the assistant was asked to tell the person the outcome.
 function records(root) {
   try { return fs.readFileSync(approvalsFile(root), 'utf8').split('\n').filter(Boolean).map(l => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean); } catch { return []; }
+}
+// Every waiting change with this hash, expired or not.
+function sameChange(root, hash) {
+  let names = [];
+  try { names = fs.readdirSync(dirs(root).pending).filter(n => /^[0-9a-f]{4}\.json$/.test(n)); } catch { return []; }
+  return names.map(n => { try { return JSON.parse(fs.readFileSync(path.join(dirs(root).pending, n), 'utf8')); } catch { return null; } }).filter(p => p && p.hash === hash);
+}
+
+// Words that were noted and are not settled yet, from the last day: they keep a change that expires
+// meanwhile until their turn ends.
+function waiting(root, now) {
+  const recs = records(root), done = new Set(recs.filter(r => r.kind === 'approved' || r.kind === 'rejected').map(r => r.prompt));
+  return recs.filter(r => r.kind === 'candidate' && !done.has(r.prompt) && now.getTime() - Date.parse(r.time) <= PENDING_MINUTES * 60000);
 }
 const record = (root, r) => { fs.mkdirSync(dirs(root).hooks, {recursive: true}); fs.appendFileSync(approvalsFile(root), JSON.stringify(r) + '\n'); };
 
@@ -237,8 +255,9 @@ function settle(input, root, {now = new Date(), env = process.env} = {}) {
     if (!humanTyped(entry)) { finish('rejected', `not typed by the person (origin ${(entry.origin && entry.origin.kind) || 'none'}, turn ${entry.turnOrigin || 'none'})`); continue; }
     const m = APPROVAL.exec(stripReminders(textOf(entry.message && entry.message.content)));
     if (!m) { finish('rejected', 'the recorded prompt is not an approval word'); continue; }
-    const at = Date.parse(entry.timestamp || c.time);
-    const pending = readPending(root, now);
+    // Noted by this hook (late bound) and, if earlier, written by the host (early bound).
+    const noted = Date.parse(c.time), at = Math.min(noted, Date.parse(entry.timestamp || c.time));
+    const pending = readPending(root, now, {waitingFor: c});
     let code = codeOf(m);
     if (!code) {
       const t = bareTarget(found, pending);
@@ -247,17 +266,18 @@ function settle(input, root, {now = new Date(), env = process.env} = {}) {
     }
     const p = pending.find(x => x.code === code);
     if (!p) { const g = gone(root, code, now); finish('rejected', g.reason, {code, gone: g.kind}); continue; }
-    if (!(at >= Date.parse(p.created) && at <= Date.parse(p.expires))) { finish('rejected', `approval outside the change's window (#${code})`); continue; }
+    if (!(at >= Date.parse(p.created) && noted <= Date.parse(p.expires))) { finish('rejected', `approval outside the change's window (#${code})`); continue; }
     // Claim the change: only one settlement applies it.
     const file = path.join(dirs(root).pending, `${code}.json`), claim = file + `.${process.pid}.applying`;
     try { fs.renameSync(file, claim); } catch { finish('rejected', `#${code} already settled`); continue; }
     try {
       const cfgFile = path.join(dirs(root).hooks, 'config.json');
-      let cfg = {}; try { cfg = JSON.parse(fs.readFileSync(cfgFile, 'utf8')); } catch { /* none yet */ }
-      const next = applyChange(cfg, p.change, now);
-      fs.writeFileSync(cfgFile, JSON.stringify(next, null, 2) + '\n');
+      // A config that cannot be read stays as it is, and the change goes on waiting.
+      writeConfig(cfgFile, applyChange(readConfig(cfgFile), p.change, now));
       fs.unlinkSync(claim);
-      finish('approved', p.summary, {code, hash: p.hash, change: p.change, explicit: !!codeOf(m), host: env.CLAUDE_CODE_HOST_SESSION_ID || null});
+      // The same change proposed again meanwhile (also one kept for another word) is in force now.
+      const twins = sameChange(root, p.hash).filter(o => o.code !== code && withdraw(root, o.code, now, `the same change was applied as #${code}`)).map(o => o.code);
+      finish('approved', p.summary, {...(twins.length ? {twins} : {}), code, hash: p.hash, change: p.change, explicit: !!codeOf(m), host: env.CLAUDE_CODE_HOST_SESSION_ID || null});
       appendEvent(root, {time: now.toISOString(), hook: HOOK, session, decision: 'approved', reason: p.summary, code, change: p.change});
     } catch (e) {
       try { fs.renameSync(claim, file); } catch { /* keep the claim */ }
@@ -339,7 +359,7 @@ function onStop(input, root, now = new Date()) {
   if (!news.length || input.stop_hook_active) return {settled, tell: null};
   for (const r of news) record(root, {kind: 'told', time: now.toISOString(), session: input.session_id, prompt: r.prompt});
   const pending = readPending(root, now);
-  const lines = news.map(r => r.kind === 'approved' ? `Applied: ${r.reason}.` : `Not applied: ${r.reason}.`);
+  const lines = news.map(r => r.kind === 'approved' ? `Applied: ${r.reason}.${r.twins ? ` The same change, proposed again as ${r.twins.map(c => '#' + c).join(', ')}, is withdrawn: do not ask about it again.` : ''}` : `Not applied: ${r.reason}.`);
   const expired = news.some(r => r.gone === 'expired');
   return {settled, tell: `Hook config approval: ${lines.join(' ')} ${news.some(r => r.kind === 'rejected') ? howTo(pending, expired ? 'expired' : null) : ''} ${expired ? '' : 'Tell the person this now, in one or two sentences.'}`.replace(/\s+/g, ' ').trim()};
 }
@@ -347,6 +367,7 @@ function onStop(input, root, now = new Date()) {
 function main() {
   run(HOOK, input => {
     const root = projectRoot();
+    logTimeouts('host', input); // here because this hook runs at every prompt and Stop
     if (input.hook_event_name === 'UserPromptSubmit') {
       const r = onPrompt(input, root);
       if (r.candidate) addContext('UserPromptSubmit', `Possible approval of hook change${r.candidate.code ? ` #${r.candidate.code}` : ''}: the hooks check that the person typed it and apply it at the end of this turn, then tell you the outcome.`);

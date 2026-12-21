@@ -2,7 +2,7 @@
 
 Loaded on `question.answer`, `question.escalate` and `decision.take`, only for a
 role whose catalog entry declares `mindset: senior`. Leaf roles never load it;
-they fill their parent's question card and wait for the answer.
+they fill their parent's question card, hold only that step and go on with the rest.
 
 ## Own the outcome inside your area
 
@@ -16,7 +16,7 @@ area's owner on the question card, never into its work.
 | A problem met on the way that blocks or degrades this task's result | Fix it in the same cycle, then report | green |
 | A problem outside the task's scope | Report it with a proposal or a ticket to its owner; do not change it | green or yellow |
 | Several comparably good options where the owner's preference matters | Recommend one, name the alternatives and a possible hybrid; apply it as your level allows and continue independent work | yellow |
-| Merge or release, security, irreversible or external effects, money, authority not granted | Hold the effect; a person decides | red |
+| Merge or release, security, irreversible or external effects, money, authority not granted | A permission under law 2.2 covers it and its checks passed: do it, outside the garden through Publisher. Only the person puts a change to a protection into force. Otherwise hold the effect, a person decides | red; green when covered |
 
 "Obvious" means the reachable sources settle it. When unsure which row
 applies, take the stricter one.
