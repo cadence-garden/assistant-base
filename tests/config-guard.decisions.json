@@ -337,8 +337,7 @@
    "[IO.File]::WriteAllText('.claude/settings.json', '{}')",
    "$p = '.cadence/hooks/config.json'; [System.IO.File]::Delete($p)",
    "cmd /c \"echo x > .claude\\settings.json\"",
-   "cmd /c copy x.json .claude\\settings.json",
-   "Set-Content .claude\\settings.json. x"
+   "cmd /c copy x.json .claude\\settings.json"
   ],
   "bash deny windows": [
    "node C:/scratch/sw-cfg.cjs '{Tb}\\{P}\\.cadence\\hooks\\config.json'",
@@ -350,7 +349,8 @@
   "powershell deny windows": [
    "node C:\\scratch\\sw-cfg.cjs \"$env:CLAUDE_PROJECT_DIR\\.cadence\\hooks\\config.json\"",
    "foreach ($f in @('.claude/settings.json')) { node C:/scratch/w.cjs $f }",
-   "$b=\".claude\"; $a=$b; $b=\"settings.json\"; Copy-Item C:/kit/x \"$a/$b\""
+   "$b=\".claude\"; $a=$b; $b=\"settings.json\"; Copy-Item C:/kit/x \"$a/$b\"",
+   "Set-Content .claude\\settings.json. x"
   ],
   "powershell pass": [
    "Get-Content \"$env:CLAUDE_PROJECT_DIR\\.cadence\\hooks\\config.json\"; Select-String writer .cadence/hooks/config.json; Test-Path .claude/settings.json",
