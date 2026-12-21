@@ -67,12 +67,18 @@ function ownerOnly(words) {
   return null;
 }
 
-// The check has its own time limit, well below the host's: a hook the host stops decides nothing, and
-// the call goes ahead. When the time is used up the call is denied, with the advice to split it.
-const TIME_MS = 4000;
-class OutOfTime extends Error {}
-let until = Infinity;
-const inTime = () => { if (performance.now() > until) throw new OutOfTime('the time for this check is used up'); };
+// How much the check may do is counted in steps, the same on any machine: a command with more
+// combinations than STEPS is denied, with the advice to split it, however fast the computer is.
+// The clock is only a backstop below the host's limit (30 s in hooks.json): a hook the host stops
+// decides nothing and the call goes ahead, so a check that is still running at TIME_MS is denied too.
+const STEPS = 20000;
+const TIME_MS = 20000;
+class OutOfTime extends Error { constructor(message, kind) { super(message); this.kind = kind; } }
+let until = Infinity, left = Infinity, clock = () => performance.now();
+const inTime = () => {
+  if (--left < 0) throw new OutOfTime('the command makes too many combinations to check', 'size');
+  if (clock() > until) throw new OutOfTime('the time for this check is used up', 'time');
+};
 
 // Programs that only read or print what their arguments name. Any other program whose arguments name
 // an enforcement file is denied: a script or tool given the path may write it (default deny).
@@ -142,13 +148,15 @@ function bindings(src, mode, root) {
   return name => name === 'PWD' ? ['.'] : vars.get(key(name)) || (process.env[name] !== undefined ? [process.env[name]] : env[name] !== undefined ? [env[name]] : [UNKNOWN]);
 }
 // Every value a word can have: {values, open}; open when some part is known only by running the command.
+// A variable named twice in one word has one value there, so all its places get the same value together.
+const VARIABLE = /\$(?:\{([A-Za-z_]\w*)\}|(?:env:|script:|global:|local:)?([A-Za-z_]\w*))/i, VARIABLES = new RegExp(VARIABLE.source, 'gi');
 function spell(word, look) {
   let out = [String(word)], open = false;
   for (let k = 0; k < 6; k++) {
     inTime();
     out = [...new Set(out.flatMap(s => {
-      const m = /\$(?:\{([A-Za-z_]\w*)\}|(?:env:|script:|global:|local:)?([A-Za-z_]\w*))/i.exec(s);
-      return m ? look(m[1] || m[2]).map(v => s.slice(0, m.index) + v + s.slice(m.index + m[0].length)) : [s];
+      const m = VARIABLE.exec(s);
+      return m ? look(m[1] || m[2]).map(v => s.replace(VARIABLES, n => n === m[0] ? v : n)) : [s];
     }))];
     if (out.length > 2000) { out.length = 2000; open = true; } // the values left out are not known
   }
@@ -804,13 +812,13 @@ function sessionMessage(targets) {
   return parts.join(' ') + ' Do not route around this check.';
 }
 
-function decide(input, cfg = {}, root = process.env.CLAUDE_PROJECT_DIR || process.cwd(), now = new Date(), {limit = performance.now() + TIME_MS} = {}) {
+function decide(input, cfg = {}, root = process.env.CLAUDE_PROJECT_DIR || process.cwd(), now = new Date(), {limit, steps = STEPS, time = () => performance.now()} = {}) {
   const tool = input.tool_name || '';
   activeCfg = cfg || {};
   sources = new Map();
   rules.forgetPaths();
   labelled.clear();
-  until = limit;
+  clock = time; until = limit ?? clock() + TIME_MS; left = steps;
   if (INPUT_TOOL.test(tool)) {
     const ti = input.tool_input || {};
     const closing = closesTab(tool, ti, serverStartedBy(input.transcript_path));
@@ -829,9 +837,11 @@ function decide(input, cfg = {}, root = process.env.CLAUDE_PROJECT_DIR || proces
   let targets;
   try { targets = targetsOf(input, root, now); } catch (e) {
     if (!(e instanceof OutOfTime)) throw e;
-    return {decision: 'deny', reason: 'the check ran out of time', targets: ['a command too large to check'],
-      message: 'The guard could not check this command in the time it has: the loops, folders and scripts in it make too many combinations. Split it into smaller commands, with fewer folder changes and scripts in each, and run them one after another. If the command is small, the computer was under load: run it once more. Do not route around this check.'};
-  } finally { until = Infinity; }
+    const size = e.kind === 'size';
+    return {decision: 'deny', reason: size ? 'the command makes too many combinations to check' : 'the check ran out of time', targets: [size ? 'a command too large to check' : 'a check the computer was too slow for'],
+      message: size ? 'The guard could not check this command: the loops, folders and scripts in it make too many combinations. Split it into smaller commands, with fewer folder changes and scripts in each, and run them one after another. Do not route around this check.'
+        : 'The guard could not finish checking this command before the time a hook has: the computer is under heavy load. Run it once more when the load is lower; if it is a large command, split it into smaller ones. Do not route around this check.'};
+  } finally { until = Infinity; left = Infinity; clock = () => performance.now(); }
   if (!targets.length) return {decision: 'pass', reason: 'no enforcement file'};
   const scripts = targets.filter(t => t.label === UNREAD || t.label === UNSEEN || t.label.startsWith('a new model session'));
   const files = targets.filter(t => !scripts.includes(t)), named = [...new Set(files.map(t => t.label))].join(', ');
@@ -854,7 +864,7 @@ function main() {
     const root = projectRoot();
     try { approval.settle(input, root); } catch (e) { log(HOOK, input, 'error-open', `settle: ${e.message}`); }
     // Counted from the start of this process; a late start still leaves time for an ordinary command.
-    const d = decide(input, config(), root, new Date(), {limit: Math.max(TIME_MS + 1000, performance.now() + 1500)});
+    const d = decide(input, config(), root, new Date(), {limit: Math.max(TIME_MS, performance.now() + 1500)});
     if (INPUT_TOOL.test(input.tool_name || '') && d.decision === 'pass' && d.targets && input.session_id) { try { saveTargets(root, input.session_id, d.targets); } catch { /* best effort */ } }
     if (d.decision === 'pass') { if (d.logPass) log(HOOK, input, 'allowed', d.reason, {tool: input.tool_name}); return; }
     log(HOOK, input, d.decision, d.reason, {tool: input.tool_name, targets: d.targets, host: process.env.CLAUDE_CODE_HOST_SESSION_ID || null});
