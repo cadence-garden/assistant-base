@@ -10,7 +10,7 @@ Work runs in parallel at two levels. They have different owners.
 | Level | Who decides | Example |
 |-------|-------------|---------|
 | **Top-level agents** (PO, Dev, QA) | **The user.** Do not start a second assistant in charge on your own initiative; a sub-chat that does part of your task and reports to you is a delegate | "Run PO and QA on this epic at the same time" |
-| **Delegation modes** of one top-level agent | **That top-level agent**, as a judgement call | Dev fans out Implementation Planner across three independent stories |
+| **Delegation modes** of one top-level agent | **That top-level agent** | Dev fans out Implementation Planner across three independent stories |
 
 Apply [execution boundaries](../docs/process/assistant-execution.md) before choosing
 inline work or an isolated delegate. Inline work retains the active identity and
@@ -32,11 +32,11 @@ or simulate a missing delegate. Record requested and observed settings separatel
 ## Work side by side
 
 By law 4.4, independent work runs side by side by default. One after another
-only: two writers of one place (lost updates, the most common failure); a step
-that needs the result of another; a check and changes to what it checks (other
-work goes on beside it); anything that disturbs a measurement; a person's decision
-between the steps. Parallel **perspectives** on one artifact are fine, parallel
-**edits** not.
+only: two writers of one place (lost updates); a step that needs the result of
+another; a change to what another part uses or checks (other work goes on beside
+it); anything that disturbs a measurement; a person's decision between the steps.
+No part repeats another. Parallel **perspectives** on one artifact are fine,
+parallel **edits** not.
 
 **Means:** before heavy work, see what is free: processor, memory, disk, and the
 limits of the services in use, the plan's usage limit too. Take less when the
