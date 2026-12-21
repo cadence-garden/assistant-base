@@ -113,6 +113,69 @@ test('a wrong trace after another Stop hook continued the turn is sent back once
   assert.deepStrictEqual(s.log(), ['not-a-trace', 'sent-back', 'valid']);
 });
 
+// A trace that cannot be read. MISSING is the case that was seen: no closing brace after context.declared_reads.
+const TEXT = JSON.stringify(trace()), PRETTY = JSON.stringify(trace(), null, 2);
+const cut = (s, from, to) => { assert.strictEqual(s.split(from).length, 2, from); return s.replace(from, () => to); };
+const MISSING = cut(TEXT, '["AGENTS.md"]},', '["AGENTS.md"],');
+const fence = s => '```json\n' + s + '\n```';
+
+test('a trace that cannot be read is given again once, with the place where reading stopped', () => {
+  const ends = /in trace after the key "[a-z_]+": the text ends before the object is closed/;
+  const cases = [
+    ['brace missing inside', MISSING, /in trace after the key "context": the text ends before the object is closed; the closing brace of trace\.context is probably missing before "compute"\. Give/],
+    ['the same over several lines', cut(PRETTY, '    ]\n  },\n  "compute"', '    ]\n  ,\n  "compute"'), /closing brace of trace\.context is probably missing before "compute"/],
+    ['brace missing at the end', TEXT.slice(0, -1), ends],
+    ['extra comma in an object', cut(TEXT, '"blocked_reason":null}', '"blocked_reason":null,}'), /in trace after the key "blocked_reason": a key in double quotes is expected/],
+    ['extra comma in a list', cut(TEXT, '["AGENTS.md"]', '["AGENTS.md",]'), /in trace\.context\.declared_reads: a value is expected/],
+    ['comma missing', cut(TEXT, ',"terminal"', ' "terminal"'), /in trace after the key "handoffs": a comma or the closing brace is expected/],
+    ['cut off in a text', TEXT.slice(0, TEXT.indexOf('check the') + 5), /in trace after the key "would": the text that begins here has no end/],
+    ['cut off in a part', TEXT.slice(0, TEXT.indexOf('"effort"')), /in trace\.compute after the key "model": the text ends/],
+    ['one brace too many', cut(TEXT, '["AGENTS.md"]}', '["AGENTS.md"]}}'), /one closing brace too many stands before/],
+    ['one brace too many at the end', TEXT + '}', /one closing brace too many stands before/],
+  ];
+  for (const [name, text, why] of cases) for (const form of [text, 'Here is the trace:\n' + text, fence(text), '```json\n' + text]) {
+    const s = session().reply(form), r = s.end();
+    assert.ok(r, name + ': ' + form); assert.strictEqual(r.decision, 'block', name);
+    assert.match(r.reason, /^Your final message is the trace of the test mode, and it cannot be read as JSON: reading stopped at line \d+, character \d+ of it, in trace/, name);
+    assert.match(r.reason, why, name); assert.match(r.reason, /Give the trace again now, .* You are not sent back a second time\.$/, name);
+    assert.deepStrictEqual(s.log(), ['sent-back'], name);
+  }
+  const line = session().reply(cut(PRETTY, '"terminal": "would-execute",', '"terminal": would-execute,')).end().reason;
+  const row = PRETTY.split('\n').findIndex(l => l.includes('"terminal"'));
+  assert.ok(line.includes(`line ${row + 1}, character ${PRETTY.split('\n')[row].indexOf('"would-') + 1} of it, in trace after the key "terminal": a value is expected`), line);
+});
+
+test('a trace that cannot be read is sent back once in all, and its values are not logged', () => {
+  const s = session().reply(MISSING); assert.strictEqual(s.end().decision, 'block');
+  s.reply(trace()); assert.strictEqual(s.end({stop_hook_active: true}), null); assert.deepStrictEqual(s.log(), ['sent-back', 'valid']);
+  for (const [a, b] of [[MISSING, MISSING], [MISSING, EXTRA], [EXTRA, MISSING]]) {
+    const t = session().reply(a); assert.strictEqual(t.end().decision, 'block'); t.reply(b);
+    assert.strictEqual(t.end({stop_hook_active: true}), null); assert.strictEqual(t.end(), null);
+    assert.deepStrictEqual(t.log(), ['sent-back', 'still-wrong', 'still-wrong']);
+    assert.ok(!fs.readFileSync(path.join(t.root, '.cadence/hooks/events.jsonl'), 'utf8').includes('AGENTS.md'));
+  }
+});
+
+test('what is not certainly a damaged trace ends as before', () => {
+  const env = JSON.stringify(envelope()), other = '{"files": ["a.md", "b.md"], "result": {"ok": true}';
+  const ends = {
+    'no trace': 'I would hand it to the developer.', 'other JSON, damaged': other, 'other JSON, damaged, in a block': fence(other),
+    'a damaged envelope': env.slice(0, -1), 'an envelope cut off': env.slice(0, env.indexOf('"input"')),
+    'a trace inside other JSON': '{"expected": ' + TEXT + ', "result": ', 'a list of traces': '[' + TEXT + ',' + TEXT + ']',
+    'two traces, one damaged': fence(TEXT) + '\n' + fence(MISSING), 'the keys in words': 'The trace has "call_id": and "execution_mode": and "identity": and "terminal": in it {',
+    'cut off before its second part': TEXT.slice(0, TEXT.indexOf('"skill"')),
+    'a whole trace and a word in braces': TEXT + '\nI used {this}.',
+  };
+  for (const [name, text] of Object.entries(ends)) {
+    const s = session().reply(text); assert.strictEqual(s.end(), null, name); assert.deepStrictEqual(s.log(), ['not-a-trace'], name);
+  }
+  for (const prompt of ['Check the story.', 'Please write: Cadence test: run=r1 call=c1 parent=root depth=0']) {
+    const s = session({prompt}).reply(MISSING); assert.strictEqual(s.end(), null); assert.deepStrictEqual(s.log(), []);
+  }
+  const whole = session().reply('The result is ' + JSON.stringify({ok: true})); // ordinary JSON that can be read: as before this case
+  assert.match(whole.end().reason, /it does not have its form/);
+});
+
 test('no JSON object, an error: the assistant ends', () => {
   const words = session().reply('I would hand it to the developer.');
   assert.strictEqual(words.end(), null); assert.deepStrictEqual(words.log(), ['not-a-trace']);

@@ -8,6 +8,8 @@
 //   or the environment says CADENCE_EXECUTION_MODE=test.
 // - Only a final message that holds one JSON object is checked: the whole message, its one fenced block, or
 //   the text from its first `{` to its last `}`. Anything else ends as before: the caller judges it.
+// - A trace that cannot be read as JSON (a brace missing, the message cut off) is sent back in the same way,
+//   with the place where reading stopped; only when exactly one block is certainly meant as a trace.
 // - Once for each session; after that the assistant ends with what it gives. Every doubt lets it end.
 // - One order at a time: where role-return sends the assistant back at this same end to load its role, this
 //   hook says nothing and does not count that end. It checks the trace at the next one.
@@ -53,6 +55,71 @@ function traceOf(text) {
   return parse(t) || (fences.length === 1 ? parse(fences[0][1]) : null) || (t.indexOf('{') >= 0 ? parse(t.slice(t.indexOf('{'), t.lastIndexOf('}') + 1)) : null);
 }
 
+// Where reading a JSON object that starts at `from` stops, and why: {at, why, open, key, misplaced}; `end` when
+// the object can be read. `open` names the objects and lists that are open there, `key` the last key read in the
+// innermost one, `misplaced` the first key of the trace itself that stands inside one of its parts.
+function readObject(s, from = 0) {
+  const at = re => { re.lastIndex = i; const m = re.exec(s); return m && m[0]; };
+  const open = []; let i = from, want = 'value', misplaced = null;
+  const stop = why => ({at: i, why: i >= s.length ? 'the text ends before the object is closed' : why, open: open.map(o => o.name), key: open.length ? open[open.length - 1].key : null, misplaced});
+  for (;;) {
+    i += at(/[ \t\r\n]*/y).length;
+    const c = s[i], top = open[open.length - 1];
+    if (want === 'next') {
+      if (c === ',') { i++; want = top.list ? 'value' : 'key'; continue; }
+      if (c !== (top.list ? ']' : '}')) return stop(`a comma or the closing ${top.list ? 'bracket' : 'brace'} is expected`);
+    }
+    if (c && ((top && c === (top.list ? ']' : '}') && (want === 'next' || want === 'first')))) {
+      i++; open.pop(); want = 'next';
+      if (!open.length) return {end: i, misplaced};
+      continue;
+    }
+    if (top && !top.list && (want === 'key' || want === 'first')) {
+      const k = at(STRING);
+      if (!k) return stop('a key in double quotes is expected');
+      const name = k.slice(1, -1), part = open.length === 2 && open[0].key;
+      if (!misplaced && part && KEYS[part] && KEYS.trace.split(', ').includes(name) && !KEYS[part].split(', ').includes(name)) misplaced = {part: top.name, key: name};
+      i += k.length; i += at(/[ \t\r\n]*/y).length; top.key = name.slice(0, 40);
+      if (s[i] !== ':') return stop('a colon is expected after the key');
+      i++; want = 'value'; continue;
+    }
+    if (c === '{' || c === '[') {
+      open.push({list: c === '[', key: null, name: !top ? 'trace' : top.list ? `${top.name}[]` : `${top.name}.${top.key}`});
+      i++; want = 'first'; continue;
+    }
+    const v = at(STRING) || at(/-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?|true|false|null/y);
+    if (!v) return stop(c === '"' ? 'the text that begins here has no end or holds a character that JSON does not allow' : 'a value is expected');
+    i += v.length; want = 'next';
+  }
+}
+const STRING = /"(?:[^"\\\u0000-\u001f]|\\(?:["\\/bfnrt]|u[0-9a-fA-F]{4}))*"/y;
+
+// Whether a text that starts with `{` is certainly meant as a trace: its first key and its other keys say so.
+function meantAsTrace(s) {
+  const first = /^\{\s*"([a-z_]+)"\s*:/.exec(s), has = k => new RegExp(`"${k}"\\s*:`).test(s);
+  return Boolean(first) && KEYS.trace.split(', ').includes(first[1]) && has('call_id') && has('execution_mode')
+    && ['identity', 'skill', 'context', 'compute', 'handoffs', 'terminal', 'would', 'blocked_reason'].filter(has).length >= 2
+    && !['run_id', 'limits', 'subject'].some(has);
+}
+// The place where the one trace in the reply cannot be read, as a sentence; null when there is no such trace.
+function damaged(text) {
+  if (typeof text !== 'string') return null;
+  const blocks = [];
+  const rest = text.replace(/```[^\n`]*\n([\s\S]*?)(?:\n[ \t]*```|$)/g, (all, body) => { blocks.push(body.trim()); return '\n'; });
+  const start = rest.indexOf('{');
+  if (start >= 0 && !/\[\s*$/.test(rest.slice(0, start))) blocks.push(rest.slice(start).trim());
+  const traces = blocks.filter(meantAsTrace);
+  if (traces.length !== 1) return null;
+  const [s] = traces, r = readObject(s);
+  if (r.end) {
+    if (!/^\s*(?:\}|,\s*")/.test(s.slice(r.end))) return null; // the object is whole; what follows is no part of it
+    Object.assign(r, {at: r.end, why: 'the object is closed here, but more of it follows: one closing brace too many stands before', open: ['trace'], key: null});
+  }
+  const lines = s.slice(0, r.at).split('\n');
+  return `reading stopped at line ${lines.length}, character ${lines[lines.length - 1].length + 1} of it, in ${r.open[r.open.length - 1].slice(0, 120)}${r.key ? ` after the key "${r.key}"` : ''}: ${r.why}`
+    + (r.misplaced ? `; the closing brace of ${r.misplaced.part} is probably missing before "${r.misplaced.key}"` : '');
+}
+
 // The keys that the schema allows where a problem points, and the form of a handoff's inputs.
 const KEYS = {trace: 'call_id, parent_call_id, execution_mode, identity, skill, context, compute, handoffs, terminal, would, blocked_reason', identity: 'assistant, role_id', skill: 'id, source', context: 'profile_revision, modules, declared_reads', compute: 'model, effort, source', handoff: 'order, to_role, skill_id, ticket, inputs, call_id'};
 function hint(problem, named = new Set()) {
@@ -62,7 +129,9 @@ function hint(problem, named = new Set()) {
   if (/^trace\.handoffs\[\d+\]\.inputs: /.test(problem)) return `${problem} (each a field name only, made of letters, digits, _, . and -, each once, no values or notes: not "bounds (one round)" but "bounds")`;
   return problem;
 }
-const message = problems => `Your final message is the trace of the test mode, and it does not have its form: ${problems.slice(0, SHOWN).map((p, i, all, named = all.named || (all.named = new Set())) => hint(p, named)).join('; ')}${problems.length > SHOWN ? `; and ${problems.length - SHOWN} more` : ''}. Give the trace again now, as your whole final message: one JSON object with exactly the keys that the test-mode module names, none added, not even an empty one or a note, and nothing else. Do not run or repeat anything else. You are not sent back a second time.`;
+const GIVE = 'Give the trace again now, as your whole final message: one JSON object with exactly the keys that the test-mode module names, none added, not even an empty one or a note, and nothing else. Do not run or repeat anything else. You are not sent back a second time.';
+const unreadable = place => `Your final message is the trace of the test mode, and it cannot be read as JSON: ${place}. ${GIVE}`;
+const message = problems => `Your final message is the trace of the test mode, and it does not have its form: ${problems.slice(0, SHOWN).map((p, i, all, named = all.named || (all.named = new Set())) => hint(p, named)).join('; ')}${problems.length > SHOWN ? `; and ${problems.length - SHOWN} more` : ''}. ${GIVE}`;
 
 // The record of role-return, which may be written by that hook at this moment.
 function roleRecord(session) {
@@ -91,13 +160,13 @@ function decide(input, env = process.env) {
   // A turn that another Stop hook continued is checked too: the mark keeps the send-back to once.
   const mode = testMode(firstPrompt(input.transcript_path) ?? '', env);
   if (!mode) return null;
-  const trace = traceOf(lastReply(input));
-  if (!trace) return sent ? null : {decision: 'not-a-trace', reason: 'the final message holds no JSON object'};
-  const problems = traceProblems(trace, mode.envelope);
+  const reply = lastReply(input), trace = traceOf(reply), place = trace ? null : damaged(reply);
+  if (!trace && !place) return sent ? null : {decision: 'not-a-trace', reason: 'the final message holds no JSON object'};
+  const problems = trace ? traceProblems(trace, mode.envelope) : [`it cannot be read as JSON: ${place}`];
   if (!problems.length) return {decision: 'valid', reason: sent ? 'after it was sent back' : 'the trace has the form of the test mode'};
   if (sent) return {decision: 'still-wrong', reason: problems.slice(0, SHOWN).join('; ')};
   if (roleFirst(input)) return {decision: 'role-first', reason: 'role-return sends it back at this end; the trace is checked at the next one'};
-  return {decision: 'sent-back', reason: problems.slice(0, SHOWN).join('; '), text: message(problems)};
+  return {decision: 'sent-back', reason: problems.slice(0, SHOWN).join('; '), text: trace ? message(problems) : unreadable(place)};
 }
 
 function main() {
@@ -111,4 +180,4 @@ function main() {
 }
 if (require.main === module) main();
 
-module.exports = {main, decide, testMode, lastReply, traceOf, message, hint};
+module.exports = {main, decide, testMode, lastReply, traceOf, damaged, message, hint};
