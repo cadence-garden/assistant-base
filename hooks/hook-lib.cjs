@@ -8,14 +8,16 @@
 //   1. the session's recorded state (.cadence/hooks/sessions/<session>.json), written when the marker
 //      is first seen, so sessions without a stored transcript stay recognised;
 //   2. the marker line `Cadence delegate: role=<role> parent=<id>` opening the session's first prompt
-//      (optionally followed by ` operation=<id>`; after host wrappers such as <system-reminder> blocks or a "Background ... Task:" preamble);
+//      (optionally followed by ` operation=<id>`; after host wrappers: <system-reminder> blocks, then a "Background ... Task:" or "Task (...)" header).
+//      Behind such a header, which only a chat that another chat started has, a brief that opens with
+//      `Cadence delegate:` in other words is a delegate too: role `delegate`, no named parent;
 //   3. the environment: CADENCE_DELEGATE=1 (role from CADENCE_ROLE, parent from CADENCE_PARENT).
 // A session with none of these is the top assistant, whose parent is the person.
 const fs = require('node:fs');
 const path = require('node:path');
 
 const MARKER = /^Cadence delegate: role=(\S+) parent=(\S+)(?: operation=(\S+))?/;
-const PREAMBLE = /^Background \(from the session that started this one\):[\s\S]*?\nTask:[ \t]*\r?\n/;
+const PREAMBLE = /^(?:Background \(from the session that started this one\):[\s\S]*?\nTask:|Task \(from the session that started this one\):)[ \t]*\r?\n/;
 const truthy = v => typeof v === 'string' && /^(1|true|yes)$/i.test(v.trim());
 
 // The project whose .cadence/hooks/ governs this session. A session that runs in a folder of the
@@ -68,15 +70,15 @@ function log(hook, input, decision, reason, extra = {}, env = process.env) {
 }
 
 function stripWrappers(text) {
-  let t = String(text || '').replace(/<system-reminder>[\s\S]*?<\/system-reminder>\s*/g, '').trimStart();
+  const t = String(text || '').replace(/<system-reminder>[\s\S]*?<\/system-reminder>\s*/g, '').trimStart();
   const m = PREAMBLE.exec(t);
-  if (m) t = t.slice(m[0].length).trimStart();
-  return t;
+  return {started: Boolean(m), text: m ? t.slice(m[0].length).trimStart() : t};
 }
 
 function markerOf(text) {
-  const m = MARKER.exec(stripWrappers(text));
-  return m ? {role: m[1], parent: m[2], ...(m[3] ? {operation: m[3]} : {})} : null;
+  const brief = stripWrappers(text), m = MARKER.exec(brief.text);
+  if (m) return {role: m[1], parent: m[2], ...(m[3] ? {operation: m[3]} : {})};
+  return brief.started && brief.text.startsWith('Cadence delegate:') ? {role: 'delegate', parent: null} : null;
 }
 
 const textOf = content => typeof content === 'string' ? content
