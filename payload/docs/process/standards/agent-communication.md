@@ -19,12 +19,13 @@ distinct request IDs and a shared parent run ID.
    card carrying `sources_checked`.
 5. An assistant asks only its parent, never the person, unless it is the top assistant,
    whose parent is the person.
-6. The top assistant asks the person only what only the person holds: credentials, a second
-   factor or sign-in, a payment, a go-ahead the host enforces (release, run, publish, merge),
-   an account or access setting, a product decision with no recorded rule, private facts. Its
-   own work it does and reports, never offers as "now or later". When consent is needed, it
-   investigates first and asks one yes/no question with the evidence; when a reversible path
-   exists, it takes it.
+6. The top assistant asks the person only for the closed list in
+   `instructions/human-questions.md`: a decision that no recorded rule settles and that
+   cannot be undone cheaply; a fact in no reachable source; an act only the person can do
+   (a sign-in, a payment, a physical action); an irreversible or outside effect that no
+   standing permission covers; a change to the protections. Everything else it decides, records and
+   reports. It asks once, parks only the step that needs the answer and continues the rest.
+   It answers a delegate's question itself.
 7. When the project names a sole writer, only that session makes outward writes (pushes,
    pull requests, issues, releases, boards, registry publishes). Every other assistant sends
    it a Request card with the exact change, its target and its intent.
@@ -54,6 +55,7 @@ message that breaks it to the right card; they never drop the work.
 | From → to | Calling role, receiving role or skill, and return destination |
 | Request | Specific question or action; input issues, references, scope |
 | Reply required | Yes or no; if yes, specify required fields and acceptance criteria |
+| Limit | Optional: the attempts, rounds of review, time or cost that the receiver may use. Without it: one attempt for each step, and at most 3 rounds of review and correction. A smaller limit of the project wins |
 | Callback | See [Callback](#callback) |
 
 **Receiver returns**

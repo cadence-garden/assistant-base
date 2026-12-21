@@ -1,7 +1,23 @@
 # Base Assistant · Temporary work
 
-Loaded only when a temporary role invocation is prepared. Requires the compute
-module. Source: "Temporary role execution".
+Loaded before any helper is started: a host subagent, a side session or a temporary
+role invocation. Requires the compute module.
+
+## Choose the definition
+
+1. Find the authored assistant that owns the work: installed roles first, then the
+   project's custom assistants. Run the helper with that definition.
+2. When none owns it, the missing role is the finding: report it to the parent, which
+   has one authored. Until then run only work that needs no role of its own, under
+   the assistant core and the Base Assistant core.
+3. Never invent a role name in a brief. A name without a definition gives the helper
+   no rules.
+4. Give the helper the text of both cores, or a path it reads first. When the host layer
+   has a command that loads a role, put that command in the first lines of the helper's
+   task, with the operation it needs. A helper started by the host does not receive the
+   parent's context or its rules on its own.
+
+## Run it
 
 When a Flow needs an assistant whose permanent implementation or installation is
 unavailable, use a separate temporary agent supplied with that assistant's exact
