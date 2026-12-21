@@ -156,6 +156,15 @@ test('a trace that cannot be read is sent back once in all, and its values are n
   }
 });
 
+test('a damaged trace whose own call id is wrong only in form is still the assistant\'s own', () => {
+  const handed = over => JSON.stringify(trace({terminal: 'handed-off', would: null, handoffs: [{order: 1, to_role: 'dev', skill_id: null, ticket: 'request', inputs: ['goal'], call_id: 'c2'}], ...over})).slice(0, -1);
+  for (const text of [handed({call_id: null}), handed({call_id: undefined}), handed({call_id: 1}), handed({}), handed({call_id: undefined}) + ',"call_id":"c9']) {
+    const s = session().reply(text), r = s.end();
+    assert.ok(r, text); assert.match(r.reason, /it cannot be read as JSON/); assert.deepStrictEqual(s.log(), ['sent-back']);
+  }
+  const other = session().reply(handed({call_id: 'c9'})); assert.strictEqual(other.end(), null); assert.deepStrictEqual(other.log(), ['not-a-trace']);
+});
+
 test('what is not certainly a damaged trace ends as before', () => {
   const env = JSON.stringify(envelope()), other = '{"files": ["a.md", "b.md"], "result": {"ok": true}';
   const ends = {

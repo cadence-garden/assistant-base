@@ -57,11 +57,12 @@ function traceOf(text) {
 
 // Where reading a JSON object that starts at `from` stops, and why: {at, why, open, key, misplaced}; `end` when
 // the object can be read. `open` names the objects and lists that are open there, `key` the last key read in the
-// innermost one, `misplaced` the first key of the trace itself that stands inside one of its parts.
+// innermost one, `misplaced` the first key of the trace itself that stands inside one of its parts, `callId` the
+// text of its own call_id, null when that was not read.
 function readObject(s, from = 0) {
   const at = re => { re.lastIndex = i; const m = re.exec(s); return m && m[0]; };
-  const open = []; let i = from, want = 'value', misplaced = null;
-  const stop = why => ({at: i, why: i >= s.length ? 'the text ends before the object is closed' : why, open: open.map(o => o.name), key: open.length ? open[open.length - 1].key : null, misplaced});
+  const open = []; let i = from, want = 'value', misplaced = null, callId = null;
+  const stop = why => ({at: i, why: i >= s.length ? 'the text ends before the object is closed' : why, open: open.map(o => o.name), key: open.length ? open[open.length - 1].key : null, misplaced, callId});
   for (;;) {
     i += at(/[ \t\r\n]*/y).length;
     const c = s[i], top = open[open.length - 1];
@@ -71,7 +72,7 @@ function readObject(s, from = 0) {
     }
     if (c && ((top && c === (top.list ? ']' : '}') && (want === 'next' || want === 'first')))) {
       i++; open.pop(); want = 'next';
-      if (!open.length) return {end: i, misplaced};
+      if (!open.length) return {end: i, misplaced, callId};
       continue;
     }
     if (top && !top.list && (want === 'key' || want === 'first')) {
@@ -89,6 +90,7 @@ function readObject(s, from = 0) {
     }
     const v = at(STRING) || at(/-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?|true|false|null/y);
     if (!v) return stop(c === '"' ? 'the text that begins here has no end or holds a character that JSON does not allow' : 'a value is expected');
+    if (open.length === 1 && top.key === 'call_id' && c === '"') callId = v.slice(1, -1);
     i += v.length; want = 'next';
   }
 }
@@ -102,7 +104,7 @@ function meantAsTrace(s) {
     && !['run_id', 'limits', 'subject'].some(has);
 }
 // The place where the one trace in the reply cannot be read, as a sentence; null when there is no such trace.
-// A block that names call ids, but not the one of the envelope, is a quoted trace of another call.
+// A block whose own call_id is a text other than the envelope's is a quoted trace of another call.
 function damaged(text, envelope = null) {
   if (typeof text !== 'string') return null;
   const blocks = [];
@@ -111,8 +113,8 @@ function damaged(text, envelope = null) {
   if (start >= 0 && !/\[\s*$/.test(rest.slice(0, start))) blocks.push(rest.slice(start).trim());
   const traces = blocks.filter(meantAsTrace);
   if (traces.length !== 1) return null;
-  const [s] = traces, r = readObject(s), ids = [...s.matchAll(/"call_id"\s*:\s*"([^"\\]*)"/g)].map(m => m[1]);
-  if (envelope && envelope.call_id && ids.length && !ids.includes(envelope.call_id)) return null;
+  const [s] = traces, r = readObject(s);
+  if (envelope && envelope.call_id && r.callId !== null && r.callId !== envelope.call_id) return null;
   if (r.end) {
     if (!/^\s*(?:\}|,\s*")/.test(s.slice(r.end))) return null; // the object is whole; what follows is no part of it
     Object.assign(r, {at: r.end, why: 'the object is closed here, but more of it follows: one closing brace too many stands before', open: ['trace'], key: null});
