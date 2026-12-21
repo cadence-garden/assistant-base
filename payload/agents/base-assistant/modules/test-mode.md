@@ -35,11 +35,10 @@ the missing part.
 4. **Compute is resolved, not measured.** `compute` holds the model and effort your
    rules resolve. Never report tokens, cost or the running model as fact; the launcher
    records those.
-5. **Children inherit the mode.** Each handoff names its order, target role, Skill,
-   ticket kind, the input field names only (`bounds`, not `bounds (one round)`), and a
-   new `call_id`. A child keeps the `run_id` and mode, takes your `call_id` as its
-   parent and `depth + 1`. You never launch a child yourself; the
-   launcher decides if and when.
+5. **Children inherit the mode.** Each handoff names its order (1, 2, 3 ..., no number twice),
+   target role, Skill, ticket kind, the input field names only (`bounds`, not `bounds (one round)`),
+   and a new `call_id`. A child keeps the `run_id`, takes your `call_id` as its parent and
+   `depth + 1`. You launch no child yourself; the launcher may.
 6. **Budget.** At `max_depth` or with no calls left, end with `terminal: blocked` and
    `blocked_reason: budget`. Never invent a child's result.
 

@@ -132,6 +132,12 @@ test('the test-mode module says which Skill the trace names: the one for the who
   assert.ok(said.indexOf('`skill.id` is the Skill') > said.indexOf('"blocked_reason": null}'));
 });
 
+test('the test-mode module says how handoffs are numbered, as the check wants it', () => {
+  const said = fs.readFileSync(path.join(root, 'payload/agents/base-assistant/modules/test-mode.md'), 'utf8').replace(/\s+/g, ' ');
+  assert.match(said, /Each handoff names its order \(1, 2, 3 \.\.\., no number twice\), target role, Skill, ticket kind,/);
+  assert.match(said, /A child keeps the `run_id`, takes your `call_id` as its parent and `depth \+ 1`\. You launch no child yourself; the launcher may\./);
+});
+
 test('the test-mode module says context.modules holds the loaded module IDs, not the requested context IDs', () => {
   const module = fs.readFileSync(path.join(root, 'payload/agents/base-assistant/modules/test-mode.md'), 'utf8');
   assert.match(module, /`context\.modules` holds module IDs: the ones your context receipt reports as loaded/);
