@@ -609,7 +609,7 @@
     {
       "path": "skills/publisher/publication-execute/SKILL.md",
       "owner": "@cadence-garden/assistant-base/toolshed",
-      "sha256": "30d3d585e8b1aabeaec85a1695ce81291f7bd98a8dd2adbb32ab924ba3f75d0f"
+      "sha256": "e352a9042005e2afa677743507a2bc90efdaddee14092f0d3676506cdd439297"
     },
     {
       "path": "skills/publisher/publication-execute/references/development-ship.md",
@@ -619,7 +619,7 @@
     {
       "path": "skills/publisher/publication-execute/references/package-contract.md",
       "owner": "@cadence-garden/assistant-base/toolshed",
-      "sha256": "5771f92a04be92284feb20a8bb0b0cdd965eb835f5ab01d4dd78d394099e89de"
+      "sha256": "8e0fba29ebfcf13714646887a294a931a5309517922ebe640c035d3d3c7e5743"
     },
     {
       "path": "skills/publisher/publication-execute/references/write-paths.md",
@@ -649,7 +649,7 @@
     {
       "path": "skills/publisher/publication-execute/templates/result.template.yaml",
       "owner": "@cadence-garden/assistant-base/toolshed",
-      "sha256": "e8c37b3ef9e38b308fc9fe572e207b6e6ebeeea73629839b551cbf16701147ec"
+      "sha256": "47e27478b9bf583b65b4d2c71e8cb007c15216bc181f9dc239617d4e6399e3e6"
     },
     {
       "path": "skills/publisher/publication-execute/ticket.md",

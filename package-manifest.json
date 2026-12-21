@@ -1166,7 +1166,7 @@
     {
       "path": "scripts/validate-publication-package.py",
       "owner": "@cadence-garden/assistant-base",
-      "sha256": "f861c19bda36de139d4836d80c966e614062f79b24871b6038194bc8b7136cf7"
+      "sha256": "1c588bcb2641ab222e04d976a31f40b864bc6f7c6c739f13aa2c68214c8a0ef0"
     },
     {
       "path": "skills/bootstrap/plant-debug/SKILL.md",
