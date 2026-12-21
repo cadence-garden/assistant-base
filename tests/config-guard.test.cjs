@@ -462,6 +462,9 @@ test('guard: a variable named twice in one command has one value there', () => {
   performance.now = () => (steps++, 0);
   try { assert.strictEqual(decision(bash(COPIES)), 'pass'); } finally { performance.now = real; }
   assert.ok(steps > 20 && steps < 200, steps + ' steps for twenty copies');
+  // A place that comes in with another variable's value holds what was true when that was assigned.
+  for (const c of ['b=.claude; a=$b; b=settings.json; cp /kit/x $a/$b', 'p=docs; for b in .claude settings.json; do cp /kit/x "$p/$b"; p=$b; done', 'b=settings.json; t=/kit/$b; b=.claude; cp $t $b/', 'b=.claude; a=${b}; b=settings.json; echo "{}" > ${a}/${b}', 'b=.claude; a=$b; b=settings.json; tee $a/$b < /kit/x']) assert.strictEqual(decision(bash(c)), 'deny', c);
+  for (const c of ['$b=".claude"; $a=$b; $b="settings.json"; Copy-Item C:/kit/x "$a/$b"', '$b=".claude"; $a="$b"; $b="settings.json"; Set-Content -Path "$a/$b" -Value 1']) assert.strictEqual(decision(ps(c)), 'deny', c);
   // Each value still counts, in every place it is used, and two variables still combine.
   for (const c of ['for d in docs .claude; do cp /kit/$d/settings.json "$d/settings.json"; done', 'for d in docs .claude; do cp "/kit/$d/$d.json" "$d/settings.json"; done', 'A=.claude; for n in notes settings; do cp /kit/$n.json "$A/$n.json"; done', 'for d in docs .claude; do for n in notes settings; do cp /kit/$d/$n/$n.json "${d}/$n.json"; done; done']) assert.strictEqual(decision(bash(c)), 'deny', c);
 });

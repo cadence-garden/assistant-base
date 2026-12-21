@@ -148,18 +148,27 @@ function bindings(src, mode, root) {
   return name => name === 'PWD' ? ['.'] : vars.get(key(name)) || (process.env[name] !== undefined ? [process.env[name]] : env[name] !== undefined ? [env[name]] : [UNKNOWN]);
 }
 // Every value a word can have: {values, open}; open when some part is known only by running the command.
-// A variable named twice in one word has one value there, so all its places get the same value together.
+// A variable that the word itself names twice has one value in it, so those places get the same value
+// together. A name that comes in with a value was read when that value was assigned: it stays on its
+// own. So does every name in a word that holds code, whose parts run one after another.
 const VARIABLE = /\$(?:\{([A-Za-z_]\w*)\}|(?:env:|script:|global:|local:)?([A-Za-z_]\w*))/i, VARIABLES = new RegExp(VARIABLE.source, 'gi');
+const TIED = /\u0001(\d+)\u0001/g, NEXT = new RegExp('\\u0001(\\d+)\\u0001|' + VARIABLE.source, 'i');
 function spell(word, look) {
-  let out = [String(word)], open = false;
+  const text = String(word), names = text.match(VARIABLES) || [], twice = [...new Set(names.filter((n, i) => names.indexOf(n) !== i))];
+  const tied = /\$\(|[;&|\n\u0001`]/.test(text) ? [] : twice;
+  let out = [text.replace(VARIABLES, n => tied.includes(n) ? '\u0001' + tied.indexOf(n) + '\u0001' : n)], open = false;
   for (let k = 0; k < 6; k++) {
     inTime();
     out = [...new Set(out.flatMap(s => {
-      const m = VARIABLE.exec(s);
-      return m ? look(m[1] || m[2]).map(v => s.replace(VARIABLES, n => n === m[0] ? v : n)) : [s];
+      const m = NEXT.exec(s);
+      if (!m) return [s];
+      if (m[1] === undefined) return look(m[2] || m[3]).map(v => s.slice(0, m.index) + v + s.slice(m.index + m[0].length));
+      const n = VARIABLE.exec(tied[m[1]]);
+      return look(n[1] || n[2]).map(v => s.split(m[0]).join(v));
     }))];
     if (out.length > 2000) { out.length = 2000; open = true; } // the values left out are not known
   }
+  if (tied.length) out = out.map(s => s.replace(TIED, (m, i) => tied[i])); // a place not reached is not known
   const values = out.filter(s => { const known = !/\$[({\w@*#?]|\{[^{}]*(?:,|\.\.)[^{}]*\}/.test(s); if (!known) open = true; return known; });
   return {values, open};
 }
