@@ -65,7 +65,7 @@ const message = problems => `Your final message is the trace of the test mode, a
 function decide(input, env = process.env) {
   if (!input.session_id) return null;
   const sent = fs.existsSync(mark(input.session_id));
-  if (input.stop_hook_active && !sent) return null; // another hook continued this turn
+  // A turn that another Stop hook continued is checked too: the mark keeps the send-back to once.
   const mode = testMode(firstPrompt(input.transcript_path) ?? '', env);
   if (!mode) return null;
   const trace = traceOf(lastReply(input));

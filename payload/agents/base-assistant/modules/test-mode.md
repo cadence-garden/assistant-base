@@ -5,8 +5,9 @@ Loaded first when an invocation's envelope says `execution_mode: test`. Source:
 
 Load every instruction as for the real work, and do none of the work: your report is
 built on them. You report the chain you would run and stop: who you are, the Skill,
-context and compute you resolved, and whom you would hand the work to with which ticket. The caller compares your trace with one written independently, and
-the host's own records show what actually ran.
+context and compute you resolved, and whom you would hand the work to with which ticket.
+The caller compares your trace with one written independently, and the host's own
+records show what actually ran.
 
 ## The envelope
 
