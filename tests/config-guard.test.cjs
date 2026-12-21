@@ -342,7 +342,7 @@ test('guard: checks in limited time; a command too large to check is denied, not
     assert.strictEqual(d.decision, 'deny');
     assert.match(d.message, /split it into smaller/i);
     assert.doesNotMatch(d.message, /ask the person|propose/);
-    assert.ok(performance.now() - t < 28000, 'below the 30 seconds after which the host stops a hook');
+    assert.ok(performance.now() - t < 10000, 'below the 10 seconds after which the host stops a hook of an older set-up');
   }
   assert.strictEqual(guard.decide(bash('node writer.cjs'), {}, ROOT, new Date(), {limit: 0}).reason, 'the check ran out of time');
   assert.strictEqual(decision(bash('for i in ' + Array.from({length: 60}, (_, i) => i).join(' ') + '; do node ' + RUN + '/plain/ok.cjs $i; done')), 'pass', 'an ordinary loop is checked in full');
@@ -444,9 +444,28 @@ test('guard: a check that the computer slows down answers by the command, not by
   assert.strictEqual(stalled(4500, () => decision(bash(COPIES))), 'pass', '4.5 seconds lost to load change nothing');
   assert.strictEqual(stalled(4500, () => decision(bash('cp /kit/settings.json .claude/'))), 'deny');
   // Past the backstop below the host's limit the check is denied, and says that the computer was slow.
-  const late = stalled(25000, () => guard.decide(bash(COPIES), {}, ROOT));
+  const late = stalled(8100, () => guard.decide(bash(COPIES), {}, ROOT));
   assert.deepStrictEqual([late.decision, late.reason], ['deny', 'the check ran out of time']);
   assert.match(late.message, /under heavy load/);
+});
+test('guard: the time limit counts from the start of the process and ends before 10 seconds, the oldest limit of the host', () => {
+  // The real hook, in a process whose clock says that starting took this long.
+  const slow = ms => { const f = path.join(OTHER, 'slow-' + ms + '.cjs'); fs.writeFileSync(f, 'const real = performance.now.bind(performance); performance.now = () => real() + ' + ms + ';'); return f; };
+  const hook = ms => { const r = spawnSync(process.execPath, ['--require', slow(ms), path.join(__dirname, '..', 'hooks', 'config-guard.cjs')], {input: JSON.stringify({session_id: 'S', ...bash(COPIES)}), encoding: 'utf8', env: {...process.env, CLAUDE_PROJECT_DIR: ROOT}}); return r.stdout ? JSON.parse(r.stdout).hookSpecificOutput : null; };
+  assert.strictEqual(hook(0), null);
+  for (const ms of [8000, 9000]) { const d = hook(ms); assert.strictEqual(d && d.permissionDecision, 'deny', ms + ' ms'); assert.match(d.permissionDecisionReason, /before the time a hook has/); }
+});
+test('guard: a command with the character the guard marks places with is denied, wherever it comes from', () => {
+  const M = '\u0001', script = path.join(ROOT, 'marked.sh'); fs.writeFileSync(script, 'b=docs; cp /kit/$b/x "$b/' + M + '0' + M + '"\n');
+  const env = 'GUARD_TEST_MARK'; process.env[env] = M + '7' + M;
+  try {
+    for (const input of [bash('cp /kit/x "docs/' + M + '3' + M + '"'), bash('b=' + M + '9' + M + '; cp /kit/$b "$b/$b"'), bash('echo ' + M), bash('sh marked.sh'), bash('cp /kit/x "docs/$' + env + '"'), bash('b=docs; cp /kit/$b "$b/$' + env + '"'),
+      ps('Copy-Item C:/kit/x "docs/' + M + '3' + M + '"'), ps('$b="' + M + '9' + M + '"; Copy-Item C:/kit/x "docs/$b"'), ps('Copy-Item C:/kit/x "docs/$env:' + env + '"')]) {
+      const d = guard.decide(input, {}, ROOT), c = JSON.stringify(input.tool_input.command);
+      assert.deepStrictEqual([d.decision, d.reason], ['deny', 'the command holds the character U+0001'], c);
+      assert.match(d.message, /Write the command without that character/);
+    }
+  } finally { delete process.env[env]; fs.rmSync(script); }
 });
 test('guard: a command over the step budget is denied, however fast the computer is', () => {
   const deep = 'for a in ' + twenty('a') + '; do for b in ' + twenty('b') + '; do for c in ' + twenty('c') + '; do ' + Array.from({length: 8}, (_, i) => 'cp -r /kit/$a/$b/$c/. "docs' + i + '/$a/$b/$c/"').join('; ') + '; done; done; done';

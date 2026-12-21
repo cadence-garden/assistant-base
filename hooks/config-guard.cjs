@@ -69,16 +69,20 @@ function ownerOnly(words) {
 
 // How much the check may do is counted in steps, the same on any machine: a command with more
 // combinations than STEPS is denied, with the advice to split it, however fast the computer is.
-// The clock is only a backstop below the host's limit (30 s in hooks.json): a hook the host stops
-// decides nothing and the call goes ahead, so a check that is still running at TIME_MS is denied too.
+// The clock is only a backstop below the host's limit: a hook the host stops decides nothing and the call
+// goes ahead, so a check that is still running at TIME_MS is denied too. It counts from the start of the
+// process and stays below 10 s, the limit that a garden set up by 0.1.20 keeps until its hooks are
+// registered again (hooks.json now says 30 s).
 const STEPS = 20000;
-const TIME_MS = 20000;
+const TIME_MS = 8000;
 class OutOfTime extends Error { constructor(message, kind) { super(message); this.kind = kind; } }
 let until = Infinity, left = Infinity, clock = () => performance.now();
 const inTime = () => {
   if (--left < 0) throw new OutOfTime('the command makes too many combinations to check', 'size');
   if (clock() > until) throw new OutOfTime('the time for this check is used up', 'time');
 };
+// spell() marks places with U+0001: a text that brings that character itself cannot be checked.
+const unmarked = text => { if (String(text).includes('\u0001')) throw new OutOfTime('the command holds the character U+0001', 'mark'); return text; };
 
 // Programs that only read or print what their arguments name. Any other program whose arguments name
 // an enforcement file is denied: a script or tool given the path may write it (default deny).
@@ -154,7 +158,7 @@ function bindings(src, mode, root) {
 const VARIABLE = /\$(?:\{([A-Za-z_]\w*)\}|(?:env:|script:|global:|local:)?([A-Za-z_]\w*))/i, VARIABLES = new RegExp(VARIABLE.source, 'gi');
 const TIED = /\u0001(\d+)\u0001/g, NEXT = new RegExp('\\u0001(\\d+)\\u0001|' + VARIABLE.source, 'i');
 function spell(word, look) {
-  const text = String(word), names = text.match(VARIABLES) || [], twice = [...new Set(names.filter((n, i) => names.indexOf(n) !== i))];
+  const text = String(unmarked(word)), names = text.match(VARIABLES) || [], twice = [...new Set(names.filter((n, i) => names.indexOf(n) !== i))];
   const tied = /\$\(|[;&|\n\u0001`]/.test(text) ? [] : twice;
   let out = [text.replace(VARIABLES, n => tied.includes(n) ? '\u0001' + tied.indexOf(n) + '\u0001' : n)], open = false;
   for (let k = 0; k < 6; k++) {
@@ -162,9 +166,9 @@ function spell(word, look) {
     out = [...new Set(out.flatMap(s => {
       const m = NEXT.exec(s);
       if (!m) return [s];
-      if (m[1] === undefined) return look(m[2] || m[3]).map(v => s.slice(0, m.index) + v + s.slice(m.index + m[0].length));
+      if (m[1] === undefined) return look(m[2] || m[3]).map(unmarked).map(v => s.slice(0, m.index) + v + s.slice(m.index + m[0].length));
       const n = VARIABLE.exec(tied[m[1]]);
-      return look(n[1] || n[2]).map(v => s.split(m[0]).join(v));
+      return look(n[1] || n[2]).map(unmarked).map(v => s.split(m[0]).join(v));
     }))];
     if (out.length > 2000) { out.length = 2000; open = true; } // the values left out are not known
   }
@@ -608,7 +612,7 @@ function targetsOf(input, root, now = new Date()) {
   if (tool === 'NotebookEdit') add(protectedLabel(hostPath(cwd, ti.notebook_path), root), tool);
   if (!SHELL_TOOLS.has(tool)) return out;
   const mode = tool === 'PowerShell' || (tool === TERMINAL && process.platform === 'win32') ? 'pwsh' : 'bash';
-  const cmds = expand(ti.command, mode, {cwd});
+  const cmds = expand(unmarked(ti.command), mode, {cwd});
   const vars = variables(ti.command, root);
   const look = bindings(ti.command, mode, root);
   // A path printed by a $(...) source reaches the command around it.
@@ -846,6 +850,8 @@ function decide(input, cfg = {}, root = process.env.CLAUDE_PROJECT_DIR || proces
   let targets;
   try { targets = targetsOf(input, root, now); } catch (e) {
     if (!(e instanceof OutOfTime)) throw e;
+    if (e.kind === 'mark') return {decision: 'deny', reason: e.message, targets: ['a command the guard cannot read'],
+      message: 'The guard could not check this command: it, a script it runs or a value it uses holds the control character U+0001, which the guard uses itself. Write the command without that character. Do not route around this check.'};
     const size = e.kind === 'size';
     return {decision: 'deny', reason: size ? 'the command makes too many combinations to check' : 'the check ran out of time', targets: [size ? 'a command too large to check' : 'a check the computer was too slow for'],
       message: size ? 'The guard could not check this command: the loops, folders and scripts in it make too many combinations. Split it into smaller commands, with fewer folder changes and scripts in each, and run them one after another. Do not route around this check.'
@@ -872,8 +878,7 @@ function main() {
   run(HOOK, input => {
     const root = projectRoot();
     try { approval.settle(input, root); } catch (e) { log(HOOK, input, 'error-open', `settle: ${e.message}`); }
-    // Counted from the start of this process; a late start still leaves time for an ordinary command.
-    const d = decide(input, config(), root, new Date(), {limit: Math.max(TIME_MS, performance.now() + 1500)});
+    const d = decide(input, config(), root, new Date(), {limit: TIME_MS}); // performance.now() counts from the start of this process
     if (INPUT_TOOL.test(input.tool_name || '') && d.decision === 'pass' && d.targets && input.session_id) { try { saveTargets(root, input.session_id, d.targets); } catch { /* best effort */ } }
     if (d.decision === 'pass') { if (d.logPass) log(HOOK, input, 'allowed', d.reason, {tool: input.tool_name}); return; }
     log(HOOK, input, d.decision, d.reason, {tool: input.tool_name, targets: d.targets, host: process.env.CLAUDE_CODE_HOST_SESSION_ID || null});
