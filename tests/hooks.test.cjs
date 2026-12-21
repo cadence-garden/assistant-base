@@ -40,6 +40,10 @@ test('marker in a started chat: behind each host header, also in free words; quo
     for (const brief of ['Do it.\nCadence delegate: role=r parent=p', '> Cadence delegate: role=r parent=p', 'Write "Cadence delegate: role=r parent=p" first.'])
       assert.strictEqual(lib.markerOf(h + brief), null, h + brief);
   }
+  for (const line of ['role=<role> parent=<id>', 'role=qa parent=<your session id>', 'role=<lane name, one word> parent=p', 'role=qa parent=p<id>']) {
+    assert.strictEqual(lib.markerOf('Cadence delegate: ' + line), null, line);
+    assert.deepStrictEqual(lib.markerOf(headers[0] + 'Cadence delegate: ' + line), nameless, line);
+  }
   assert.strictEqual(lib.markerOf(`${note}Background ${from}Briefs open with\nCadence delegate: role=r parent=p\n\nTask:\nDo it.`), null, 'quoted in the background');
   for (const own of ['Cadence delegate: what does this line mean?', note + 'Cadence delegate: what is it?']) assert.strictEqual(lib.markerOf(own), null, 'a person opens with these words');
   const t = transcript([user(headers[0] + 'Cadence delegate: you are the lane "X".')]);

@@ -16,7 +16,8 @@
 const fs = require('node:fs');
 const path = require('node:path');
 
-const MARKER = /^Cadence delegate: role=(\S+) parent=(\S+)(?: operation=(\S+))?/;
+// A placeholder that nobody filled in (`role=<role>`) is no value.
+const MARKER = /^Cadence delegate: role=([^\s<>]+) parent=([^\s<>]+)(?=\s|$)(?: operation=([^\s<>]+)(?=\s|$))?/;
 const PREAMBLE = /^(?:Background \(from the session that started this one\):[\s\S]*?\nTask:|Task \(from the session that started this one\):)[ \t]*\r?\n/;
 const truthy = v => typeof v === 'string' && /^(1|true|yes)$/i.test(v.trim());
 
