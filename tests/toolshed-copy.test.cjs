@@ -30,3 +30,10 @@ test('a changed sentence in the copy is caught', () => {
   const sum = crypto.createHash('sha256').update(changed.replace(/\r\n/g, '\n')).digest('hex');
   assert.notStrictEqual(sum, lock.files[core]);
 });
+
+test('the copy carries no private part: no commit identity', () => {
+  const base = path.join(root, lock.copy);
+  for (const file of Object.keys(lock.files)) {
+    assert.doesNotMatch(fs.readFileSync(path.join(base, file), 'utf8'), /commit identity/i, file);
+  }
+});

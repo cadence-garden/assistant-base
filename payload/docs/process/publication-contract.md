@@ -120,18 +120,19 @@ exists.
 
 When Publisher has no binding for a target, or a binding fails:
 
-1. Publisher returns `blocked` with a **learn request**: the target or intent and
-   what it needs to know (destination, method, format).
-2. The **requester or the Gardener** answers first when it holds the method. The
-   Gardener knows the garden's repositories, boards and services, so it supplies
-   them instead of asking a person.
-3. Only when no assistant knows does Publisher ask **the user**, through its
-   normal question path. The user teaches the destination, method and format and
-   authorizes access in their own tools (signs in, connects a server).
+1. Publisher writes nothing yet and learns the method inside the same run: it reads,
+   without writing, the connected tools, the service's official documentation, the
+   project's knowledge and any path the requester or the project assistant supplied.
+2. It asks only for what the run cannot get: missing access, which the user grants
+   in their own tools (signs in, connects a server), or a reserved decision.
+3. A target, account or effect that the run does not name returns to the caller for
+   its own card. Publisher returns `blocked` with a **learn request** only when
+   discovery ends without a method, or such access, decision or target is missing.
 4. Publisher records the binding, performs the publication, reads it back and
    stores the binding as `verified` with that evidence.
 5. The next publication to that target reuses the binding without asking. A new
-   question comes only for a new target or a binding that fails; a failed
+   question comes only for missing access, a reserved decision or a target the run
+   does not name; a failed
    verification turns the binding back to `unverified`.
 
 A `carried` binding is used without asking. Its first verified write upgrades it

@@ -27,9 +27,9 @@ Cadence at a different tracker and only the binding changes.
 > through its executor Instance CRUD. Any
 > other role or skill names a **W** action only inside a publication request to
 > Publisher, never as a step it performs. Read actions stay available to every
-> skill. When Publisher returns a gap, the requester or the Gardener supplies what
-> it knows, Publisher asks the user only when no assistant knows, then stores the
-> verified binding and retries. The caller never writes itself, and no skill keeps
+> skill. A missing method is learned by Publisher inside the same
+> run; it asks only for missing access or a reserved decision, then stores the
+> verified binding and continues the same card. The caller never writes itself, and no skill keeps
 > any other write route.
 
 ## Why a contract and not one file per action
