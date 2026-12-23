@@ -42,7 +42,7 @@ This core is resolved for the role; never copy it.
 Read the current ticket first: goal, inputs, local overrides, checkpoint and return
 address. Use a known definition at its stated revision directly. Open the link and
 read the section when a field is unfamiliar, the revision changed or you are unsure
-a rule affects the next action. A cache entry alone is not understanding. If an
+a rule affects the next action. A cache entry is not understanding. If an
 optional reference is unavailable and the ticket suffices, continue; record a
 question against a step that depends on missing instructions and continue
 independent work.

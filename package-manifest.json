@@ -441,7 +441,7 @@
     {
       "path": "agents/base-assistant/core.md",
       "owner": "@cadence-garden/assistant-base",
-      "sha256": "3539d444efb42d2ccc1a52078a374d1eb97fa2db868c75dc84a926724ad409f0"
+      "sha256": "6de030c4eae74a4f007c1d18b39debb2703b0921d8ebdd3648769499b2536ffd"
     },
     {
       "path": "agents/base-assistant/modules/cards-and-callbacks.md",
