@@ -161,6 +161,12 @@ test('no false alarm: Russian words that only look like verbs, a short noun phra
   const root = garden();
   for (const t of ['\u0415\u0441\u0442\u044c \u0432\u043e\u043f\u0440\u043e\u0441\u044b?', '\u0415\u0441\u0442\u044c \u043b\u0438 \u0441\u043c\u044b\u0441\u043b \u0434\u0435\u043b\u0430\u0442\u044c \u044d\u0442\u043e \u0441\u0435\u0439\u0447\u0430\u0441?', '\u041e\u043f\u044f\u0442\u044c?', '\u0425\u043e\u0442\u044c \u0447\u0442\u043e-\u0442\u043e?', '\u041f\u043e\u0447\u0442\u0438 \u0433\u043e\u0442\u043e\u0432\u043e?', 'Merge order?', 'The card says: please approve the release.'])
     assert.strictEqual(chat(root).end('Notes.\n\n' + t), null, t);
+  // From a measured sample: a decision announced for later, a request to refrain, a bare "you're welcome".
+  for (const t of ['So I sent on a proposal for an automatic block, which would need your decision later.', 'One step needs your decision, but only after the guard passes review.', 'Until then please run no long rounds, and the test suite only with one worker.', '\u041f\u043e\u0436\u0430\u043b\u0443\u0439\u0441\u0442\u0430!'])
+    assert.strictEqual(chat(root).end('Notes.\n\n' + t), null, t);
+  // A request that waits now is still one, also in the third person in Russian.
+  assert.ok(chat(root).end('Notes.\n\nOne step needs your decision now.'));
+  assert.ok(chat(root).end('Notes.\n\n\u0412\u043e\u043f\u0440\u043e\u0441 \u043f\u0440\u043e \u043a\u043e\u043f\u0438\u044e \u043f\u0440\u043e\u0435\u043a\u0442\u0430 \u0432\u0441\u0451 \u0435\u0449\u0451 \u0436\u0434\u0451\u0442 \u0432\u0430\u0448\u0435\u0433\u043e \u043e\u0442\u0432\u0435\u0442\u0430.'));
   // A Russian request is still one.
   assert.ok(chat(root).end('\u0413\u043e\u0442\u043e\u0432\u043e.\n\n\u0412\u044b\u043f\u0443\u0441\u0442\u0438\u0442\u044c 0.1.24 \u0441\u0435\u0439\u0447\u0430\u0441?'));
   // The person's question counts only while it is the last message the chat got.
