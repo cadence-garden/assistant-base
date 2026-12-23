@@ -372,11 +372,22 @@ const PROPOSES = /^(propose|\u043f\u0440\u0435\u0434\u043b\u0430\u0433\u0430)/iu
 // The earlier request of this kind that makes this one a second request, in any chat, or null: one still open, or one
 // answered within a day. Once a proposed setup of this kind was put to the person and answered, the answer stands.
 const KIND_DAY = 24 * 3600 * 1000;
+// Newest first, and each transcript is read once at most: for proposals, for requests of the last day and for at
+// most KIND_OLDER older ones, so a long record stays within the hook's time limit.
+const KIND_OLDER = 20;
 function kindBefore(kind, now = Date.now()) {
-  const same = recorded().filter(r => r.kind === kind).map(r => ({...r, state: stateOf(r)})).filter(r => r.state !== 'void');
-  if (same.some(r => r.proposes && r.state !== 'open')) return null;
-  // A plain request has no answer labels: any reply of the person counts as its answer.
-  return same.find(r => r.state === 'open' || (r.state === 'replied' && !r.plain) || now - Date.parse(r.at) < KIND_DAY) || null;
+  const same = recorded().filter(r => r.kind === kind).reverse(), states = new Map();
+  const state = r => { if (!states.has(r)) states.set(r, stateOf(r)); return states.get(r); };
+  if (same.filter(r => r.proposes).slice(0, KIND_OLDER).some(r => !['open', 'void'].includes(state(r)))) return null;
+  let older = 0;
+  for (const r of same) {
+    const recent = now - Date.parse(r.at) < KIND_DAY;
+    if (!recent && ++older > KIND_OLDER) break;
+    const s = state(r);
+    // A plain request has no answer labels: any reply of the person counts as its answer.
+    if (s !== 'void' && (recent || s === 'open' || (s === 'replied' && !r.plain))) return r;
+  }
+  return null;
 }
 const kindMessage = (kind, first, go) => `This is the second request for a ${kind} approval (the first: ${first.at}, step ${first.step}). A kind that comes back is a design fault: propose a one-time setup or a standing permission that settles it, and ask for that once, with Setup: propose <the setup>. ${go}`;
 

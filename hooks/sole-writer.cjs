@@ -171,7 +171,9 @@ function declaredRemotes(commands) {
 }
 
 // The script with each variable replaced that it sets exactly once, to a plain value. A quoted value may hold
-// spaces (a folder such as "My work"); putting it in shows only text the shell would also see. A value
+// spaces (a folder such as "My work"); putting it in shows only text the shell would also see. A value with a
+// quote character, or with # at the start of a word, is left out: once put in, the parser would read a quote or a
+// comment where the shell reads plain text, and could miss what follows. A value
 // may use another such variable (B="$A/x"), so this runs until nothing changes, five times at most.
 function withKnownValues(src) {
   let out = String(src || '');
@@ -179,6 +181,7 @@ function withKnownValues(src) {
     before = out;
     for (const [, name, dq, sq, bare] of [...out.matchAll(/(?:^|[\n;&(]|\bexport\s)[ \t]*([A-Za-z_]\w*)=(?:"([^"$`\\\n]*)"|'([^'\n]*)'|([\w:\/.#~-]+))(?=[ \t]*(?:[;&\n]|$))/g)]) {
       if ((out.match(new RegExp(`(?<![\\w$])(?<!\\$\\{)${name}(?!\\w|:[\\\\/])`, 'g')) || []).length !== 1) continue; // C:/ is a drive, not the variable C
+      if (/["']|(^|\s)#/.test(dq || sq || bare || '')) continue;
       out = out.replace(new RegExp(`\\$(?:${name}(?!\\w)|\\{${name}\\})`, 'g'), () => dq || sq || bare || '');
     }
   }

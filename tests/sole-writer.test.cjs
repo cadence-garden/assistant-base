@@ -181,6 +181,10 @@ test('git push: a remote that the same script points at a local folder passes, a
   for (const c of pass) assert.strictEqual(at(c), 0, c);
   for (const c of deny) assert.strictEqual(at(c), 1, c);
   assert.strictEqual(at(`B=${R}/r.git; git push "$B" main; gh pr merge 1`), 1, 'another write in the script still counts');
+  // A value that would read as a comment or a quote once put in is not put in, so nothing after it is hidden.
+  for (const c of [`C="${R}/r.git #"; git push $C main; gh pr merge 1`, `C=#x; git push ${R}/r.git $C; gh pr merge 1`, `C="${R}/r'x"; git push $C main; gh pr merge 1`])
+    assert.ok(at(c) >= 1, c);
+  assert.strictEqual(at(`D="${R}/#a/02.1"; git push "$D/r.git" main`), 0, '# inside a word stays plain text');
 });
 
 test('git push resolves a named remote: a local URL passes', () => {
