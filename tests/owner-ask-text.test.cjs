@@ -1,0 +1,142 @@
+'use strict';
+// Owner-ask gate at the end of a turn (owner-ask-text): a request to the person in plain text is checked like
+// one in a question dialog. Written before the code.
+const test = require('node:test');
+const assert = require('node:assert');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const {spawnSync} = require('node:child_process');
+const HOOK = path.join(__dirname, '..', 'hooks', 'owner-ask-gate.cjs');
+const gate = require(HOOK);
+
+// One garden with its own .cadence/hooks; one chat is one session with its transcript.
+function garden() { const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ask-text-')); fs.mkdirSync(path.join(root, '.cadence', 'hooks'), {recursive: true}); return root; }
+function chat(root, {id = 'S' + Math.random().toString(36).slice(2, 8), first = 'Release the new version.', delegate = false} = {}) {
+  const file = path.join(root, id + '.jsonl');
+  const put = e => fs.appendFileSync(file, JSON.stringify({isSidechain: false, sessionId: id, timestamp: new Date().toISOString(), ...e}) + '\n');
+  const human = {origin: {kind: 'human'}, turnOrigin: 'human'};
+  put({type: 'user', ...human, message: {role: 'user', content: (delegate ? 'Cadence delegate: role=dev parent=local_p\n' : '') + first}});
+  const c = {
+    id, file,
+    typed(text) { put({type: 'user', ...human, message: {role: 'user', content: text}}); return c; },
+    // The end of a turn with this final message: the block reason, or null when it ends.
+    end(text, over = {}, env = {}) {
+      put({type: 'assistant', message: {role: 'assistant', content: [{type: 'text', text}]}});
+      const r = spawnSync(process.execPath, [HOOK], {encoding: 'utf8', input: JSON.stringify({hook_event_name: 'Stop', session_id: id, transcript_path: file, stop_hook_active: false, last_assistant_message: text, ...over}),
+        env: {...process.env, CLAUDE_PROJECT_DIR: root, CLAUDE_CODE_HOST_SESSION_ID: 'local_' + id, ...env}});
+      assert.strictEqual(r.status, 0, r.stderr);
+      return r.stdout ? JSON.parse(r.stdout).reason : null;
+    },
+    // The same ask through the question box of the wrap-up.
+    wrap(ask, recap = 'r') {
+      const r = spawnSync(process.execPath, [HOOK], {encoding: 'utf8', input: JSON.stringify({hook_event_name: 'PreToolUse', session_id: id, transcript_path: file, tool_name: 'mcp__ccd_turn__wrap_up', tool_use_id: 'tu' + Math.random(), tool_input: {recap, ask, actions: [{label: 'Yes'}, {label: 'Not now'}]}}),
+        env: {...process.env, CLAUDE_PROJECT_DIR: root, CLAUDE_CODE_HOST_SESSION_ID: 'local_' + id}});
+      assert.strictEqual(r.status, 0, r.stderr);
+      return r.stdout ? JSON.parse(r.stdout).hookSpecificOutput.permissionDecisionReason : null;
+    },
+    log: () => { try { return fs.readFileSync(path.join(root, '.cadence/hooks/events.jsonl'), 'utf8').trim().split('\n').map(JSON.parse).filter(e => e.hook === 'owner-ask-gate' && e.session === id).map(e => e.decision); } catch { return []; } },
+  };
+  return c;
+}
+// The lines a request to the person needs, as the gate names them.
+const LINES = (over = {}) => '\n\n' + Object.entries({Case: 'effect', Step: 'release-0124', Looked: 'the plan and the standing permissions; none covers this release', Recommend: 'release it after the checks passed',
+  'Without an answer': 'the release waits, other work goes on', Setup: 'the standing permission covers only versions with a green check run, and this one has none', ...over}).filter(([, v]) => v !== undefined).map(([k, v]) => `${k}: ${v}`).join('\n');
+
+const REPORT = 'The checks passed 66 of 66 runs, and the release notes are written.';
+const ASKS = [
+  ['a question at the end', REPORT + '\n\nShould I merge PR 41 and release 0.1.24?'],
+  ['please, in a statement', REPORT + ' Please approve the release in the Publisher chat.'],
+  ['the person is needed', REPORT + '\n\nI need your approval to publish the package.'],
+  ['waiting for the person', REPORT + '\n\nWaiting for your go-ahead before the push.'],
+  ['a choice', 'Both layouts work.\n\nWhich of the two layouts do you prefer?'],
+  ['want me to', 'The fix is ready.\n\n**Want me to release it now?**'],
+  ['let me know which', 'There are two ways to build it.\n\nLet me know which one you want.'],
+  ['in Russian, may I', '\u0421\u0442\u0435\u043d\u0434 \u043f\u0440\u043e\u0448\u0451\u043b.\n\n\u041c\u043e\u0436\u043d\u043e \u0432\u044b\u043f\u0443\u0441\u043a\u0430\u0442\u044c 0.1.24?'],
+  ['in Russian, please confirm', '\u0412\u0441\u0451 \u0433\u043e\u0442\u043e\u0432\u043e. \u041f\u043e\u0434\u0442\u0432\u0435\u0440\u0434\u0438\u0442\u0435, \u043f\u043e\u0436\u0430\u043b\u0443\u0439\u0441\u0442\u0430, \u0432\u044b\u043f\u0443\u0441\u043a \u0432 \u0447\u0430\u0442\u0435 Publisher.'],
+];
+
+test('a request to the person in plain text is sent back once when it does not state its case, search and setup', () => {
+  for (const [name, text] of ASKS) {
+    const c = chat(garden()), r = c.end(text);
+    assert.ok(r, name);
+    assert.match(r, /^Your final message asks the person/, name);
+    assert.match(r, /Case: .*Looked: .*Setup: /s, name);
+    assert.deepStrictEqual(c.log(), ['deny'], name);
+    // Continued by this hook, the turn ends: no loop.
+    assert.strictEqual(c.end(text, {stop_hook_active: true}), null, name);
+  }
+  const only = chat(garden()).end(ASKS[0][1] + LINES({Setup: undefined}));
+  assert.match(only, /does not state Setup/);
+});
+
+test('with its case, search and setup it passes, and is asked once', () => {
+  const root = garden(), c = chat(root);
+  assert.strictEqual(c.end(ASKS[0][1] + LINES()), null);
+  assert.deepStrictEqual(c.log(), ['allow']);
+  const again = c.typed('What about the docs?').end(ASKS[0][1] + LINES());
+  assert.match(again, /open already/);
+});
+
+test('a second request for the same kind of approval, also in another chat, is told to propose a one-time setup', () => {
+  const root = garden();
+  assert.strictEqual(chat(root).end(ASKS[0][1] + LINES()), null);
+  const other = chat(root), merge = 'The second fix is ready.\n\nShall I release 0.1.25 as well?' + LINES({Step: 'release-0125'});
+  const r = other.end(merge);
+  assert.match(r, /second request for a release/); assert.match(r, /propose a one-time setup/i);
+  assert.strictEqual(chat(root).end(merge.replace(/Setup: .*/, 'Setup: propose a standing permission for every release that passed the checks')), null);
+  // The question box counts the same kind.
+  assert.match(chat(root).wrap('Release 0.1.26 too?', LINES({Step: 'release-0126'})), /second request for a release/);
+  // Another kind is a first request.
+  assert.strictEqual(chat(root).end('Done.\n\nShould I give the reviewer write access to the repository?' + LINES({Step: 'access-1', Case: 'protection'})), null);
+});
+
+test('a delegate does not ask the person: the request becomes a card to its parent', () => {
+  for (const text of ['Should I push the branch?', '\u041f\u043e\u0434\u0442\u0432\u0435\u0440\u0434\u0438\u0442\u0435, \u043f\u043e\u0436\u0430\u043b\u0443\u0439\u0441\u0442\u0430, \u0440\u0435\u043b\u0438\u0437.', 'Done.\n\nPlease approve the merge.' + LINES()]) {
+    const r = chat(garden(), {delegate: true}).end(text);
+    assert.match(r, /question card to your parent/, text);
+  }
+  for (const text of ['Question: should the branch be pushed now?\nsources_checked: the plan', '# Callback: resume parent, x\n**Result:** done. Should I go on with the next step?', '## Request card\n| From \u2192 to | a \u2192 b |\n| Request | Please approve the merge |']) {
+    assert.strictEqual(chat(garden(), {delegate: true}).end(text), null, text);
+  }
+});
+
+test('exclusions: what is no request to the person ends as before', () => {
+  const root = garden();
+  const pass = (text, c = chat(root)) => assert.strictEqual(c.end(text), null, text);
+  // An answer to the person's own question.
+  pass('Run `npm test` in the package folder. Then please check the line with the totals.', chat(root, {first: 'How do I run the tests?'}));
+  // Offers that wait for nothing.
+  for (const t of ['Done. If you want, I can also add a test for it.', 'I can split it into two pull requests if you prefer.', 'Let me know if you have questions.', '\u0413\u043e\u0442\u043e\u0432\u043e. \u0415\u0441\u043b\u0438 \u0445\u043e\u0442\u0438\u0442\u0435, \u043c\u043e\u0433\u0443 \u0435\u0449\u0451 \u0434\u043e\u0431\u0430\u0432\u0438\u0442\u044c \u0442\u0435\u0441\u0442.']) pass(t);
+  // A question answered in the same paragraph, a quote, code.
+  pass('Should we use the old parser? No: the docs say it is gone, so I used the new one.');
+  pass('The helper asked: "Should I merge it?" I told it to wait for the checks.');
+  pass('The script ends with:\n```\nShall I go on? [y/N]\n```\nIt runs without a terminal now.');
+  pass('> Should I release it?\n\nThat was the old question; it is settled.');
+  // A protection's refusal, reported once; the second report of the same one is stopped.
+  const refused = 'The guard refused `git push origin main`. Please push it yourself if you still want it.', c = chat(root);
+  pass(refused, c);
+  assert.match(c.typed('Hm.').end(refused), /reported already/);
+  // A real sign-in or payment, also twice.
+  const sign = chat(root);
+  for (let i = 0; i < 2; i++) pass('Please sign in to GitHub in the browser pane; I go on when it is done.', sign);
+  pass('The plan needs a payment. Please pay the invoice on the billing page.');
+  // A sign-in beside another request does not carry that one.
+  assert.match(chat(root).end('Please sign in to npm in the browser pane.\n\nShould I publish 0.1.24 after that?'), /does not state/);
+  // An ordinary report, and the plain copy of the question that the wrap-up of this turn already asked.
+  pass(REPORT);
+  const w = chat(root);
+  assert.strictEqual(w.wrap('Should I merge PR 52?', LINES({Step: 'merge-52', Case: 'protection'})), null);
+  pass('Should I merge PR 52?', w);
+});
+
+test('outside the rule: the switch, no text, a broken input', () => {
+  const root = garden();
+  fs.writeFileSync(path.join(root, '.cadence/hooks/config.json'), JSON.stringify({ownerAskGate: {off: {expires: new Date(Date.now() + 30 * 864e5).toISOString().slice(0, 10), reason: 'test'}}}));
+  assert.strictEqual(chat(root).end(ASKS[0][1]), null);
+  const c = chat(garden());
+  assert.strictEqual(c.end('', {last_assistant_message: undefined}), null);
+  const r = spawnSync(process.execPath, [HOOK], {encoding: 'utf8', input: '{"hook_event_name": "Stop", ', env: {...process.env, CLAUDE_PROJECT_DIR: garden()}});
+  assert.strictEqual(r.status, 0); assert.strictEqual(r.stdout, '');
+  assert.strictEqual(typeof gate.plainAsks, 'function');
+});

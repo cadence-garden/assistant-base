@@ -12,7 +12,7 @@ const wrap = (ask, labels = []) => ({tool_name: 'mcp__ccd_turn__wrap_up', tool_i
 const askq = (question, labels) => ({tool_name: 'AskUserQuestion', tool_input: {questions: [{question, options: labels.map(label => ({label}))}]}});
 const decision = (input, delegate = null, cfg = {}) => gate.decide(input, delegate, cfg).decision;
 // The labels a question needs; a wrap-up may carry them in its recap.
-const full = (over = {}) => Object.entries({Case: 'decision', Step: 'parser-2', Looked: 'the plan and the decisions, no rule there', Recommend: 'the first option', 'Without an answer': 'I take the first option', ...over}).filter(([, v]) => v !== null).map(([k, v]) => `${k}: ${v}.`).join(' ');
+const full = (over = {}) => Object.entries({Case: 'decision', Step: 'parser-2', Looked: 'the plan and the decisions, no rule there', Recommend: 'the first option', 'Without an answer': 'I take the first option', Setup: 'no standing permission can settle a product decision', ...over}).filter(([, v]) => v !== null).map(([k, v]) => `${k}: ${v}.`).join(' ');
 const withCase = (input, over) => { const c = JSON.parse(JSON.stringify(input)); if (c.tool_input.recap) c.tool_input.recap += ' ' + full(over); else for (const q of c.tool_input.questions) q.question += ' ' + full(over); return c; };
 const empty = fs.mkdtempSync(path.join(os.tmpdir(), 'ask-none-'));
 process.env.CLAUDE_PROJECT_DIR = empty;
@@ -96,7 +96,7 @@ test('script: deny protocol, log line, fail open', () => {
 
 test('case: each of the five passes with its search; words alone do not let a question through', () => {
   for (const c of ['decision', 'fact', 'act', 'effect', 'protection', '\u0420\u0435\u0448\u0435\u043d\u0438\u0435', '\u0444\u0430\u043a\u0442']) assert.strictEqual(decision(withCase(wrap('Which colour should the door get?', ['Red', 'Blue']), {Case: c})), 'allow', c);
-  assert.strictEqual(decision({tool_name: 'mcp__ccd_turn__wrap_up', tool_input: {recap: '\u0413\u043e\u0442\u043e\u0432\u043e. \u0421\u043b\u0443\u0447\u0430\u0439: \u0444\u0430\u043a\u0442. \u0428\u0430\u0433: \u0434\u043e\u043c-1. \u0418\u0441\u043a\u0430\u043b: \u0434\u043e\u0433\u043e\u0432\u043e\u0440 \u0438 \u043f\u043e\u0447\u0442\u0430, \u0434\u0430\u0442\u044b \u043d\u0435\u0442. \u0421\u043e\u0432\u0435\u0442\u0443\u044e: \u0432\u0437\u044f\u0442\u044c \u043c\u0430\u0439. \u0411\u0435\u0437 \u043e\u0442\u0432\u0435\u0442\u0430: \u0431\u0435\u0440\u0443 \u043c\u0430\u0439.', ask: '\u041a\u043e\u0433\u0434\u0430 \u0432\u044b \u043f\u0435\u0440\u0435\u0435\u0445\u0430\u043b\u0438?'}}), 'allow', 'Russian labels');
+  assert.strictEqual(decision({tool_name: 'mcp__ccd_turn__wrap_up', tool_input: {recap: '\u0413\u043e\u0442\u043e\u0432\u043e. \u0421\u043b\u0443\u0447\u0430\u0439: \u0444\u0430\u043a\u0442. \u0428\u0430\u0433: \u0434\u043e\u043c-1. \u0418\u0441\u043a\u0430\u043b: \u0434\u043e\u0433\u043e\u0432\u043e\u0440 \u0438 \u043f\u043e\u0447\u0442\u0430, \u0434\u0430\u0442\u044b \u043d\u0435\u0442. \u0421\u043e\u0432\u0435\u0442\u0443\u044e: \u0432\u0437\u044f\u0442\u044c \u043c\u0430\u0439. \u0411\u0435\u0437 \u043e\u0442\u0432\u0435\u0442\u0430: \u0431\u0435\u0440\u0443 \u043c\u0430\u0439. \u041d\u0430\u0441\u0442\u0440\u043e\u0439\u043a\u0430: \u0434\u0430\u0442\u0443 \u0437\u043d\u0430\u0435\u0442 \u0442\u043e\u043b\u044c\u043a\u043e \u0432\u043b\u0430\u0434\u0435\u043b\u0435\u0446.', ask: '\u041a\u043e\u0433\u0434\u0430 \u0432\u044b \u043f\u0435\u0440\u0435\u0435\u0445\u0430\u043b\u0438?'}}), 'allow', 'Russian labels');
   assert.strictEqual(decision(wrap('Which colour should the door get? ' + full())), 'allow', 'labels in the question itself');
   for (const q of ['Merge both changes now?', 'Run the suite?', 'Publish the next version?', 'Start the next part?', 'Which approach for the store?', 'Keep it whole or split it in two?', 'Delegate the review?']) {
     const d = gate.decide(wrap(q, ['Yes', 'No']), null, {});
@@ -215,7 +215,8 @@ test('a repeat is the same question in the same chat; in doubt it passes', () =>
   assert.match(g.call('A', first), /open already/);
   assert.match(g.call('A', region({Step: 'other-4'})), /open already/, 'the same full text under another step');
   assert.strictEqual(g.call('B', first), 'allow', 'another chat');
-  const ask = (q, Step) => withCase(wrap(q, ['Yes', 'No']), {Case: 'effect', Step});
+  // Sameness of the text only: Setup proposes a setup, so a second request of one kind is not what is tested here.
+  const ask = (q, Step) => withCase(wrap(q, ['Yes', 'No']), {Case: 'effect', Step, Setup: 'propose a standing permission for this kind of step'});
   for (const [a, b] of [['Can you tell me where the contract applies?', 'Which region does it cover?'], ['Which region should the backup bucket of project Alpha use?', 'Which region should the backup bucket of project Beta use?'], ['May I delete the old customer records from the archive?', 'May I delete the old customer records from production?'], ['Take option A for the store?', 'Take option B for the store?'], ['Copy the records from Alpha to Beta?', 'Copy the records from Beta to Alpha?'], ['Close issue 18?', 'Close issue 19?']]) {
     assert.strictEqual(g.call('A', ask(a, 'same')), 'allow', a);
     assert.strictEqual(g.call('A', ask(b, 'same')), 'allow', b);
