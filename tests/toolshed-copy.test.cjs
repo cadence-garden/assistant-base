@@ -31,9 +31,22 @@ test('a changed sentence in the copy is caught', () => {
   assert.notStrictEqual(sum, lock.files[core]);
 });
 
-test('the copy carries no private part: no commit identity', () => {
+// The Publisher's description lists three parts that only its private version has: the gate around every
+// write command with its signed override, the commit identity, and the receipt and gap check of the write trail.
+const PRIVATE = [
+  ['the gate around every write command', /egress gate|signed override/i],
+  ['the commit identity', /commit identity|commit_identity/i],
+  ['the receipt and gap check of the write trail', /trail receipt|gap check|needs 0 gaps/i]];
+
+test('the copy carries no private part', () => {
   const base = path.join(root, lock.copy);
-  for (const file of Object.keys(lock.files)) {
-    assert.doesNotMatch(fs.readFileSync(path.join(base, file), 'utf8'), /commit identity/i, file);
+  for (const file of AREAS.flatMap(a => walk(base, a))) {
+    const text = fs.readFileSync(path.join(base, file), 'utf8');
+    for (const [part, re] of PRIVATE) assert.doesNotMatch(text, re, `${file}: ${part}`);
   }
+});
+
+test('exclusion: each private part would be caught', () => {
+  const planted = ['Run the egress gate first.', 'Use the resolved commit identity.', 'A trail receipt is returned.'];
+  PRIVATE.forEach(([part, re], i) => assert.match(planted[i], re, part));
 });
