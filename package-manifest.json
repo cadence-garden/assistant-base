@@ -441,7 +441,7 @@
     {
       "path": "agents/base-assistant/core.md",
       "owner": "@cadence-garden/assistant-base",
-      "sha256": "18ca793c71dfa9f79b37dc20c5a0f50863480b966ae99fbe2f8c0c94f5e17628"
+      "sha256": "3539d444efb42d2ccc1a52078a374d1eb97fa2db868c75dc84a926724ad409f0"
     },
     {
       "path": "agents/base-assistant/modules/cards-and-callbacks.md",
@@ -466,12 +466,12 @@
     {
       "path": "agents/base-assistant/modules/temporary-work.md",
       "owner": "@cadence-garden/assistant-base",
-      "sha256": "d2370fced3a1b42975ba95fdf3cd484e2f8c26eeffd0dca8edf55d905bd7c070"
+      "sha256": "18446c1176eb36be94ef0bd074242bc802ee2e2bae066f6172b45d5483af6c58"
     },
     {
       "path": "agents/base-assistant/modules/test-mode.md",
       "owner": "@cadence-garden/assistant-base",
-      "sha256": "ecfc462b1c79ad931348fcdc29423a25780367f6db31c3f5ab71308b813e03e6"
+      "sha256": "7d534bdeff2c88b199f85a56c15328c6afcb6df208b4aab615a104ea198353e9"
     },
     {
       "path": "cadence-patterns/concepts/assistant.md",
@@ -731,7 +731,7 @@
     {
       "path": "docs/process/assistant-execution.md",
       "owner": "@cadence-garden/assistant-base",
-      "sha256": "f684dd51732dc1d81162b839778aed8d8f10de041e864c26a14f8fb8ff226572"
+      "sha256": "b6c0c9a990ecc1f9c5180f9ef3c8d6079d84b18e102ec055a08ef75b1e5ee583"
     },
     {
       "path": "docs/process/comment-voice.md",

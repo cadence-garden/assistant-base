@@ -3,6 +3,20 @@
 Loaded before any helper is started: a host subagent, a side session or a temporary
 role invocation. Requires the compute module.
 
+## Can a helper start?
+
+A list of agents, sessions or agent types is only a help. When looking at it is refused,
+fails, or the list is empty or lacks the role, that does not show that no helper can
+start. Nor does a missing agent type: a general helper that loads the role is a start too.
+Leave the list and try the start itself once, within the authority of your task, by the
+way this host offers for it; only its result shows it. Never report a way to start as
+missing untried.
+
+If the start is refused, the refusal ends the step: do not start the helper by another
+way and do not do its work in its place. Report the exact refusal and the work that is
+held. A refused list stays refused too: do not get it by another way. When a refusal
+names starting helpers itself, there is nothing left to try.
+
 ## Choose the definition
 
 1. Find the authored assistant that owns the work: installed roles first, then the
