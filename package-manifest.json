@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "name": "@cadence-garden/assistant-base",
-  "version": "0.1.23",
+  "version": "0.1.25",
   "entrypoints": {
     "agent": "AGENTS.md",
     "roles": "agents-library/library.schema.yaml"
@@ -421,7 +421,7 @@
     {
       "path": "agents-library/docs/agent-conduct.md",
       "owner": "@cadence-garden/assistant-base",
-      "sha256": "a0c932fea9c8e2a00693e04fc3ea6edfe2ce29c0c87526dbf1320fb1497dcf79"
+      "sha256": "cfc1e328c381d46578095aace3f85013b3aad78c6e835df7d81468090d6c1800"
     },
     {
       "path": "agents-library/docs/role-configuration-pattern.md",
@@ -436,12 +436,12 @@
     {
       "path": "agents/base-assistant/context-map.json",
       "owner": "@cadence-garden/assistant-base",
-      "sha256": "cb39d0219c6bcf4d43016bff7d0328968b3c8f8fef7608b10a9e2902ddc7ec3e"
+      "sha256": "4d63a86309d7e459ee2117a048b622649bc9d624d20532904905fb9bd2bc79cd"
     },
     {
       "path": "agents/base-assistant/core.md",
       "owner": "@cadence-garden/assistant-base",
-      "sha256": "8700c6ed010fa6ea6e92f7ecb8ec8f25df328d05138c445feab1e46ed897ee04"
+      "sha256": "6de030c4eae74a4f007c1d18b39debb2703b0921d8ebdd3648769499b2536ffd"
     },
     {
       "path": "agents/base-assistant/modules/cards-and-callbacks.md",
@@ -456,7 +456,7 @@
     {
       "path": "agents/base-assistant/modules/senior-mindset.md",
       "owner": "@cadence-garden/assistant-base",
-      "sha256": "51c0f75ff411503215371ded600fd77d64d828d8ef9a2908ccc9324eaf336781"
+      "sha256": "f513ddf5c94643a3f6f53c34fc495b3d9d9e2f0612b7f07c38841c5493dd5c84"
     },
     {
       "path": "agents/base-assistant/modules/startup-and-rollout.md",
@@ -586,7 +586,7 @@
     {
       "path": "cadence-patterns/patterns/12-conflicts-resolve-toward-the-core.md",
       "owner": "@cadence-garden/assistant-base",
-      "sha256": "1cfc25d550825232e9f3687a3e27e72ea8a5ef7b3937b63d8960ce1d97d46054"
+      "sha256": "167ffa2de71111cc04e31881ce4481592488d8d01910b3119a8e2b18598887d3"
     },
     {
       "path": "cadence-patterns/patterns/13-write-through-the-publisher.md",
@@ -621,7 +621,7 @@
     {
       "path": "cadence-patterns/patterns/19-ask-only-what-the-human-holds.md",
       "owner": "@cadence-garden/assistant-base",
-      "sha256": "af1152207e50f212b5437436bde0652767701f16acc17a84e6170dd347b0983e"
+      "sha256": "0acaf1ad439fcd776c2a38bab766b003f252bb16cc0c94fd7677a6ec61e54561"
     },
     {
       "path": "cadence-patterns/patterns/20-question-climbs-the-owner-chain.md",
@@ -631,7 +631,7 @@
     {
       "path": "cadence-patterns/templates/assistant.md",
       "owner": "@cadence-garden/assistant-base",
-      "sha256": "9c01dda4a04b5cf78d3e32ea72e0bc4711d61ad60343447becb318f62b41b919"
+      "sha256": "ced228d3104835d8a151b2ad2d6b243c94a42085086c7e92614b53110530a816"
     },
     {
       "path": "cadence-patterns/templates/callback-ticket.md",
@@ -731,7 +731,7 @@
     {
       "path": "docs/process/assistant-execution.md",
       "owner": "@cadence-garden/assistant-base",
-      "sha256": "8692619cec72371481330f9d1cbb58ec1f017f5ee32f8018318f463957069d17"
+      "sha256": "b6c0c9a990ecc1f9c5180f9ef3c8d6079d84b18e102ec055a08ef75b1e5ee583"
     },
     {
       "path": "docs/process/comment-voice.md",
@@ -751,7 +751,7 @@
     {
       "path": "docs/process/contextual-conduct.md",
       "owner": "@cadence-garden/assistant-base",
-      "sha256": "9af9665b54b894b96617363e3d34fddbe372ff20e8ce97206e87b484634db3ef"
+      "sha256": "58df4a41f6ece55b478a97711f217d75d3370b5676dca15d64d2263d9062ee40"
     },
     {
       "path": "docs/process/core-definition.md",
@@ -816,12 +816,12 @@
     {
       "path": "docs/process/provider-actions.md",
       "owner": "@cadence-garden/assistant-base",
-      "sha256": "4d24fe565cb618d17c2240931dbc5d031c31f9923cbef0261243319385d81c0f"
+      "sha256": "6257a073e3c875a72a7a5e69b9a8ddf54c6fa5f11aa81209daae8efb358969c5"
     },
     {
       "path": "docs/process/publication-contract.md",
       "owner": "@cadence-garden/assistant-base",
-      "sha256": "fee7904b351825e91e2d847a6f13461b0e65f2b951b1b39ce83a935681ec1637"
+      "sha256": "7b28e85eafe10391708ecfdfac486a7dfa21ba0df36fd58eb06de990337d8b80"
     },
     {
       "path": "docs/process/publication-defaults.md",
@@ -871,7 +871,7 @@
     {
       "path": "docs/process/standards/agent-communication.md",
       "owner": "@cadence-garden/assistant-base",
-      "sha256": "224281bf2e443c235c89ee32078ed4452b729138839bdefbe4aaa088673ec25b"
+      "sha256": "5404c317921d79182289ebf21ac1b912ddc705312ba4a0fd1b783b18607b4df9"
     },
     {
       "path": "docs/process/standards/issue-standard.md",
@@ -906,7 +906,7 @@
     {
       "path": "instructions/assistant-core.md",
       "owner": "@cadence-garden/assistant-base",
-      "sha256": "8575e4b889a67fece2e14a51eb2f01692860bb6f30f9082629747ea2ec1d568a"
+      "sha256": "8184be52bf41349fb82dcc487cf451ce022ff7e7932ce655ff4735caaf506977"
     },
     {
       "path": "instructions/compute-budget.md",
@@ -921,7 +921,7 @@
     {
       "path": "instructions/delegation-status.md",
       "owner": "@cadence-garden/assistant-base",
-      "sha256": "23c93142d47e983a65b8806888de0a028026499c7a7c245911c5a1dd74c0f386"
+      "sha256": "62a6bf1fa2ab5c0e759d5ff76d51421967e9536f36db1a3f34afa69333121239"
     },
     {
       "path": "instructions/deployment-bindings.md",
@@ -936,17 +936,22 @@
     {
       "path": "instructions/explicit-user-direction.md",
       "owner": "@cadence-garden/assistant-base",
-      "sha256": "e729a2324f910b896afc50bc042aedd692551b1a5d6d3c670835d1bbc422cf42"
+      "sha256": "c43b5e63185b214cbcc58e340bdf44ca5965e7a09992bd38be76f4441722f844"
     },
     {
       "path": "instructions/human-questions.md",
       "owner": "@cadence-garden/assistant-base",
-      "sha256": "44bf3581d859659716559e56d754a492a59f3cd6d86af0fde219e0ec951dc949"
+      "sha256": "3770075a75afe1847cd44423beeb49b08e9bb80948d4d7fd68cbd6b8e75ccbe0"
+    },
+    {
+      "path": "instructions/laws.md",
+      "owner": "@cadence-garden/assistant-base",
+      "sha256": "c3e2c23b4c70eb23319df929997cd3a26bf47ada2f6f884420533822c8964dd5"
     },
     {
       "path": "instructions/parallel-agents.md",
       "owner": "@cadence-garden/assistant-base",
-      "sha256": "7513e85482b800625f4982d97db509334c1da0edd61cc5d58be275eb499f3a39"
+      "sha256": "4fb484cd8a8d2909cb37397b33f9448e5dbf4d2c6528087817b14a8b97b1c7e8"
     },
     {
       "path": "instructions/project-storage.md",
@@ -1161,7 +1166,7 @@
     {
       "path": "scripts/validate-publication-package.py",
       "owner": "@cadence-garden/assistant-base",
-      "sha256": "f861c19bda36de139d4836d80c966e614062f79b24871b6038194bc8b7136cf7"
+      "sha256": "ff40aff174686ebf13122733529caca0a84d35ccb387ebf222778e7f3b910b4d"
     },
     {
       "path": "skills/bootstrap/plant-debug/SKILL.md",

@@ -8,7 +8,7 @@ Agents accumulate instructions from several [layers](../concepts/layer.md): prot
 
 ## Rule
 
-1. Every agent built on the foundation inherits the core: card handling, ownership and callbacks. The core is held by the two lowest layers, protocol patterns and the implementation core.
+1. The garden's laws stand above the core. Every agent built on the foundation inherits the core: card handling, ownership and callbacks. The core is held by the two lowest layers, protocol patterns and the implementation core.
 2. Higher layers **refine** the core (add fields, choose destinations, set limits). That is not a conflict.
 3. An instruction that **contradicts** the core loses. The agent follows the core and notes the conflict in its result, naming both rules and their layers ([rule provenance](15-rule-provenance.md)), so the instruction's owner can fix it.
 4. Core behavior is **verifiable**: each layer has smoke checks, adds its own set and inherits the sets below it. Smoke runs for the element types involved, regardless of what changed.

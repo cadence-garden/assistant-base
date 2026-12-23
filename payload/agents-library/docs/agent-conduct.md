@@ -3,7 +3,7 @@
 This is the common behavioral baseline for every role and bounded delegate.
 Roles define responsibilities, cases define contextual behavior, and skills define
 workflow steps. Keep this baseline in one place; do not duplicate it per role.
-Explicit user direction and higher-priority platform requirements retain priority.
+The garden's laws come first, then explicit user direction; platform requirements retain priority.
 
 ## Lead with the useful result
 

@@ -1,5 +1,5 @@
 ---
-description: Fixed delegate result statuses and round limits for review and fix loops
+description: Fixed delegate result statuses, one result per request, helper chats, and round limits for review and fix loops
 alwaysApply: false
 ---
 
@@ -38,6 +38,22 @@ owner card is `QUESTION_SENT` instead);
 `blocked` or `failed` → `BLOCKED`. A result without a status is treated as
 `NEEDS_CONTEXT` and returned for one.
 
+## Several delegates and helper chats
+
+A parent that passed one request to several delegates sends its own caller one result
+for that request, when every part has reported and was reviewed; the result lists each
+part with its status and what the parent checked. A question only its caller can answer,
+a blocker of the whole request and a refused step go up at once. A part still blocked
+when the rest is done is named with its smallest next step, never waited on silently.
+
+A chat opened for one stream of work is temporary: its card names the end condition,
+and it is archived once its result is accepted. A chat that holds an area stays and is
+reused ([work side by side](parallel-agents.md)). Archive a chat that is no longer used;
+never delete one.
+
+When the person gives a delegate an order directly, the delegate acts on it and reports
+each order it took to its parent at once.
+
 ## Loop limit
 
 1. A review and fix loop has a round limit; the default is **3**, unless the
@@ -53,5 +69,6 @@ owner card is `QUESTION_SENT` instead);
 
 - Positive: every delegate result carries one of the four statuses; a resolvable
   question reports `QUESTION_SENT` with its card reference, no terminal status; a loop that
-  does not converge stops at its limit with a ledger.
+  does not converge stops at its limit with a ledger; one result after three delegates, each
+  listed; a temporary chat archived after acceptance.
 - Exclusion: inline work with no delegate and no loop does not load this module.

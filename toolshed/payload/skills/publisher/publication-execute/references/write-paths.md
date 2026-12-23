@@ -83,19 +83,22 @@ runs `method.operations[<intent>]` through its interface and proves it with `met
 
 ## Learning a missing path
 
-1. Publisher has no usable binding for the target or intent, or a binding fails. It publishes nothing
-   and returns `blocked` with `learn_request {request_id, intent, target, missing[]}`.
-2. The **requester or the Gardener** answers first when it holds the method. The Gardener knows the
-   garden's repositories, boards, field ids and services and supplies them instead of asking a person.
-3. Only when no assistant knows does Publisher ask **the user** through its normal question path: the
-   destination, the method and the format. The user authorizes access in their own tools (signs in,
-   connects a server); credentials never pass through Publisher.
+1. Publisher has no usable binding for the target or intent, or a binding fails. It publishes nothing yet and
+   starts [publisher-target-setup](../../publisher-target-setup/SKILL.md) (`learn`) inside the same run: it reads,
+   without writing, the connected tools and their schemas, the service's official documentation, the project's
+   knowledge and existing bindings, and any path the requester or the project assistant supplied, and chooses the method.
+2. It asks only what the run cannot get: missing access (the user signs in or connects a server in their own
+   tools) or a reserved decision, through its normal question path. Credentials never pass through Publisher.
+3. A target, account or effect that the run does not name is not a method: it returns to the caller for its own
+   card. `blocked` with `learn_request {request_id, intent, target, missing[]}` comes only when discovery ends
+   without a method, or access, a reserved decision or such a target is missing.
 4. Publisher records the binding through [publisher-target-setup](../../publisher-target-setup/SKILL.md)
-   (reason `learn`, `learned_from: requester|gardener|user`, status `unverified`), re-runs the blocked
-   request under the same request ID, reads the result back and stores the binding as `verified` with
+   (reason `learn`, `learned_from: requester|gardener|user`, status `unverified`), re-runs the same
+   request under its request ID, reads the result back and stores the binding as `verified` with
    that evidence.
-5. The next publication to that target reuses the binding without asking. A question comes again only
-   for a new target or a failed binding. A learned path never lets the requester write.
+5. The next publication to that target reuses the binding without asking. A question comes again only for
+   missing access, a reserved decision or a target the run does not name. A learned method never lets the
+   requester write, never adds a target, account or effect, and never works around a refusal.
 
 ## Host baseline
 

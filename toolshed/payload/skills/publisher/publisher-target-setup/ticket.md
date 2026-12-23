@@ -28,10 +28,10 @@ Envelope per Request:
 
 | Field | Required | Meaning |
 | --- | --- | --- |
-| `reason` | yes | `first-use\|gap\|change\|stale\|learn` (stale: register row older than 7 days at use, or any API error in its class; learn: learn a new or failed target from the requester or the Gardener first, the user only when no assistant knows; store the garden binding, then retry the blocked request) |
-| `blocked_request_id` | for `learn` | The request ID of the card Publisher returned `blocked` with a learn request |
-| `supplied` | for `learn`, when an assistant holds it | Target details from the requester and bindings from the Gardener (destination, method and operation per intent, provider identifiers such as board, field and option ids, format and media handling); never credentials. Absent → Publisher asks the user through its question path |
-| `supplied_by` | for `learn` | `requester\|gardener\|user`; recorded as the binding's `learned_from` |
+| `reason` | yes | `first-use\|gap\|change\|stale\|learn` (stale: register row older than 7 days at use, or any API error in its class; learn: learn a missing or failed method by discovery from the connected tools, official documentation and project knowledge, within the run's limits; ask only for access or a decision the run cannot get; store the garden binding, then retry the same request) |
+| `blocked_request_id` | for `learn` | The request ID of the run that needs the method |
+| `supplied` | for `learn`, when an assistant holds it | Target details from the requester and bindings from the Gardener (destination, method and operation per intent, provider identifiers such as board, field and option ids, format and media handling); never credentials. Absent → Publisher discovers the method; it asks the user only for missing access or a reserved decision |
+| `supplied_by` | for `learn`, when an assistant supplied it | `requester\|gardener\|user`; recorded as the binding's `learned_from`; absent means `requester` |
 | `observed` | yes | Failing operation and error class, stale row, or change description |
 | `scope` | yes | Repositories, project/board, tools to probe |
 | `authority` | yes | Authorization for the binding Doc update. No test writes are made; write capabilities are verified only by real-run receipts |

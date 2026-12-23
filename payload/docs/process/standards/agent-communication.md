@@ -21,11 +21,13 @@ distinct request IDs and a shared parent run ID.
    whose parent is the person.
 6. The top assistant asks the person only for the closed list in
    `instructions/human-questions.md`: a decision that no recorded rule settles and that
-   cannot be undone cheaply; a fact in no reachable source; an act only the person can do
-   (a sign-in, a payment, a physical action); an irreversible or outside effect that no
-   standing permission covers; a change to the protections. Everything else it decides, records and
-   reports. It asks once, parks only the step that needs the answer and continues the rest.
-   It answers a delegate's question itself.
+   cannot be undone cheaply; a fact in no reachable source; an act only the person can
+   do (a sign-in, a payment, a physical action); an irreversible or outside effect that
+   no permission covers; a change to the protections. The task is a permission for
+   exactly what it names: a task to publish one version permits that version, a task to
+   prepare it does not permit publishing it. Everything else it decides, records and
+   reports. It asks once, parks only the step that needs the answer and continues the
+   rest. It answers a delegate's question itself.
 7. When the project names a sole writer, only that session makes outward writes (pushes,
    pull requests, issues, releases, boards, registry publishes). Every other assistant sends
    it a Request card with the exact change, its target and its intent.

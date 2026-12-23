@@ -31,6 +31,7 @@ Missing identity, authority, exact bytes, revision, digest, policy, dispatch or 
 
 ## Procedure
 
+0. **Leak check.** Before any read or write, run the [egress leak check](../publication-execute/SKILL.md#egress-leak-check-mandatory) on this card's assignment, unchanged, as a JSON file. Only `clear` continues, and its receipt goes into the write-trail entry. Any other result returns `blocked` with that result unchanged.
 1. **Validate.** Check the exact Skill revision and correlated card; the trusted policy (caller and site allowed); strict assignment keys; recompute the digest and compare; actual dispatch and executable bindings. Deterministic helper: `persistDocument` from `payload/scripts/lib/publisher-document.cjs` in `@cadence-garden/assistant-base` (the tools' own package; resolve its root from `@cadence-garden/assistant-base/package.json`, because its `payload/` is not an exported module path). Call it with `{assignment, expectedDigest, dispatchPolicy, adapter, authorize, saveReceipt}`; it performs the validation, guarded read, recovery, save, read-back and receipts of steps 1–5 and returns `execution: deterministic-adapter`. Publisher supplies the reviewed adapter and the trusted `authorize` and `saveReceipt`, and never performs these checks by hand. If the helper cannot be loaded, return `blocked` (`missing-document-capability`). A selected `batch` (`kind: document-batch-persistence`) runs instead through `persistDocumentBatches` from `payload/scripts/lib/publisher-document-batches.cjs` in the same package, called with `{assignment, expectedDigest, dispatchPolicy, adapter, authorize, saveReceipt, translate, maxBatches, timeoutMs}`. The adapter provides `read` and `compareAndApply`, and `translate` maps fresh positions without changing meaning. The helper verifies dispatch, checks each batch's preimage digest, applies batches in order with guarded saves and read-back, and returns per-batch `receipts` with `execution: deterministic-adapter`. If it cannot be loaded, return `blocked` (`missing-publisher-batch-capability`); Publisher never runs the batch steps by hand.
 2. **Guarded read.** `authorize(read-document)` must return literal true; read the exact account/destination/identity under the live lease; apply tree guards when selected. Incomplete identity, revision or read-back blocks; unreadable is never absence.
 3. **Recover or check revision.** Exact accepted content already at that identity → recover its reference and revision with zero writes. Otherwise the current revision must equal `expectedRevision` (null = verified absence); drift returns to the caller.
@@ -40,7 +41,9 @@ Missing identity, authority, exact bytes, revision, digest, policy, dispatch or 
 
 ```mermaid
 flowchart TD
-  A["Card: assignment + digest + policy"] --> B{"Policy, keys, digest, dispatch, bindings valid?"}
+  A["Card: assignment + digest + policy"] --> L{"Egress leak check clear?"}
+  L -->|No| X
+  L -->|Yes| B{"Policy, keys, digest, dispatch, bindings valid?"}
   B -->|No| X["Blocked: name the gap"]
   B -->|binding gap| T["Same owner: publisher-target-setup"]
   B -->|Yes| D["Authorize; read exact identity"]

@@ -30,6 +30,27 @@ test('marker: plain, behind host wrappers, not mid-text', () => {
   assert.strictEqual(lib.markerOf('hello\nCadence delegate: role=a parent=b'), null);
 });
 
+test('marker in a started chat: behind each host header, also in free words; quoted text never counts', () => {
+  const note = '<system-reminder>\nLinked sessions now\n</system-reminder>\n\n', from = '(from the session that started this one):\n';
+  const headers = [`${note}Background ${from}ctx\n\nTask:\n`, `${note}Task ${from}`, `Task ${from}`];
+  const nameless = {role: 'delegate', parent: null};
+  for (const h of headers) {
+    assert.deepStrictEqual(lib.markerOf(h + 'Cadence delegate: role=r parent=p\nwork'), {role: 'r', parent: 'p'}, h);
+    assert.deepStrictEqual(lib.markerOf(h + 'Cadence delegate: you are the lane "X". Your parent is Y.\nwork'), nameless, h);
+    for (const brief of ['Do it.\nCadence delegate: role=r parent=p', '> Cadence delegate: role=r parent=p', 'Write "Cadence delegate: role=r parent=p" first.'])
+      assert.strictEqual(lib.markerOf(h + brief), null, h + brief);
+  }
+  for (const line of ['role=<role> parent=<id>', 'role=qa parent=<your session id>', 'role=<lane name, one word> parent=p', 'role=qa parent=p<id>']) {
+    assert.strictEqual(lib.markerOf('Cadence delegate: ' + line), null, line);
+    assert.deepStrictEqual(lib.markerOf(headers[0] + 'Cadence delegate: ' + line), nameless, line);
+  }
+  assert.strictEqual(lib.markerOf(`${note}Background ${from}Briefs open with\nCadence delegate: role=r parent=p\n\nTask:\nDo it.`), null, 'quoted in the background');
+  for (const own of ['Cadence delegate: what does this line mean?', note + 'Cadence delegate: what is it?']) assert.strictEqual(lib.markerOf(own), null, 'a person opens with these words');
+  const t = transcript([user(headers[0] + 'Cadence delegate: you are the lane "X".')]);
+  assert.deepStrictEqual(lib.delegateOf({transcript_path: t}, env), {...nameless, source: 'marker'});
+  assert.match(rules.card(nameless), /^You are delegate, a delegate of your parent assistant; .*\n[\s\S]*Talk only to your parent assistant,/);
+});
+
 test('delegateOf: transcript, first prompt, remembered state, environment', () => {
   const t = transcript([{type: 'queue-operation'}, user('peer', {isMeta: true, origin: {kind: 'peer'}}), user([{type: 'text', text: 'Cadence delegate: role=x parent=y'}]), user('later')]);
   assert.deepStrictEqual(lib.delegateOf({transcript_path: t}, env), {role: 'x', parent: 'y', source: 'marker'});
@@ -100,7 +121,7 @@ test('identity anchor: block at session start and after compaction, one short li
   for (const source of ['startup', 'resume', 'compact']) {
     const r = anchor.decide({hook_event_name: 'SessionStart', source}, null, cfg);
     assert.strictEqual(r.decision, 'inject', source); assert.strictEqual(r.reason, 'SessionStart:' + source);
-    for (const k of ["Identity: You are this project's Steward", 'npm run steward -- start', 'AGENTS.md', 'Cadence delegate:']) assert.ok(r.text.includes(k), k);
+    for (const k of ["Identity: You are this project's Steward", 'npm run steward -- start', 'AGENTS.md', 'opens, after any text the app puts before it, with a "Cadence delegate:" line']) assert.ok(r.text.includes(k), k);
   }
   const turn = anchor.decide({hook_event_name: 'UserPromptSubmit'}, null, cfg);
   assert.strictEqual(turn.decision, 'inject'); assert.match(turn.text, /Steward/); assert.ok(turn.text.split(/\s+/).length <= anchor.MAX_TURN_WORDS);

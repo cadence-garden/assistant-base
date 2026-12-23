@@ -28,6 +28,8 @@ operations: []
 development: null # development-ship only: {request_id, pr_url, head_sha, test_plan_link, evidence_links, gaps}
 draft: null # {path, sha256, template_sha256, source_hashes, acceptance_observations}; local only
 guard_mismatches: []
+# {operation, guard, expected, observed, code}; a replaced text changed since the caller read it is
+#  code live_text_mismatch with the expected and observed hash; nothing was written.
 unresolved: []
 last_verified_operation: null
 next_step: null

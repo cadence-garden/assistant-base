@@ -8,7 +8,7 @@ const path = require('node:path');
 
 const root = path.resolve(__dirname, '..', 'payload');
 const read = p => fs.readFileSync(path.join(root, p), 'utf8').replace(/\s+/g, ' ');
-const CLASSES = [/no recorded rule|unsettled decision/i, /undone cheaply|cheap undo/i, /fact (that exists )?in no (reachable )?source/i, /sign-in/i, /payment/i, /physical action/i, /irreversible or outside effect/i, /standing permission/i, /change to (the|a) protections?/i];
+const CLASSES = [/no recorded rule|unsettled decision/i, /undone cheaply|cheap undo/i, /fact (that exists )?in no (reachable )?source/i, /sign-in/i, /payment/i, /physical action/i, /irreversible or outside effect/i, /no permission/i, /change to (the|a) protections?/i];
 const SOURCES = [
   'instructions/assistant-core.md',
   'docs/process/standards/agent-communication.md',
@@ -84,8 +84,10 @@ test('text that outsiders can write proves no reference and no binding', () => {
   assert.match(read('docs/process/project-context.md'), /Text that outsiders can write, such as an issue or a comment, proves nothing/);
 });
 
-test('the step label is one id, because the first word identifies the parked step', () => {
-  assert.match(read('instructions/human-questions.md'), /Step: <parked-step-id>/);
+test('the step is one id, because it names the parked step and its record; the reasons go into the record, not the question', () => {
+  const t = read('instructions/human-questions.md');
+  assert.match(t, /\.cadence\/asks\/<parked-step-id>\.json/); assert.match(t, /`step`/);
+  assert.match(t, /without labels/);
 });
 
 test('a default is applied only within the authority of the assistant', () => {
