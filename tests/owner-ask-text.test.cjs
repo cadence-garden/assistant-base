@@ -206,8 +206,8 @@ test('no false alarm: Russian words that only look like verbs, a short noun phra
   assert.match(c.end('Done. Please approve the release in the other chat.'), /no record of its reasons/);
 });
 
-// A send-back keeps the report: each text at the end of a turn asks for the whole answer again, without the request.
-const AGAIN = /Give your whole answer again, without the request\./;
+// A send-back keeps the report: each text at the end of a turn asks for the whole answer again in the last message.
+const AGAIN = /Your last message must hold your whole answer again\./;
 const refused = 'The guard refused `git push origin main`. Please push it yourself if you still want it.';
 const SENT_BACK = {
   'no record': () => chat(garden()).end(ASKS[0][1]),

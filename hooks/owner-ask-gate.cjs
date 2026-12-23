@@ -473,7 +473,7 @@ function personTurn(file) {
 }
 
 // The final message is what the reader gets: a send-back must not leave it without its report.
-const AGAIN = 'Give your whole answer again, without the request.';
+const AGAIN = 'Your last message must hold your whole answer again.';
 // {decision, reason, text?, ask?} for the end of a turn; null when the message asks nothing.
 function decideStop(input, delegate, cfg = {}, now = new Date()) {
   if (switchOn(cfg, 'ownerAskGate.off', now)) return null;
