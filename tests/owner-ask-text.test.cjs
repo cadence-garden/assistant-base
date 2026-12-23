@@ -206,6 +206,19 @@ test('no false alarm: Russian words that only look like verbs, a short noun phra
   assert.match(c.end('Done. Please approve the release in the other chat.'), /no record of its reasons/);
 });
 
+// A send-back keeps the report: each text at the end of a turn asks for the whole answer again, without the request.
+const AGAIN = /Give your whole answer again, without the request\./;
+const refused = 'The guard refused `git push origin main`. Please push it yourself if you still want it.';
+const SENT_BACK = {
+  'no record': () => chat(garden()).end(ASKS[0][1]),
+  'labels shown': () => chat(garden()).why().end(ASKS[0][1] + LINES()),
+  'open already': () => { const c = chat(garden()); c.why().end(ASKS[0][1]); return c.typed('What about the docs?').why().end(ASKS[0][1]); },
+  'kind again': () => { const root = garden(); chat(root).why().end(ASKS[0][1]); return chat(root).why({Step: 'release-0125'}).end('Ready.\n\nShall I release 0.1.25 as well?'); },
+  'refusal reported already': () => { const r = chat(garden()); r.end(refused); return r.typed('Hm.').end(refused); },
+  'to the parent': () => chat(garden(), {delegate: true}).end('Should I push the branch?'),
+};
+for (const [name, run] of Object.entries(SENT_BACK)) test(`a send-back keeps the report: ${name}`, () => assert.match(run() || '', AGAIN, name));
+
 test('outside the rule: the switch, no text, a broken input', () => {
   const root = garden();
   fs.writeFileSync(path.join(root, '.cadence/hooks/config.json'), JSON.stringify({ownerAskGate: {off: {expires: new Date(Date.now() + 30 * 864e5).toISOString().slice(0, 10), reason: 'test'}}}));

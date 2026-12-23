@@ -472,6 +472,8 @@ function personTurn(file) {
   return last;
 }
 
+// The final message is what the reader gets: a send-back must not leave it without its report.
+const AGAIN = 'Give your whole answer again, without the request.';
 // {decision, reason, text?, ask?} for the end of a turn; null when the message asks nothing.
 function decideStop(input, delegate, cfg = {}, now = new Date()) {
   if (switchOn(cfg, 'ownerAskGate.off', now)) return null;
@@ -483,15 +485,15 @@ function decideStop(input, delegate, cfg = {}, now = new Date()) {
   if (!asks.length) return {decision: 'pass', reason: 'a sign-in or payment only the person can make'};
   const first = asks[0].text.slice(0, 200);
   if (input.stop_hook_active) return {decision: 'pass', reason: 'a turn that a Stop hook continued ends'};
-  if (delegate) return {decision: 'deny', reason: 'a delegate asks the person', text: `You are a delegate: do not ask the person ("${first}"). Send it as a question card to your parent with SendMessage (Question: <text>, sources_checked: <what you read>), then end.`};
+  if (delegate) return {decision: 'deny', reason: 'a delegate asks the person', text: `You are a delegate: do not ask the person ("${first}"). Send it as a question card to your parent with SendMessage (Question: <text>, sources_checked: <what you read>), then end. ${AGAIN}`};
   const me = {session: input.session_id, chat: process.env.CLAUDE_CODE_HOST_SESSION_ID};
   if (refusal) {
     const before = recorded().find(r => r.step === 'refusal' && sameChat(r, me) && sameText(r.text, first));
-    if (before) return {decision: 'deny', reason: 'a refusal reported again', text: `This refusal was reported already in this chat (${before.at}). Do not report it again and do not ask the person to act on it; go on with work that does not depend on it, and end the turn without the request.`};
+    if (before) return {decision: 'deny', reason: 'a refusal reported again', text: `This refusal was reported already in this chat (${before.at}). Do not report it again and do not ask the person to act on it; go on with work that does not depend on it, and end the turn without the request. ${AGAIN}`};
     return {decision: 'allow', reason: 'a refusal reported once', ask: {text: first, step: 'refusal', case: 'protection', final: 'a refusal', undo: null, labels: []}};
   }
   if (recorded().some(r => r.session === input.session_id && !r.plain && Date.parse(r.at) >= turn.at && asks.some(a => sameText(r.text, a.text)))) return {decision: 'pass', reason: 'the wrap-up of this turn asked it'};
-  const go = 'End the turn without the request.', shown = shownLabels(message);
+  const go = `End the turn without the request. ${AGAIN}`, shown = shownLabels(message);
   if (shown.length >= 2) return {decision: 'deny', reason: `labels shown to the person (${shown.join(', ')})`, text: labelsMessage(shown, go)};
   const fields = reasonsFor(asks.map(a => a.text), input.transcript_path, turn.at, true), lacks = missing(fields);
   if (lacks.length) {
