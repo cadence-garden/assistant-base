@@ -1,0 +1,31 @@
+{
+  "copy": "toolshed/payload",
+  "files": {
+    "agents/publisher/context-map.json": "46822b00041ca8642c528704c88887863374492664b06c2cda4777777f1790b7",
+    "agents/publisher/core.md": "6f006fcda8d5a9e7eeaa7ba05b2d2726ea3fdeeb3c05be0881c9a3e0b2941a54",
+    "agents/publisher/interface.md": "8a5ec23dcf805c23f274510f988873e449f47a385559962055756946c22b9d2f",
+    "agents/publisher/modules/document-persist.md": "07a20481f63b43719a2c3a756ae725f65085c236fd518fd77693952f01ef91c7",
+    "agents/publisher/modules/publication-draft.md": "509188cf9cab9318560c29ca149b0cf5a26467c58fc8ca9ad61fa8b9c7af9491",
+    "agents/publisher/modules/publication-execute.md": "c2d873ca5fdb8746aae790d4cbed33d37b0daf7de5366a1585419036a7e16e25",
+    "agents/publisher/modules/publisher-target-setup.md": "8ccf5ad17c260277225e7f4cc049ef200472113d1a858dc499f9da9b45b8731d",
+    "skills/publisher/document-persist/references/document-contract.md": "60285d6b7b1def8e5db40ae6c4391e9e172f7cf140ed3b5a90e4d7d5819f1e51",
+    "skills/publisher/document-persist/SKILL.md": "ee9d27af694fe1324725bf2a783ee8284922d05f648c138ab3b121f40ec5f430",
+    "skills/publisher/document-persist/ticket.md": "dc611de0e468c1c46f012b58b60721fac9416289bde6e41670a9105a8495e130",
+    "skills/publisher/publication-draft/SKILL.md": "5b3846d9133f72cbc67b4d6aeecd6c367ac4a5096688dc34716733993de30fa5",
+    "skills/publisher/publication-draft/ticket.md": "ad4688194da5815b0d0f2643a1d4647dbab28db140e69cc0d1d82bc93fcd6a02",
+    "skills/publisher/publication-execute/references/development-ship.md": "31a09f25c2318a67f8cdc610ad6a5d936a3ac5950a7cbcca0f70fd1af3e58a15",
+    "skills/publisher/publication-execute/references/package-contract.md": "5771f92a04be92284feb20a8bb0b0cdd965eb835f5ab01d4dd78d394099e89de",
+    "skills/publisher/publication-execute/references/write-paths.md": "e54de3bebfb1b47418e9f7eb7978208ad8bc67eeaa4d6b999c7232208ba4bda0",
+    "skills/publisher/publication-execute/references/write-trail.md": "184937fc63e805de43700b2e9806bab3f201516be1ec6c81a66ebf95701d232f",
+    "skills/publisher/publication-execute/scripts/egress_check.py": "df8ab58b40201b0e4fc73313f2115ab095e2f526fad21b7dab8d8761e4120b86",
+    "skills/publisher/publication-execute/SKILL.md": "30d3d585e8b1aabeaec85a1695ce81291f7bd98a8dd2adbb32ab924ba3f75d0f",
+    "skills/publisher/publication-execute/templates/package.template.yaml": "773d335e1c620006152afca7f54cefb0eb05678d5af6cd2b76ea4568b5d296c9",
+    "skills/publisher/publication-execute/templates/private-terms.example.yaml": "eb22276e7c9bf8962b37fe9a0bfe703b9d8d6a2202121ae3ba5c867d344c6ace",
+    "skills/publisher/publication-execute/templates/result.template.yaml": "e8c37b3ef9e38b308fc9fe572e207b6e6ebeeea73629839b551cbf16701147ec",
+    "skills/publisher/publication-execute/ticket.md": "9faeb36422a7573a2b627d5015954b9b361725a3eae2dfc2863b58ee1db75106",
+    "skills/publisher/publisher-target-setup/SKILL.md": "094be057cc5d026cd8cf87705c1d49c251f7e5fbf222887aa01f6bde076e9eed",
+    "skills/publisher/publisher-target-setup/templates/publisher-binding.template.yaml": "88f1a275d6abf2359e1f5ba5ac91c9034b77875d9f39f79b07f214300e055ba1",
+    "skills/publisher/publisher-target-setup/templates/target-binding.template.yaml": "9acf3aee741973bb4abe7b35d8ec976f34e373e704baff243a9bce2bafcdf3af",
+    "skills/publisher/publisher-target-setup/ticket.md": "d835646f3a29cc5096d0a5d8d01423f72249c1b144b7053cff0eb82d736a6153"
+  }
+}

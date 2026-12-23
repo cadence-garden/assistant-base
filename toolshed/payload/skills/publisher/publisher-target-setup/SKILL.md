@@ -1,6 +1,6 @@
 ---
 name: publisher-target-setup
-description: Learn how to publish to a target and keep the garden's Publisher bindings (`.cadence/publisher/bindings/`) and the consuming plant's target binding current; selected at first use, on a binding gap or failure, on a stale register row, when a caller reports a tool or convention change, or to learn a new target (reason `learn`) from the requester or the Gardener first and from the user only when no assistant knows.
+description: Learn how to publish to a target and keep the garden's Publisher bindings (`.cadence/publisher/bindings/`) and the consuming plant's target binding current; selected at first use, on a binding gap or failure, on a stale register row, when a caller reports a tool or convention change, or to learn a missing method (reason `learn`) by discovery from the connected tools, official documentation and project knowledge, asking only for access or a decision the run cannot get.
 ---
 
 # Maintain the Publisher target binding
@@ -30,15 +30,15 @@ Missing `reason`, `scope`, `authority` or `limits` returns `blocked` naming the 
 
 ## Procedure
 
-**Learning a target (`learn`).** Publisher is the sole writer, so a missing or failed path is fixed here, never by the requester. In this order:
+**Learning a method (`learn`).** Publisher is the sole writer, so a missing or failed method is fixed here, never by the requester. Inside an accepted publication run, the run's scope, authority and limits cover this learning: no separate card is needed. In this order:
 
-1. **Assistants first.** Use the `supplied` path when the requester or the Gardener sent one (the Gardener supplies the garden's repositories, boards, field ids and services). Do not ask a person for what an assistant already holds.
-2. **Then the user.** Only when no assistant knows, ask the user through Publisher's normal question path: where to publish, by which method (CLI, API, MCP tool or browser) and in which format. The user authorizes access in their own tools (signs in, connects a server); never ask for, receive or store credentials.
-3. **Record** the binding with `learned_from: requester|gardener|user` and `status: unverified`, check it with `node <assistant-base root>/bin/cadence-assistant-base.cjs python <assistant-base root>/payload/scripts/validate-publication-contract.py binding <file>` (Python 3.11+ with PyYAML, resolved by Assistant Base), write it to `.cadence/publisher/bindings/<id>.yaml` (a local garden file), and return `retry: {request_id}`. Publisher re-runs the blocked request under the same request ID and dedupe key.
+1. **Discover.** Read, without writing, what is at hand: the connected tools and their schemas, the service's official documentation, the project's knowledge and existing bindings, and any `supplied` path from the requester or the project assistant. Choose the method from these sources.
+2. **Ask only what the run cannot get.** When access is missing (the user signs in or connects a server in their own tools) or a decision is reserved, ask for exactly that through Publisher's question path, never for credentials and never for a method the sources give. A target, account or effect that the run does not name is not a method: return it to the caller, who sends its own card.
+3. **Record** the binding with `learned_from: requester|gardener|user` (who supplied the path; a method found by discovery records `requester`, the run that authorized it) and `status: unverified`, check it with `node <assistant-base root>/bin/cadence-assistant-base.cjs python <assistant-base root>/payload/scripts/validate-publication-contract.py binding <file>` (Python 3.11+ with PyYAML, resolved by Assistant Base), write it to `.cadence/publisher/bindings/<id>.yaml` (a local garden file), and return `retry: {request_id}`. Publisher re-runs the blocked request under the same request ID and dedupe key.
 4. **Verify.** The first write through the binding that is read back turns it `verified` with that evidence (`remote_ref`, `readback_sha256`); a `carried` binding is upgraded the same way. A failed verification turns it back to `unverified` and starts this flow again.
-5. **Reuse.** A verified or carried binding is used without asking. A question comes again only for a new target or a failed binding.
+5. **Reuse.** A verified or carried binding is used without asking. A question comes again only for missing access, a reserved decision or a target the run does not name.
 
-A supplied path that conflicts with a verified binding, names a credential or cannot be read back returns `blocked` to the requester; a learned path never authorizes the requester to write. For a tracker target, also map the path in the target binding's `mappings` with its `source` and an `unverified` register row (step 5 below).
+A supplied path that conflicts with a verified binding, names a credential or cannot be read back returns `blocked` to the requester; a learned method never authorizes the requester to write, never adds a target, account or effect, and never works around a refusal. For a tracker target, also map the path in the target binding's `mappings` with its `source` and an `unverified` register row (step 5 below).
 
 1. **Inventory tools** actually exposed to the executing agent (connectors, CLI, APIs, browser): operations supported, required access, verification method, observed limitation.
 2. **Probe read-only** per operation class (auth status, item read, field list). **No test writes anywhere**. A write capability is verified only by a real-run receipt (for example a saved comment or field-write ID), recorded as its verification source; otherwise it stays `unverified`. Classify each failure as absence, authentication, transport, rejection or denial; never evade a denial.
@@ -75,7 +75,7 @@ OUT: `binding` (for `learn`: the garden binding id, status and `learned_from`); 
 | Template inventory | Instance CRUD → the consuming plant's `crud-issue-templates` capability |
 | Tool or convention change needs approval | Consuming plant's configuration owner, or the deployment's `bindings.unresolved_owner` (Base Assistant callbacks) |
 | Missing authority, ambiguity or drift | The calling Assistant |
-| `learn` without the needed target details | The requester or the Gardener first (the Gardener supplies the garden's repositories, boards, field ids and services); the user through Publisher's question path only when no assistant knows |
+| `learn` that discovery cannot finish | Missing access or a reserved decision: the user, through Publisher's question path, for exactly that; a target, account or effect the run does not name: the caller, with its own card |
 
 ## Recovery
 
