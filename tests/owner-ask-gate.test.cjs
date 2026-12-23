@@ -126,6 +126,13 @@ test('case: each of the five passes with its search; words alone do not let a qu
   assert.strictEqual(decision({...bare, transcript_path: t}), 'deny', 'a sub-agent wrote it');
   note(t, reasons());
   assert.strictEqual(decision({...bare, transcript_path: t}), 'allow', 'the newest record of this turn');
+  // The record of another question of this turn does not carry this one, in the wrap-up and in the dialog.
+  const t2 = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'ask-rec-')), 't.jsonl'); fs.writeFileSync(t2, '');
+  note(t2, {ask: 'Should I publish the release now?', ...reasons({Case: 'effect', Step: 'release-1'})});
+  for (const other of [wrap('Do you want me to delete the old branch?'), askq('Do you want me to delete the old branch?', ['Yes', 'No'])]) {
+    const d = gate.decide({...other, transcript_path: t2}, null, {});
+    assert.strictEqual(d.decision, 'deny', other.tool_name); assert.match(d.message, /no record of its reasons/);
+  }
   fs.appendFileSync(t, JSON.stringify({type: 'user', timestamp: new Date(Date.now() + 1000).toISOString(), origin: {kind: 'human'}, turnOrigin: 'human', message: {content: 'And the footer?'}}) + '\n');
   assert.strictEqual(decision({...bare, transcript_path: t}), 'deny', 'a record before the person\'s last message, for another question');
   for (const q of ['Merge both changes now?', 'Run the suite?', 'Publish the next version?', 'Start the next part?', 'Which approach for the store?', 'Keep it whole or split it in two?', 'Delegate the review?']) {

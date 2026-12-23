@@ -138,7 +138,7 @@ const EMPTY = /^(none|no|nowhere|nothing|n\/a|-+|\u043d\u0435\u0442|\u043d\u0438
 const HOW = 'write its reasons with the Write tool to .cadence/asks/<step>.json as {"ask": "<the question as the person reads it>", "case": "decision, fact, act, effect or protection", "step": "<id>", "looked": "<where you looked>", "recommend": "<what>", "without": "<what happens without an answer>", "setup": "<why a one-time setup or standing permission does not settle it>", "undo": "<how, if the step can be undone>"}, and tell the person the same in short plain words, without labels: what you looked at, what you recommend, what happens without an answer.';
 // The reasons of a request: the record .cadence/asks/<step>.json that the asking chat wrote with a file tool, as its
 // transcript shows. The record with the same question counts; when the call or message asks one thing, also the
-// newest record written since the person's last message. The message to the person carries no labels.
+// newest record without an ask written since the person's last message. The message to the person carries no labels.
 const RECORD = /[\\/]\.cadence[\\/]asks[\\/][^\\/]+\.json$/i;
 function recordsOf(transcript) {
   const out = [];
@@ -160,7 +160,7 @@ function readRecord(file) {
 }
 function reasonsFor(texts, transcript, since, alone) {
   const recs = recordsOf(transcript).map(r => ({...r, f: readRecord(r.file)})).filter(r => r.f);
-  const hit = recs.find(r => r.f.ask && texts.some(t => sameText(r.f.ask, t))) || (alone ? recs.find(r => r.at >= since) : null);
+  const hit = recs.find(r => r.f.ask && texts.some(t => sameText(r.f.ask, t))) || (alone ? recs.find(r => !r.f.ask && r.at >= since) : null);
   return hit ? hit.f : {};
 }
 // The labels that appear in what the person reads; two or more count, so a plain "next step: ..." is no label.

@@ -99,6 +99,8 @@ test('what the person reads carries no labels; the record is the chat\'s own', (
   chat(root).why();
   assert.match(chat(root).end(ASKS[0][1]), /no record of its reasons/, 'another chat');
   assert.match(chat(root).why({}, {isSidechain: true}).end(ASKS[0][1]), /no record of its reasons/, 'a sub-agent');
+  // The record of another question of this turn does not carry this one.
+  assert.match(chat(root).why({ask: 'Should I publish the release now?', Step: 'release-1'}).end('Done.\n\nDo you want me to delete the old branch?'), /no record of its reasons/, 'another question');
   // A record written before the person's last message counts only for the same question.
   const c = chat(garden()).why({ask: 'Should I merge PR 41 and release 0.1.24?'}).why({Step: 'other-1'});
   c.typed('Go on.');
