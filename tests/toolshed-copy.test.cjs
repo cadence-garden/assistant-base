@@ -50,3 +50,12 @@ test('exclusion: each private part would be caught', () => {
   const planted = ['Run the egress gate first.', 'Use the resolved commit identity.', 'A trail receipt is returned.'];
   PRIVATE.forEach(([part, re], i) => assert.match(planted[i], re, part));
 });
+
+test('a document sent straight to document-persist passes the leak check before any read or write', () => {
+  const skills = path.join(root, lock.copy, 'skills', 'publisher');
+  const steps = fs.readFileSync(path.join(skills, 'document-persist', 'SKILL.md'), 'utf8').split('## Procedure')[1].trim();
+  const [, target, anchor] = /^\S+ \*\*Leak check\.\*\* Before any read or write, run the \[[^\]]+\]\(\.\.\/([^)#]+)#([^)]+)\)/.exec(steps) || [];
+  assert.ok(target, 'the first step of the procedure is the leak check');
+  const headings = [...fs.readFileSync(path.join(skills, target), 'utf8').matchAll(/^## (.+)$/gm)].map(m => m[1].toLowerCase().replace(/[^\w -]/g, '').replace(/ /g, '-'));
+  assert.ok(headings.includes(anchor), 'the link reaches the check');
+});

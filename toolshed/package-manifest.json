@@ -584,7 +584,7 @@
     {
       "path": "skills/publisher/document-persist/SKILL.md",
       "owner": "@cadence-garden/assistant-base/toolshed",
-      "sha256": "ee9d27af694fe1324725bf2a783ee8284922d05f648c138ab3b121f40ec5f430"
+      "sha256": "ce21b0e73a78dd01341f75d06bdf330df04a3acedd4e28c8a7125accf348cb37"
     },
     {
       "path": "skills/publisher/document-persist/references/document-contract.md",
