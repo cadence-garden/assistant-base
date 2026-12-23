@@ -816,12 +816,12 @@
     {
       "path": "docs/process/provider-actions.md",
       "owner": "@cadence-garden/assistant-base",
-      "sha256": "4d24fe565cb618d17c2240931dbc5d031c31f9923cbef0261243319385d81c0f"
+      "sha256": "6257a073e3c875a72a7a5e69b9a8ddf54c6fa5f11aa81209daae8efb358969c5"
     },
     {
       "path": "docs/process/publication-contract.md",
       "owner": "@cadence-garden/assistant-base",
-      "sha256": "fee7904b351825e91e2d847a6f13461b0e65f2b951b1b39ce83a935681ec1637"
+      "sha256": "7b28e85eafe10391708ecfdfac486a7dfa21ba0df36fd58eb06de990337d8b80"
     },
     {
       "path": "docs/process/publication-defaults.md",

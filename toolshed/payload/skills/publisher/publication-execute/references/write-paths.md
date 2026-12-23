@@ -93,8 +93,8 @@ runs `method.operations[<intent>]` through its interface and proves it with `met
    card. `blocked` with `learn_request {request_id, intent, target, missing[]}` comes only when discovery ends
    without a method, or access, a reserved decision or such a target is missing.
 4. Publisher records the binding through [publisher-target-setup](../../publisher-target-setup/SKILL.md)
-   (reason `learn`, `learned_from: requester|gardener|user`, status `unverified`), re-runs the blocked
-   request under the same request ID, reads the result back and stores the binding as `verified` with
+   (reason `learn`, `learned_from: requester|gardener|user`, status `unverified`), re-runs the same
+   request under its request ID, reads the result back and stores the binding as `verified` with
    that evidence.
 5. The next publication to that target reuses the binding without asking. A question comes again only for
    missing access, a reserved decision or a target the run does not name. A learned method never lets the
