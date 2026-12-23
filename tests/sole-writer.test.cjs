@@ -151,6 +151,11 @@ test('git push: a remote that the same script points at a local folder passes, a
     `export B=${R}/r.git\ngit init w; cd w; git push "\${B}" main`,
     `SP="${R}"; B="$SP/x"; G="$B/#a garden"; git init -q --bare "$B/r.git"; git init -q "$B/w"; cd "$B/w"; git remote add origin "$B/r.git"; git push -q origin main; echo "$?"; git push -q origin main`,
     `A=${R}; B=$A/b; C=$B/c.git; git push "$C" main`,
+    // A loop that pushes to local bare copies named by the loop variable (a reported false refusal), also in a
+    // folder whose name holds a space.
+    `D="${R}/a garden/02.1"; git push -q "$D/x.git" main`,
+    `D='${R}/a garden'; for c in a b; do git push "$D/$c.git" main; done`,
+    `D="${R}/#a garden/es-1/02.1"; cd "$D"; L=${R}/line; A=8f68; B=ffb3\nfor c in copy-same copy-moved; do git -C $L push -q "$D/$c.git" $A:refs/heads/main $B:refs/pull/2/head || exit 1; done`,
   ];
   const deny = [
     'git init w; cd w; git remote add origin https://github.com/o/r.git; git push origin main',
@@ -168,6 +173,10 @@ test('git push: a remote that the same script points at a local folder passes, a
     `A=${R}; A=https://github.com/o; B="$A/r.git"; git push "$B" main`,
     `B="$A/r.git"; git push "$B" main`,
     `cd "${R}/gh"; git remote add origin ../r.git; git push origin main`,
+    'for c in a b; do git push "$NOPE/$c.git" main; done',
+    'for r in origin up; do git push $r main; done',
+    `D="${R}/a b"; D="https://github.com/o"; git push "$D/r.git" main`,
+    'D="https://github.com/o/r.git x"; git push $D main',
   ];
   for (const c of pass) assert.strictEqual(at(c), 0, c);
   for (const c of deny) assert.strictEqual(at(c), 1, c);
