@@ -130,6 +130,45 @@ test('exclusions: what is no request to the person ends as before', () => {
   pass('Should I merge PR 52?', w);
 });
 
+test('asked each time: a protection, a final deletion and a hook change have no kind', () => {
+  const root = garden();
+  for (const [text, Case, step] of [['Should I turn off the push guard for this run?', 'protection', 'guard'], ['May I delete the old release branch for good?', 'effect', 'del'], ['Should I change the hook settings of this garden?', 'protection', 'hook']]) {
+    assert.strictEqual(chat(root).end('Done.\n\n' + text + LINES({Case, Step: step + '-1'})), null, text);
+    assert.strictEqual(chat(root).end('Done.\n\n' + text.replace('?', ' too?') + LINES({Case, Step: step + '-2'})), null, text + ', second time');
+  }
+});
+
+test('a kind counts while it waits: an old answered request, or an answered setup proposal, lets the next one through', () => {
+  const root = garden(), log = path.join(root, '.cadence/hooks/asks.jsonl');
+  const old = chat(root), at = new Date(Date.now() - 2 * 864e5).toISOString();
+  fs.appendFileSync(log, JSON.stringify({at, session: old.id, chat: 'local_' + old.id, transcript: old.file, offset: 0, plain: true, text: 'Should I release 0.1.20?', step: 'release-0120', case: 'effect', kind: 'release', labels: []}) + '\n');
+  old.typed('yes');
+  assert.strictEqual(chat(root).end('Ready.\n\nShould I release 0.1.21?' + LINES({Step: 'release-0121'})), null, 'answered two days ago');
+  // Within a day the kind is a second request; a proposed setup that the person answered settles it.
+  const next = 'Ready.\n\nShould I release 0.1.22?' + LINES({Step: 'release-0122'});
+  assert.match(chat(root).end(next), /second request for a release/);
+  const p = chat(root);
+  assert.strictEqual(p.end('Ready.\n\nShould I release 0.1.22?' + LINES({Step: 'release-0122', Setup: 'propose a standing permission for releases that passed the checks'})), null);
+  p.typed('no, I want to see each one');
+  assert.strictEqual(chat(root).end(next.replace(/Setup: .*/, 'Setup: the person turned the standing permission down')), null);
+  // Two questions of one kind in the same dialog are no repeat of each other.
+  process.env.CLAUDE_PROJECT_DIR = garden();
+  const q = n => ({question: `Should I release 0.1.3${n}?` + LINES({Step: 'release-013' + n}), header: 'Release', multiSelect: false, options: [{label: 'Yes'}, {label: 'No'}]});
+  assert.strictEqual(gate.decide({tool_name: 'AskUserQuestion', session_id: 'D1', tool_input: {questions: [q(1), q(2)]}}, null, {}).decision, 'allow');
+});
+
+test('no false alarm: Russian words that only look like verbs, a short noun phrase, a reported request, an old question of the person', () => {
+  const root = garden();
+  for (const t of ['\u0415\u0441\u0442\u044c \u0432\u043e\u043f\u0440\u043e\u0441\u044b?', '\u0415\u0441\u0442\u044c \u043b\u0438 \u0441\u043c\u044b\u0441\u043b \u0434\u0435\u043b\u0430\u0442\u044c \u044d\u0442\u043e \u0441\u0435\u0439\u0447\u0430\u0441?', '\u041e\u043f\u044f\u0442\u044c?', '\u0425\u043e\u0442\u044c \u0447\u0442\u043e-\u0442\u043e?', '\u041f\u043e\u0447\u0442\u0438 \u0433\u043e\u0442\u043e\u0432\u043e?', 'Merge order?', 'The card says: please approve the release.'])
+    assert.strictEqual(chat(root).end('Notes.\n\n' + t), null, t);
+  // A Russian request is still one.
+  assert.ok(chat(root).end('\u0413\u043e\u0442\u043e\u0432\u043e.\n\n\u0412\u044b\u043f\u0443\u0441\u0442\u0438\u0442\u044c 0.1.24 \u0441\u0435\u0439\u0447\u0430\u0441?'));
+  // The person's question counts only while it is the last message the chat got.
+  const c = chat(root, {first: 'How do I run the tests?'});
+  fs.appendFileSync(c.file, JSON.stringify({type: 'user', isMeta: true, origin: {kind: 'peer'}, turnOrigin: 'peer', timestamp: new Date().toISOString(), message: {role: 'user', content: 'Card from another session: go on with the release.'}}) + '\n');
+  assert.match(c.end('Done. Please approve the release in the other chat.'), /does not state/);
+});
+
 test('outside the rule: the switch, no text, a broken input', () => {
   const root = garden();
   fs.writeFileSync(path.join(root, '.cadence/hooks/config.json'), JSON.stringify({ownerAskGate: {off: {expires: new Date(Date.now() + 30 * 864e5).toISOString().slice(0, 10), reason: 'test'}}}));

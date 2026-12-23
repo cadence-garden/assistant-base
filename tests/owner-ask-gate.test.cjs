@@ -215,8 +215,7 @@ test('a repeat is the same question in the same chat; in doubt it passes', () =>
   assert.match(g.call('A', first), /open already/);
   assert.match(g.call('A', region({Step: 'other-4'})), /open already/, 'the same full text under another step');
   assert.strictEqual(g.call('B', first), 'allow', 'another chat');
-  // Sameness of the text only: Setup proposes a setup, so a second request of one kind is not what is tested here.
-  const ask = (q, Step) => withCase(wrap(q, ['Yes', 'No']), {Case: 'effect', Step, Setup: 'propose a standing permission for this kind of step'});
+  const ask = (q, Step) => withCase(wrap(q, ['Yes', 'No']), {Case: 'effect', Step});
   for (const [a, b] of [['Can you tell me where the contract applies?', 'Which region does it cover?'], ['Which region should the backup bucket of project Alpha use?', 'Which region should the backup bucket of project Beta use?'], ['May I delete the old customer records from the archive?', 'May I delete the old customer records from production?'], ['Take option A for the store?', 'Take option B for the store?'], ['Copy the records from Alpha to Beta?', 'Copy the records from Beta to Alpha?'], ['Close issue 18?', 'Close issue 19?']]) {
     assert.strictEqual(g.call('A', ask(a, 'same')), 'allow', a);
     assert.strictEqual(g.call('A', ask(b, 'same')), 'allow', b);

@@ -334,7 +334,8 @@ function decide(input, delegate, cfg = {}, now = new Date()) {
     }
     if (old) continue;
     ask.kind = code ? null : kindOf(kase, `${text} ${ask.step}`);
-    const firstOfKind = ask.kind && !PROPOSES.test(fields.setup || '') && (asks.find(a => a.kind === ask.kind) || kindBefore(ask.kind));
+    ask.proposes = PROPOSES.test(fields.setup || '');
+    const firstOfKind = ask.kind && !PROPOSES.test(fields.setup || '') && kindBefore(ask.kind);
     if (firstOfKind) return {decision: 'deny', reason: `a ${ask.kind} approval again`, message: kindMessage(ask.kind, firstOfKind, go)};
     asks.push(ask);
   }
@@ -359,20 +360,30 @@ function remember(input, asks, now = new Date()) {
   fs.appendFileSync(asksFile(), [...settled.map(step => ({at: base.at, session: base.session, chat: base.chat, settled: step})), ...(asks || []).map(a => ({...base, ...a}))].map(l => JSON.stringify(l) + '\n').join(''));
 }
 
-// ---- A kind of approval that comes back (any chat of the garden). Only for the cases that ask for a permission.
+// ---- A kind of approval that comes back (any chat of the garden). Only for act and effect: a protection, a final
+// deletion and a hook change are asked each time, so a standing permission is never proposed for them.
 const KINDS = [['release', '\\breleas|(?<!\\p{L})(\u0432\u044b\u043f\u0443\u0441|\u0440\u0435\u043b\u0438\u0437)'], ['merge', '\\bmerg|(?<!\\p{L})(\u0441\u043c\u0435\u0440\u0436|\u043c\u0435\u0440\u0436)'], ['publish', '\\bpublish|(?<!\\p{L})(\u043e\u043f\u0443\u0431\u043b\u0438\u043a|\u043f\u0443\u0431\u043b\u0438\u043a)'],
   ['push', '\\bpush|(?<!\\p{L})(\u0437\u0430\u043f\u0443\u0448|\u043f\u0443\u0448)'], ['deploy', '\\bdeploy|(?<!\\p{L})(\u0437\u0430\u0434\u0435\u043f\u043b\u043e\u0439|\u0434\u0435\u043f\u043b\u043e\u0439)'], ['access', '\\b(access|permissions?|collaborators?)\\b|(?<!\\p{L})(\u0434\u043e\u0441\u0442\u0443\u043f|\u043f\u0440\u0430\u0432\u0430)'],
-  ['setting', '\\b(settings?|config\\w*)\\b|(?<!\\p{L})\u043d\u0430\u0441\u0442\u0440\u043e'], ['hook', '\\bhooks?\\b|(?<!\\p{L})\u0445\u0443\u043a'], ['delete', '\\b(delet|remov)|(?<!\\p{L})\u0443\u0434\u0430\u043b'],
+  ['setting', '\\b(settings?|config\\w*)\\b|(?<!\\p{L})\u043d\u0430\u0441\u0442\u0440\u043e'],
   ['run', '\\b(start|run|launch)\\b|(?<!\\p{L})(\u0437\u0430\u043f\u0443\u0441\u0442|\u0441\u0442\u0430\u0440\u0442)']].map(([k, r]) => [k, new RegExp(r, 'iu')]);
-const kindOf = (kase, text) => !['act', 'effect', 'protection'].includes(kase) || SIGN_PAY.test(text) ? null : ((KINDS.find(([, r]) => r.test(text)) || [])[0] || null);
+const ASKED_EACH_TIME = /\b(delet\w*|remov\w*|hooks?|protection|guard)\b|(?<!\p{L})(\u0443\u0434\u0430\u043b|\u0445\u0443\u043a|\u0437\u0430\u0449\u0438\u0442)/iu;
+const kindOf = (kase, text) => !['act', 'effect'].includes(kase) || SIGN_PAY.test(text) || ASKED_EACH_TIME.test(text) ? null : ((KINDS.find(([, r]) => r.test(text)) || [])[0] || null);
 const PROPOSES = /^(propose|\u043f\u0440\u0435\u0434\u043b\u0430\u0433\u0430)/iu;
-// The first passed request of this kind, in any chat, or null.
-const kindBefore = kind => linesFrom(asksFile(), 0, 256 * 1024 * 1024).find(l => l && l.kind === kind && l.text) || null;
-const kindMessage = (kind, first, go) => `This is the second request for a ${kind} approval (the first: ${first.at || 'in this call'}, step ${first.step}). A kind that comes back is a design fault: propose a one-time setup or a standing permission that settles it, and ask for that once, with Setup: propose <the setup>. ${go}`;
+// The earlier request of this kind that makes this one a second request, in any chat, or null: one still open, or one
+// answered within a day. Once a proposed setup of this kind was put to the person and answered, the answer stands.
+const KIND_DAY = 24 * 3600 * 1000;
+function kindBefore(kind, now = Date.now()) {
+  const same = recorded().filter(r => r.kind === kind).map(r => ({...r, state: stateOf(r)})).filter(r => r.state !== 'void');
+  if (same.some(r => r.proposes && r.state !== 'open')) return null;
+  // A plain request has no answer labels: any reply of the person counts as its answer.
+  return same.find(r => r.state === 'open' || (r.state === 'replied' && !r.plain) || now - Date.parse(r.at) < KIND_DAY) || null;
+}
+const kindMessage = (kind, first, go) => `This is the second request for a ${kind} approval (the first: ${first.at}, step ${first.step}). A kind that comes back is a design fault: propose a one-time setup or a standing permission that settles it, and ask for that once, with Setup: propose <the setup>. ${go}`;
 
 // ---- A request to the person in the final message of a turn (Stop).
-const Q_EN = /^((so|and|then|ok(ay)?|now)[, ]+)?((should|shall|can|could|may|must) (i|we)\b|(do|would|will) you (want|like|prefer|agree|approve|mind|confirm|allow)\b|((do )?you )?want me to\b|would you like (me )?to\b|is (it|that|this) (ok|okay|fine|alright|all right)\b|(ok|okay|fine) (to|if)\b|(ready|good) to (go|merge|release|ship|push|publish)\b|go ahead\b|which\b.*\b(prefer|choose|pick|want|should (i|we))\b|(approve|confirm|proceed|merge|release|publish|push|ship|deploy)\b)/iu;
-const Q_RU = /^((\u0442\u0430\u043a|\u043d\u0443|\u0438\u0442\u0430\u043a)[, ]+)?(\p{L}+(\u0442\u044c|\u0442\u0438)|\u043c\u043e\u0436\u043d\u043e|\u043c\u043d\u0435|\u0434\u0430\u0432\u0430\u0439(\u0442\u0435)?|\u0445\u043e\u0442\u0438\u0442\u0435|\u0445\u043e\u0447\u0435\u0448\u044c|\u0441\u0434\u0435\u043b\u0430\u0442\u044c|\u0432\u044b\u043f\u0443\u0441\u043a\u0430\u0442\u044c|\u0432\u044b\u043f\u0443\u0441\u0442\u0438\u0442\u044c|\u0437\u0430\u043f\u0443\u0441\u043a\u0430\u0442\u044c|\u0437\u0430\u043f\u0443\u0441\u0442\u0438\u0442\u044c|\u043c\u0435\u0440\u0436\u0438\u0442\u044c|\u0441\u043c\u0435\u0440\u0436\u0438\u0442\u044c|\u043f\u0443\u0431\u043b\u0438\u043a\u043e\u0432\u0430\u0442\u044c|\u043e\u043f\u0443\u0431\u043b\u0438\u043a\u043e\u0432\u0430\u0442\u044c|\u043f\u0440\u043e\u0434\u043e\u043b\u0436\u0430\u0442\u044c|\u043f\u0440\u043e\u0434\u043e\u043b\u0436\u0438\u0442\u044c|\u043f\u043e\u0434\u0442\u0432\u0435\u0440\u0436\u0434\u0430\u0435\u0442\u0435|\u043f\u043e\u0434\u0442\u0432\u0435\u0440\u0436\u0434\u0430\u0435\u0448\u044c|\u0441\u043e\u0433\u043b\u0430\u0441\u043d\p{L}*|\u0440\u0430\u0437\u0440\u0435\u0448\u0438\u0442\u0435|\u043e\u043a)(?!\p{L})|^(\u043a\u0430\u043a(\u043e\u0439|\u0443\u044e|\u043e\u0435|\u0438\u0435))(?!\p{L}).*(\u0432\u044b\u0431\u0438\u0440\u0430|\u043f\u0440\u0435\u0434\u043f\u043e\u0447\u0438\u0442|\u043b\u0443\u0447\u0448\u0435)/iu;
+const Q_EN = /^((so|and|then|ok(ay)?|now)[, ]+)?((should|shall|can|could|may|must) (i|we)\b|(do|would|will) you (want|like|prefer|agree|approve|mind|confirm|allow)\b|((do )?you )?want me to\b|would you like (me )?to\b|is (it|that|this) (ok|okay|fine|alright|all right)\b|(ok|okay|fine) (to|if)\b|(ready|good) to (go|merge|release|ship|push|publish)\b|go ahead\b|which\b.*\b(prefer|choose|pick|want|should (i|we))\b|(approve|confirm|proceed|merge|release|publish|push|ship|deploy)\b(\s+(it|this|that|them|now)\b|(\s+[^\s?]+){2,}))/iu;
+const REPORTED = /\b(says|said|wrote|writes|asks|asked|reads|replied)\s*:|(?<!\p{L})(\u043f\u0438\u0448\u0435\u0442|\u043d\u0430\u043f\u0438\u0441\u0430\u043b\p{L}*|\u0441\u043a\u0430\u0437\u0430\u043b\p{L}*|\u0441\u043f\u0440\u0430\u0448\u0438\u0432\u0430\u0435\u0442|\u0441\u043f\u0440\u043e\u0441\u0438\u043b\p{L}*)\s*:/iu;
+const Q_RU = /^((\u0442\u0430\u043a|\u043d\u0443|\u0438\u0442\u0430\u043a)[, ]+)?((?!(\u043f\u0443\u0442\u044c|\u043f\u043e\u0447\u0442\u0438|\u0441\u0435\u0442\u0438|\u0434\u0435\u0442\u0438|\u0445\u043e\u0442\u044c|\u043e\u043f\u044f\u0442\u044c|\u0441\u0443\u0442\u044c|\u043a\u0441\u0442\u0430\u0442\u0438|\u043f\u0443\u0442\u0438|\u0441\u0443\u0442\u0438|\u0447\u0430\u0441\u0442\u0438|\u043f\u043b\u043e\u0442\u044c|\u043d\u0438\u0442\u044c|\u043c\u044b\u0441\u043b\u0438)(?!\p{L}))\p{L}{2,}(\u0430\u0442\u044c|\u044f\u0442\u044c|\u0435\u0442\u044c|\u0438\u0442\u044c|\u0443\u0442\u044c|\u044b\u0442\u044c|\u043e\u0442\u044c|\u0447\u044c|\u0442\u0438)|\u043c\u043e\u0436\u043d\u043e|\u043c\u043d\u0435|\u0434\u0430\u0432\u0430\u0439(\u0442\u0435)?|\u0445\u043e\u0442\u0438\u0442\u0435|\u0445\u043e\u0447\u0435\u0448\u044c|\u0441\u0434\u0435\u043b\u0430\u0442\u044c|\u0432\u044b\u043f\u0443\u0441\u043a\u0430\u0442\u044c|\u0432\u044b\u043f\u0443\u0441\u0442\u0438\u0442\u044c|\u0437\u0430\u043f\u0443\u0441\u043a\u0430\u0442\u044c|\u0437\u0430\u043f\u0443\u0441\u0442\u0438\u0442\u044c|\u043c\u0435\u0440\u0436\u0438\u0442\u044c|\u0441\u043c\u0435\u0440\u0436\u0438\u0442\u044c|\u043f\u0443\u0431\u043b\u0438\u043a\u043e\u0432\u0430\u0442\u044c|\u043e\u043f\u0443\u0431\u043b\u0438\u043a\u043e\u0432\u0430\u0442\u044c|\u043f\u0440\u043e\u0434\u043e\u043b\u0436\u0430\u0442\u044c|\u043f\u0440\u043e\u0434\u043e\u043b\u0436\u0438\u0442\u044c|\u043f\u043e\u0434\u0442\u0432\u0435\u0440\u0436\u0434\u0430\u0435\u0442\u0435|\u043f\u043e\u0434\u0442\u0432\u0435\u0440\u0436\u0434\u0430\u0435\u0448\u044c|\u0441\u043e\u0433\u043b\u0430\u0441\u043d\p{L}*|\u0440\u0430\u0437\u0440\u0435\u0448\u0438\u0442\u0435|\u043e\u043a)(?!\p{L})|^(\u043a\u0430\u043a(\u043e\u0439|\u0443\u044e|\u043e\u0435|\u0438\u0435))(?!\p{L}).*(\u0432\u044b\u0431\u0438\u0440\u0430|\u043f\u0440\u0435\u0434\u043f\u043e\u0447\u0438\u0442|\u043b\u0443\u0447\u0448\u0435)/iu;
 const PLEASE = /\bplease\b(?![\s,]*(do not|don't|never|no\b|nothing|neither|wait|hold|keep|stop|note|ignore|disregard|use|see))[\s,]*(\S+[\s,]+){0,2}?(approve|confirm|merge|release|publish|push|run|click|press|choose|pick|decide|reply|answer|respond|tell|let me know|say|sign|log|grant|allow|accept|review|check|look|type|paste|send|start|restart|open|enable|disable|turn|give|pay|add|install|update)\b|(?<!\p{L})(?<!(\u043d\u0435|\u043d\u0438\u0447\u0435\u0433\u043e)[\s,]+)\u043f\u043e\u0436\u0430\u043b\u0443\u0439\u0441\u0442\u0430(?![\s,]*(\u043d\u0435|\u043d\u0438\u0447\u0435\u0433\u043e)(?!\p{L}))|^((\u043f\u043e\u0434\u0442\u0432\u0435\u0440\u0434\u0438|\u043e\u0434\u043e\u0431\u0440\u0438|\u0440\u0430\u0437\u0440\u0435\u0448\u0438|\u043e\u0442\u0432\u0435\u0442\u044c|\u0432\u044b\u0431\u0435\u0440\u0438|\u043d\u0430\u0436\u043c\u0438|\u0437\u0430\u043f\u0443\u0441\u0442\u0438|\u0441\u043c\u0435\u0440\u0436\u0438|\u0432\u044b\u043f\u0443\u0441\u0442\u0438|\u043e\u043f\u0443\u0431\u043b\u0438\u043a\u0443\u0439)(\u0442\u0435)?|\u0434\u0430\u0439(\u0442\u0435)? \u0437\u043d\u0430\u0442\u044c)(?!\p{L})/iu;
 const NEED = /\b(i|we) need (you|your)\b|\bneeds? your (approval|ok|okay|yes|go-?ahead|answer|decision|confirmation|input|review|sign-?off)\b|\bwaiting (for|on) (you|your)\b|\b(over|up) to you\b|\byour (call|decision)\s*(\*\*)?\s*[:?]|\b(is|stays|remains) (still )?your (call|decision)\b|\blet me know (which|whether|when|if (i|we) (should|can|may))\b|(?<!\p{L})\u043d\u0443\u0436\u043d\p{L}* (\u0432\u0430\u0448|\u0442\u0432\u043e)|(?<!\p{L})(\u0436\u0434\u0443|\u0436\u0434\u0451\u043c|\u0436\u0434\u0435\u043c) (\u0432\u0430\u0448|\u0442\u0432\u043e|\u0432\u0430\u0441|\u0442\u0435\u0431\u044f)|(?<!\p{L})(\u0440\u0435\u0448\u0435\u043d\u0438|\u0432\u043e\u043f\u0440\u043e\u0441|\u0448\u0430\u0433|\u0432\u044b\u0431\u043e\u0440|\u0445\u043e\u0434|\u0441\u043b\u043e\u0432\u043e|\u043a\u043e\u043c\u0430\u043d\u0434)\p{L}*.{0,40}\u0437\u0430 (\u0432\u0430\u043c\u0438|\u0442\u043e\u0431\u043e\u0439)(?!\p{L})/iu;
 // "please merge nothing": a request to refrain waits for nothing.
@@ -392,6 +403,7 @@ function plainAsks(message, byPerson = false, raw = false) {
   for (const para of text.split(/\n\s*\n/).map(p => p.trim()).filter(Boolean).slice(-3)) {
     const parts = para.split(/(?<=[.?!])\s+|\n+/).map(s => s.replace(/^[\s>*_#\-\u2022\d.)]+/, '').replace(/[*_\s]+$/, '').trim()).filter(Boolean);
     parts.forEach((s, n) => {
+      if (REPORTED.test(s)) return;
       if (/\?\)?$/.test(s) && n === parts.length - 1 && (Q_EN.test(s) || Q_RU.test(s))) out.push({text: s, how: 'question'});
       else if (byPerson || (!raw && WAITS_FOR_NOTHING.test(s))) return;
       else if (PLEASE.test(s) && !REFRAIN.test(s)) out.push({text: s, how: 'please'});
@@ -401,10 +413,15 @@ function plainAsks(message, byPerson = false, raw = false) {
   return out;
 }
 
-// The person's last own message of this turn: {text, at}.
+// The person's last own message: {text, at, latest}; latest is false when a message of another sender (another
+// session, an event) came after it, as in a chat that other sessions drive.
 function personTurn(file) {
-  let last = {text: '', at: 0};
-  for (const e of file ? linesFrom(file, 0, 24 * 1024 * 1024) : []) { const t = typed(e); if (t && !/^<(command-|local-command)/.test(t)) last = {text: t, at: Date.parse(e.timestamp || '') || 0}; }
+  let last = {text: '', at: 0, latest: false};
+  for (const e of file ? linesFrom(file, 0, 24 * 1024 * 1024) : []) {
+    const t = typed(e);
+    if (t && !/^<(command-|local-command)/.test(t)) last = {text: t, at: Date.parse(e.timestamp || '') || 0, latest: true};
+    else if (e.type === 'user' && !e.isSidechain && e.origin && e.origin.kind && e.origin.kind !== 'human' && !isToolResult(e)) last.latest = false;
+  }
   return last;
 }
 
@@ -413,7 +430,7 @@ function decideStop(input, delegate, cfg = {}, now = new Date()) {
   if (switchOn(cfg, 'ownerAskGate.off', now)) return null;
   const message = input.last_assistant_message;
   if (typeof message !== 'string' || !message.trim() || (delegate && CARD.test(message))) return null;
-  const turn = personTurn(input.transcript_path), byPerson = /\?\s*$/.test(turn.text.trim()), refusal = REFUSAL.test(message) && GUARD.test(message);
+  const turn = personTurn(input.transcript_path), byPerson = turn.latest && /\?\s*$/.test(turn.text.trim()), refusal = REFUSAL.test(message) && GUARD.test(message);
   const all = plainAsks(message, byPerson, refusal), asks = all.filter(a => !SIGN_PAY.test(a.text));
   if (!all.length) return null;
   if (!asks.length) return {decision: 'pass', reason: 'a sign-in or payment only the person can make'};
@@ -433,7 +450,7 @@ function decideStop(input, delegate, cfg = {}, now = new Date()) {
     return {decision: 'deny', reason: `request in plain text without ${names}`, text: `Your final message asks the person ("${first}"), and it does not state ${names}. If the step can be undone, decide it yourself, record the choice and how to undo it, and go on. If it cannot, or you are not sure, do not take it: park it and go on with the rest. ${go} Only if it is truly one of the five cases, ask once with ${HOW}`};
   }
   const kase = caseOf(fields.case);
-  const ask = {text: first, step: stepOf(fields.step), case: kase, final: finalStep(kase, first, fields), undo: fields.undo || null, labels: [], kind: kindOf(kase, first + ' ' + fields.step)};
+  const ask = {text: first, step: stepOf(fields.step), case: kase, final: finalStep(kase, first, fields), undo: fields.undo || null, labels: [], kind: kindOf(kase, first + ' ' + fields.step), proposes: PROPOSES.test(fields.setup || '')};
   const old = repeatOf(ask, me);
   if (old) return {decision: 'deny', reason: `repeats an open question (${old.step})`, text: `This question is open already, without an answer: asked ${old.at} as "${old.text.slice(0, 160)}" (step ${old.step}). ${go} Open questions are listed when the person asks what is waiting.`};
   const firstOfKind = ask.kind && !PROPOSES.test(fields.setup || '') && kindBefore(ask.kind);
