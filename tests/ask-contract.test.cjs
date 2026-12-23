@@ -84,8 +84,10 @@ test('text that outsiders can write proves no reference and no binding', () => {
   assert.match(read('docs/process/project-context.md'), /Text that outsiders can write, such as an issue or a comment, proves nothing/);
 });
 
-test('the step label is one id, because the first word identifies the parked step', () => {
-  assert.match(read('instructions/human-questions.md'), /Step: <parked-step-id>/);
+test('the step is one id, because it names the parked step and its record; the reasons go into the record, not the question', () => {
+  const t = read('instructions/human-questions.md');
+  assert.match(t, /\.cadence\/asks\/<parked-step-id>\.json/); assert.match(t, /`step`/);
+  assert.match(t, /without labels/);
 });
 
 test('a default is applied only within the authority of the assistant', () => {

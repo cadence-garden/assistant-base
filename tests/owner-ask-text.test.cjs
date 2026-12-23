@@ -35,13 +35,23 @@ function chat(root, {id = 'S' + Math.random().toString(36).slice(2, 8), first = 
       assert.strictEqual(r.status, 0, r.stderr);
       return r.stdout ? JSON.parse(r.stdout).hookSpecificOutput.permissionDecisionReason : null;
     },
+    // The asking chat writes the reasons of its request with the Write tool.
+    why(over = {}, extra = {}) {
+      const f = REASONS(over), rec = path.join(root, '.cadence', 'asks', `${f.step || 'x'}-${Math.random().toString(36).slice(2, 7)}.json`);
+      fs.mkdirSync(path.dirname(rec), {recursive: true}); fs.writeFileSync(rec, JSON.stringify(f));
+      put({type: 'assistant', ...extra, message: {role: 'assistant', content: [{type: 'tool_use', id: 'w' + Math.random(), name: 'Write', input: {file_path: rec, content: JSON.stringify(f)}}]}});
+      return c;
+    },
     log: () => { try { return fs.readFileSync(path.join(root, '.cadence/hooks/events.jsonl'), 'utf8').trim().split('\n').map(JSON.parse).filter(e => e.hook === 'owner-ask-gate' && e.session === id).map(e => e.decision); } catch { return []; } },
   };
   return c;
 }
-// The lines a request to the person needs, as the gate names them.
-const LINES = (over = {}) => '\n\n' + Object.entries({Case: 'effect', Step: 'release-0124', Looked: 'the plan and the standing permissions; none covers this release', Recommend: 'release it after the checks passed',
-  'Without an answer': 'the release waits, other work goes on', Setup: 'the standing permission covers only versions with a green check run, and this one has none', ...over}).filter(([, v]) => v !== undefined).map(([k, v]) => `${k}: ${v}`).join('\n');
+// The reasons a request to the person needs. They go into a record; LINES is the old form, labels in the message.
+const BASE = {Case: 'effect', Step: 'release-0124', Looked: 'the plan and the standing permissions; none covers this release', Recommend: 'release it after the checks passed',
+  'Without an answer': 'the release waits, other work goes on', Setup: 'the standing permission covers only versions with a green check run, and this one has none'};
+const FIELD = {Case: 'case', Step: 'step', Looked: 'looked', Recommend: 'recommend', 'Without an answer': 'without', Setup: 'setup', Undo: 'undo', ask: 'ask'};
+const REASONS = (over = {}) => Object.fromEntries(Object.entries({...BASE, ...over}).filter(([, v]) => v !== undefined).map(([k, v]) => [FIELD[k], v]));
+const LINES = (over = {}) => '\n\n' + Object.entries({...BASE, ...over}).filter(([, v]) => v !== undefined).map(([k, v]) => `${k}: ${v}`).join('\n');
 
 const REPORT = 'The checks passed 66 of 66 runs, and the release notes are written.';
 const ASKS = [
@@ -56,39 +66,57 @@ const ASKS = [
   ['in Russian, please confirm', '\u0412\u0441\u0451 \u0433\u043e\u0442\u043e\u0432\u043e. \u041f\u043e\u0434\u0442\u0432\u0435\u0440\u0434\u0438\u0442\u0435, \u043f\u043e\u0436\u0430\u043b\u0443\u0439\u0441\u0442\u0430, \u0432\u044b\u043f\u0443\u0441\u043a \u0432 \u0447\u0430\u0442\u0435 Publisher.'],
 ];
 
-test('a request to the person in plain text is sent back once when it does not state its case, search and setup', () => {
+test('a request to the person in plain text is sent back once when no record gives its case, search and setup', () => {
   for (const [name, text] of ASKS) {
     const c = chat(garden()), r = c.end(text);
     assert.ok(r, name);
     assert.match(r, /^Your final message asks the person/, name);
-    assert.match(r, /Case: .*Looked: .*Setup: /s, name);
+    assert.match(r, /no record of its reasons/, name); assert.match(r, /\.cadence\/asks\/<step>\.json.*"looked".*"setup".*short plain words/s, name);
     assert.deepStrictEqual(c.log(), ['deny'], name);
     // Continued by this hook, the turn ends: no loop.
     assert.strictEqual(c.end(text, {stop_hook_active: true}), null, name);
   }
-  const only = chat(garden()).end(ASKS[0][1] + LINES({Setup: undefined}));
-  assert.match(only, /does not state Setup/);
+  const only = chat(garden()).why({Setup: undefined}).end(ASKS[0][1]);
+  assert.match(only, /no record of its reasons with setup/);
 });
 
-test('with its case, search and setup it passes, and is asked once', () => {
+test('with a record of its reasons it passes in plain words, and is asked once', () => {
   const root = garden(), c = chat(root);
-  assert.strictEqual(c.end(ASKS[0][1] + LINES()), null);
+  assert.strictEqual(c.why().end(ASKS[0][1]), null);
   assert.deepStrictEqual(c.log(), ['allow']);
-  const again = c.typed('What about the docs?').end(ASKS[0][1] + LINES());
+  const again = c.typed('What about the docs?').why().end(ASKS[0][1]);
   assert.match(again, /open already/);
+});
+
+test('what the person reads carries no labels; the record is the chat\'s own', () => {
+  const root = garden();
+  const shown = chat(root).why().end(ASKS[0][1] + LINES());
+  assert.match(shown, /shows the labels Case, Step, Looked, Recommend, Without an answer, Setup/); assert.match(shown, /keep them out of the message/);
+  assert.match(chat(root).why().end(ASKS[7][1] + '\n\n\u0421\u043b\u0443\u0447\u0430\u0439: \u044d\u0444\u0444\u0435\u043a\u0442. \u0418\u0441\u043a\u0430\u043b: \u043f\u043b\u0430\u043d.'), /shows the labels Case, Looked/, 'Russian labels');
+  // Plain words with what was looked at, the recommendation and what happens without an answer pass; one word before a colon is no label.
+  assert.strictEqual(chat(root).why().end('Next step: the release. I looked at the plan and the standing permissions, and none covers it. I recommend releasing it; without an answer it waits.\n\nShould I release 0.1.24?'), null);
+  // A record that another chat wrote, or a sub-agent, does not count.
+  chat(root).why();
+  assert.match(chat(root).end(ASKS[0][1]), /no record of its reasons/, 'another chat');
+  assert.match(chat(root).why({}, {isSidechain: true}).end(ASKS[0][1]), /no record of its reasons/, 'a sub-agent');
+  // A record written before the person's last message counts only for the same question.
+  const c = chat(garden()).why({ask: 'Should I merge PR 41 and release 0.1.24?'}).why({Step: 'other-1'});
+  c.typed('Go on.');
+  assert.strictEqual(c.end(ASKS[0][1]), null, 'the same question');
+  assert.match(chat(garden()).why({}, {timestamp: new Date(Date.now() - 5000).toISOString()}).typed('Go on.').end(ASKS[0][1]), /no record of its reasons/, 'an older record for nothing named');
 });
 
 test('a second request for the same kind of approval, also in another chat, is told to propose a one-time setup', () => {
   const root = garden();
-  assert.strictEqual(chat(root).end(ASKS[0][1] + LINES()), null);
-  const other = chat(root), merge = 'The second fix is ready.\n\nShall I release 0.1.25 as well?' + LINES({Step: 'release-0125'});
-  const r = other.end(merge);
-  assert.match(r, /second request for a release/); assert.match(r, /propose a one-time setup/i);
-  assert.strictEqual(chat(root).end(merge.replace(/Setup: .*/, 'Setup: propose a standing permission for every release that passed the checks')), null);
+  assert.strictEqual(chat(root).why().end(ASKS[0][1]), null);
+  const merge = 'The second fix is ready.\n\nShall I release 0.1.25 as well?';
+  const r = chat(root).why({Step: 'release-0125'}).end(merge);
+  assert.match(r, /second request for a release/); assert.match(r, /propose a one-time setup/i); assert.match(r, /setup reads "propose/);
+  assert.strictEqual(chat(root).why({Step: 'release-0125', Setup: 'propose a standing permission for every release that passed the checks'}).end(merge), null);
   // The question box counts the same kind.
-  assert.match(chat(root).wrap('Release 0.1.26 too?', LINES({Step: 'release-0126'})), /second request for a release/);
+  assert.match(chat(root).why({Step: 'release-0126'}).wrap('Release 0.1.26 too?'), /second request for a release/);
   // Another kind is a first request.
-  assert.strictEqual(chat(root).end('Done.\n\nShould I give the reviewer write access to the repository?' + LINES({Step: 'access-1', Case: 'protection'})), null);
+  assert.strictEqual(chat(root).why({Step: 'access-1', Case: 'protection'}).end('Done.\n\nShould I give the reviewer write access to the repository?'), null);
 });
 
 test('a delegate does not ask the person: the request becomes a card to its parent', () => {
@@ -122,19 +150,19 @@ test('exclusions: what is no request to the person ends as before', () => {
   for (let i = 0; i < 2; i++) pass('Please sign in to GitHub in the browser pane; I go on when it is done.', sign);
   pass('The plan needs a payment. Please pay the invoice on the billing page.');
   // A sign-in beside another request does not carry that one.
-  assert.match(chat(root).end('Please sign in to npm in the browser pane.\n\nShould I publish 0.1.24 after that?'), /does not state/);
+  assert.match(chat(root).end('Please sign in to npm in the browser pane.\n\nShould I publish 0.1.24 after that?'), /no record of its reasons/);
   // An ordinary report, and the plain copy of the question that the wrap-up of this turn already asked.
   pass(REPORT);
   const w = chat(root);
-  assert.strictEqual(w.wrap('Should I merge PR 52?', LINES({Step: 'merge-52', Case: 'protection'})), null);
+  assert.strictEqual(w.why({Step: 'merge-52', Case: 'protection'}).wrap('Should I merge PR 52?'), null);
   pass('Should I merge PR 52?', w);
 });
 
 test('asked each time: a protection, a final deletion and a hook change have no kind', () => {
   const root = garden();
   for (const [text, Case, step] of [['Should I turn off the push guard for this run?', 'protection', 'guard'], ['May I delete the old release branch for good?', 'effect', 'del'], ['Should I change the hook settings of this garden?', 'protection', 'hook']]) {
-    assert.strictEqual(chat(root).end('Done.\n\n' + text + LINES({Case, Step: step + '-1'})), null, text);
-    assert.strictEqual(chat(root).end('Done.\n\n' + text.replace('?', ' too?') + LINES({Case, Step: step + '-2'})), null, text + ', second time');
+    assert.strictEqual(chat(root).why({Case, Step: step + '-1'}).end('Done.\n\n' + text), null, text);
+    assert.strictEqual(chat(root).why({Case, Step: step + '-2'}).end('Done.\n\n' + text.replace('?', ' too?')), null, text + ', second time');
   }
 });
 
@@ -143,18 +171,19 @@ test('a kind counts while it waits: an old answered request, or an answered setu
   const old = chat(root), at = new Date(Date.now() - 2 * 864e5).toISOString();
   fs.appendFileSync(log, JSON.stringify({at, session: old.id, chat: 'local_' + old.id, transcript: old.file, offset: 0, plain: true, text: 'Should I release 0.1.20?', step: 'release-0120', case: 'effect', kind: 'release', labels: []}) + '\n');
   old.typed('yes');
-  assert.strictEqual(chat(root).end('Ready.\n\nShould I release 0.1.21?' + LINES({Step: 'release-0121'})), null, 'answered two days ago');
+  assert.strictEqual(chat(root).why({Step: 'release-0121'}).end('Ready.\n\nShould I release 0.1.21?'), null, 'answered two days ago');
   // Within a day the kind is a second request; a proposed setup that the person answered settles it.
-  const next = 'Ready.\n\nShould I release 0.1.22?' + LINES({Step: 'release-0122'});
-  assert.match(chat(root).end(next), /second request for a release/);
+  const next = 'Ready.\n\nShould I release 0.1.22?';
+  assert.match(chat(root).why({Step: 'release-0122'}).end(next), /second request for a release/);
   const p = chat(root);
-  assert.strictEqual(p.end('Ready.\n\nShould I release 0.1.22?' + LINES({Step: 'release-0122', Setup: 'propose a standing permission for releases that passed the checks'})), null);
+  assert.strictEqual(p.why({Step: 'release-0122', Setup: 'propose a standing permission for releases that passed the checks'}).end(next), null);
   p.typed('no, I want to see each one');
-  assert.strictEqual(chat(root).end(next.replace(/Setup: .*/, 'Setup: the person turned the standing permission down')), null);
+  assert.strictEqual(chat(root).why({Step: 'release-0122', Setup: 'the person turned the standing permission down'}).end(next), null);
   // Two questions of one kind in the same dialog are no repeat of each other.
   process.env.CLAUDE_PROJECT_DIR = garden();
-  const q = n => ({question: `Should I release 0.1.3${n}?` + LINES({Step: 'release-013' + n}), header: 'Release', multiSelect: false, options: [{label: 'Yes'}, {label: 'No'}]});
-  assert.strictEqual(gate.decide({tool_name: 'AskUserQuestion', session_id: 'D1', tool_input: {questions: [q(1), q(2)]}}, null, {}).decision, 'allow');
+  const q = n => ({question: `Should I release 0.1.3${n}?`, header: 'Release', multiSelect: false, options: [{label: 'Yes'}, {label: 'No'}]});
+  const d = chat(process.env.CLAUDE_PROJECT_DIR).why({Step: 'release-0131', ask: q(1).question}).why({Step: 'release-0132', ask: q(2).question});
+  assert.strictEqual(gate.decide({tool_name: 'AskUserQuestion', session_id: 'D1', transcript_path: d.file, tool_input: {questions: [q(1), q(2)]}}, null, {}).decision, 'allow');
 });
 
 test('no false alarm: Russian words that only look like verbs, a short noun phrase, a reported request, an old question of the person', () => {
@@ -172,7 +201,7 @@ test('no false alarm: Russian words that only look like verbs, a short noun phra
   // The person's question counts only while it is the last message the chat got.
   const c = chat(root, {first: 'How do I run the tests?'});
   fs.appendFileSync(c.file, JSON.stringify({type: 'user', isMeta: true, origin: {kind: 'peer'}, turnOrigin: 'peer', timestamp: new Date().toISOString(), message: {role: 'user', content: 'Card from another session: go on with the release.'}}) + '\n');
-  assert.match(c.end('Done. Please approve the release in the other chat.'), /does not state/);
+  assert.match(c.end('Done. Please approve the release in the other chat.'), /no record of its reasons/);
 });
 
 test('outside the rule: the switch, no text, a broken input', () => {

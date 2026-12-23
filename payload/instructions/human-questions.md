@@ -52,10 +52,10 @@ case. For a recurring case, propose a standing permission.
 
 ## How to ask
 
-- Name the case and the parked step in the question, in plain words, with these labels:
-  `Case: <decision|fact|act|effect|protection>. Step: <parked-step-id>.
-  Looked: <where, and what you found>. Recommend: <choice>. Without an answer: <what
-  happens>.` Say what is missing and why. Send several questions once, numbered.
+- Write the reasons first, with the Write tool, to `.cadence/asks/<parked-step-id>.json`:
+  `ask` (the question), `case`, `step`, `looked`, `recommend`, `without`, `setup`.
+- Ask plainly, without labels: where you looked and what is missing, what you recommend,
+  what happens without an answer. Send several questions once, numbered.
 - **Ask once.** Do not restate an open question, reword it or add "still waiting"
   to later turns. List open questions only when the human asks what is waiting.
 - A refusal by the host or a hook is not a question for the human and never worked
@@ -65,7 +65,7 @@ case. For a recurring case, propose a standing permission.
 
 ## Checks
 
-- Positive: a question names its case, the sources searched, a recommendation and
-  what happens without an answer; every step that does not need it is done.
+- Positive: a complete record and a plain question; every step that does not need it is done.
+- Exclusion: labels such as `Case:` in the question.
 - Exclusion: the same open question in two turns.
 - Exclusion: a settled default sent back as a confirmation question.

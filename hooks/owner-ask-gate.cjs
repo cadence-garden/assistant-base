@@ -3,15 +3,15 @@
 // Hook - Owner-ask gate (PreToolUse; rules-card shows its list at a prompt). The top assistant asks the person
 // only what only the person can settle, and asks it once. A refusal removes the question and never
 // stops the work. A question passes when both of these hold:
-//   1. It names its case and shows the search, with these labels in the question, or in the wrap-up's
-//      recap (English or Russian labels):
-//        Case: decision | fact | act | effect | protection
-//        Step: <id of the parked step>   Looked: <where, and what was found>
-//        Recommend: <what>               Without an answer: <what happens>
-//        Undo: <how>                     (optional; without it the step counts as irreversible)
-//      With all labels the case decides, not the verbs in the question. Without them, an offer of the
-//      assistant's own work is told so; words such as merge, run, release or "which" let nothing
-//      through. The fixed question of a proposed hook change (owner-approval) needs no labels.
+//   1. Its record names its case and shows the search. The asking chat writes it with a file tool to
+//      .cadence/asks/<step>.json, and the gate finds it through that chat's transcript (reasonsFor):
+//        {ask, case: decision | fact | act | effect | protection, step, looked, recommend, without,
+//         setup, undo (optional; without it the step counts as irreversible)}
+//      What the person reads stays plain: two or more labels (Case:, Looked:, ... or Russian) in the
+//      question, the recap or the final message send it back. With a complete record the case decides,
+//      not the verbs in the question. Without one, an offer of the assistant's own work is told so;
+//      words such as merge, run, release or "which" let nothing through. The fixed question of a
+//      proposed hook change (owner-approval) needs no record.
 //   2. It is not open already: the same text, apart from small words, in the same chat and about the
 //      same object. In doubt it is another question and passes.
 // Passed questions go to .cadence/hooks/asks.jsonl (config-guard protects it). Whether one was answered
@@ -24,9 +24,9 @@
 // and may repeat open questions in that turn.
 // Delegates are left to parent-channel. Patterns cover English and Russian.
 // The entry owner-ask-text runs this script at Stop: a request to the person in the final message (last_assistant_message)
-// needs the same labels and Setup: <why a one-time setup does not settle it>. A delegate's request is sent to its parent as a
+// needs the same record, with setup: <why a one-time setup does not settle it>. A delegate's request is sent to its parent as a
 // question card. A second request of the same kind of approval (act, effect, protection), in any chat, is told to propose a
-// one-time setup unless Setup: starts with "propose". A turn that a Stop hook continued always ends.
+// one-time setup unless the record's setup starts with "propose". A turn that a Stop hook continued always ends.
 // Config (.cadence/hooks/config.json, optional), waivers with expires and reason (config-rules.cjs):
 // ownerAskGate.off {expires, reason} disables the gate until it expires; ownerAskGate.ownerHeld
 // [{pattern, expires, reason}] adds regular-expression sources that mark an owner-held item.
@@ -135,7 +135,37 @@ const ALL = {...LABELS, ...EXTRA};
 const NAMES = {case: 'Case', step: 'Step', looked: 'Looked', recommend: 'Recommend', without: 'Without an answer', setup: 'Setup'};
 const ANY_LABEL = new RegExp(`(?<![\\p{L}])(${Object.values(ALL).join('|')})\\s*:\\s*`, 'giu');
 const EMPTY = /^(none|no|nowhere|nothing|n\/a|-+|\u043d\u0435\u0442|\u043d\u0438\u0433\u0434\u0435|\u043d\u0438\u0447\u0435\u0433\u043e)?[\s.]*$/iu;
-const HOW = 'Case: decision, fact, act, effect or protection. Step: <id>. Looked: <where>. Recommend: <what>. Without an answer: <what happens>. Setup: <why a one-time setup or standing permission does not settle it>. Undo: <how, if the step can be undone>.';
+const HOW = 'write its reasons with the Write tool to .cadence/asks/<step>.json as {"ask": "<the question as the person reads it>", "case": "decision, fact, act, effect or protection", "step": "<id>", "looked": "<where you looked>", "recommend": "<what>", "without": "<what happens without an answer>", "setup": "<why a one-time setup or standing permission does not settle it>", "undo": "<how, if the step can be undone>"}, and tell the person the same in short plain words, without labels: what you looked at, what you recommend, what happens without an answer.';
+// The reasons of a request: the record .cadence/asks/<step>.json that the asking chat wrote with a file tool, as its
+// transcript shows. The record with the same question counts; when the call or message asks one thing, also the
+// newest record written since the person's last message. The message to the person carries no labels.
+const RECORD = /[\\/]\.cadence[\\/]asks[\\/][^\\/]+\.json$/i;
+function recordsOf(transcript) {
+  const out = [];
+  for (const e of transcript ? linesFrom(transcript, 0, 24 * 1024 * 1024) : []) {
+    if (e.type !== 'assistant' || e.isSidechain || !Array.isArray(e.message && e.message.content)) continue;
+    for (const b of e.message.content) {
+      const file = b && b.type === 'tool_use' && ['Write', 'Edit', 'MultiEdit'].includes(b.name) && String((b.input || {}).file_path || '');
+      if (file && RECORD.test(file)) out.push({file, at: Date.parse(e.timestamp || '') || 0});
+    }
+  }
+  return out.reverse();
+}
+function readRecord(file) {
+  try {
+    const j = JSON.parse(fs.readFileSync(file, 'utf8')), f = {};
+    for (const k of ['ask', 'case', 'step', 'looked', 'recommend', 'without', 'setup', 'undo']) if (typeof j[k] === 'string') f[k] = j[k];
+    return f;
+  } catch { return null; }
+}
+function reasonsFor(texts, transcript, since, alone) {
+  const recs = recordsOf(transcript).map(r => ({...r, f: readRecord(r.file)})).filter(r => r.f);
+  const hit = recs.find(r => r.f.ask && texts.some(t => sameText(r.f.ask, t))) || (alone ? recs.find(r => r.at >= since) : null);
+  return hit ? hit.f : {};
+}
+// The labels that appear in what the person reads; two or more count, so a plain "next step: ..." is no label.
+const shownLabels = text => { const f = fieldsOf(text); return [...Object.keys(NAMES), 'undo'].filter(k => k in f).map(k => NAMES[k] || 'Undo'); };
+const labelsMessage = (shown, go) => `The message to the person shows the labels ${shown.join(', ')}. The person reads short plain words: keep them out of the message, and ${HOW} ${go}`;
 
 // Labelled fields of a text, and the text before the first label.
 function fieldsOf(text) {
@@ -286,8 +316,8 @@ function askedForList(input) {
 // The questions of a call: {q, labels, text, fields}. A wrap-up may carry the fields in its recap.
 function questions(input) {
   const ti = input.tool_input || {};
-  if (input.tool_name === 'AskUserQuestion') return (Array.isArray(ti.questions) ? ti.questions : []).filter(Boolean).map(q => { const f = fieldsOf(q.question || ''); return {q: q.question || '', labels: (Array.isArray(q.options) ? q.options : []).map(labelOf), text: f.text || q.question || '', fields: f}; });
-  if (input.tool_name === 'mcp__ccd_turn__wrap_up') return ti.ask ? [{q: String(ti.ask), labels: (Array.isArray(ti.actions) ? ti.actions : []).map(labelOf), text: fieldsOf(ti.ask).text || String(ti.ask), fields: {...fieldsOf(ti.recap || ''), ...fieldsOf(ti.ask)}}] : [];
+  if (input.tool_name === 'AskUserQuestion') return (Array.isArray(ti.questions) ? ti.questions : []).filter(Boolean).map(q => { const f = fieldsOf(q.question || ''); return {q: q.question || '', labels: (Array.isArray(q.options) ? q.options : []).map(labelOf), text: f.text || q.question || '', raw: String(q.question || '')}; });
+  if (input.tool_name === 'mcp__ccd_turn__wrap_up') return ti.ask ? [{q: String(ti.ask), labels: (Array.isArray(ti.actions) ? ti.actions : []).map(labelOf), text: fieldsOf(ti.ask).text || String(ti.ask), raw: `${ti.ask}\n${ti.recap || ''}`}] : [];
   return [];
 }
 // The fixed question of a hook change that waits for the person: its code, or null.
@@ -306,8 +336,12 @@ function decide(input, delegate, cfg = {}, now = new Date()) {
   if (!qs.length) return {decision: 'allow', reason: `${tool} asks nothing`};
   const wrap = tool === 'mcp__ccd_turn__wrap_up';
   const go = wrap ? 'Call wrap_up again with only the recap, and go on.' : 'Go on without asking.';
-  for (const {q, labels, text, fields} of qs) {
+  const since = personTurn(input.transcript_path).at;
+  for (const {q, labels, text, raw} of qs) {
     const code = proposalOf(q);
+    const shown = code ? [] : shownLabels(raw);
+    if (shown.length >= 2) return {decision: 'deny', reason: `labels shown to the person (${shown.join(', ')})`, message: labelsMessage(shown, go)};
+    const fields = code ? {} : reasonsFor([text], input.transcript_path, since, qs.length === 1);
     const lacks = code ? [] : missing(fields);
     const hit = !lacks.length ? null : judge(text, labels, extra);
     if (hit) {
@@ -316,9 +350,9 @@ function decide(input, delegate, cfg = {}, now = new Date()) {
           `${CHECKLIST} Then call ${tool} again` + (wrap ? ' (with only the recap if nothing waits on the person).' : '.')};
     }
     if (lacks.length) {
-      const names = lacks.map(k => NAMES[k]).join(', ');
+      const names = lacks.join(', ');
       return {decision: 'deny', reason: `question without ${names}`,
-        message: `The question does not state ${names}. If the step can be undone, decide it yourself, record the choice and how to undo it, and go on. If it cannot, or you are not sure, do not take it: park it and go on with the rest. ${go} Only if it is truly one of the five cases, ask once with ${HOW}${wrap ? ' The recap may carry them.' : ''}`};
+        message: `The question has no record of its reasons with ${names}. If the step can be undone, decide it yourself, record the choice and how to undo it, and go on. If it cannot, or you are not sure, do not take it: park it and go on with the rest. ${go} Only if it is truly one of the five cases, ask once: ${HOW}`};
     }
     const kase = code ? 'protection' : caseOf(fields.case);
     const ask = {text: text.slice(0, 400), step: code ? `hook-change-${code}` : stepOf(fields.step), case: kase, final: finalStep(kase, text, fields), undo: fields.undo || null, labels: labels.filter(Boolean)};
@@ -389,7 +423,7 @@ function kindBefore(kind, now = Date.now()) {
   }
   return null;
 }
-const kindMessage = (kind, first, go) => `This is the second request for a ${kind} approval (the first: ${first.at}, step ${first.step}). A kind that comes back is a design fault: propose a one-time setup or a standing permission that settles it, and ask for that once, with Setup: propose <the setup>. ${go}`;
+const kindMessage = (kind, first, go) => `This is the second request for a ${kind} approval (the first: ${first.at}, step ${first.step}). A kind that comes back is a design fault: propose a one-time setup or a standing permission that settles it, and ask for that once, with a record whose setup reads "propose <the setup>". ${go}`;
 
 // ---- A request to the person in the final message of a turn (Stop).
 const Q_EN = /^((so|and|then|ok(ay)?|now)[, ]+)?((should|shall|can|could|may|must) (i|we)\b|(do|would|will) you (want|like|prefer|agree|approve|mind|confirm|allow)\b|((do )?you )?want me to\b|would you like (me )?to\b|is (it|that|this) (ok|okay|fine|alright|all right)\b|(ok|okay|fine) (to|if)\b|(ready|good) to (go|merge|release|ship|push|publish)\b|go ahead\b|which\b.*\b(prefer|choose|pick|want|should (i|we))\b|(approve|confirm|proceed|merge|release|publish|push|ship|deploy)\b(\s+(it|this|that|them|now)\b|(\s+[^\s?]+){2,}))/iu;
@@ -457,10 +491,12 @@ function decideStop(input, delegate, cfg = {}, now = new Date()) {
     return {decision: 'allow', reason: 'a refusal reported once', ask: {text: first, step: 'refusal', case: 'protection', final: 'a refusal', undo: null, labels: []}};
   }
   if (recorded().some(r => r.session === input.session_id && !r.plain && Date.parse(r.at) >= turn.at && asks.some(a => sameText(r.text, a.text)))) return {decision: 'pass', reason: 'the wrap-up of this turn asked it'};
-  const fields = fieldsOf(message), lacks = missing(fields), go = 'End the turn without the request.';
+  const go = 'End the turn without the request.', shown = shownLabels(message);
+  if (shown.length >= 2) return {decision: 'deny', reason: `labels shown to the person (${shown.join(', ')})`, text: labelsMessage(shown, go)};
+  const fields = reasonsFor(asks.map(a => a.text), input.transcript_path, turn.at, true), lacks = missing(fields);
   if (lacks.length) {
-    const names = lacks.map(k => NAMES[k]).join(', ');
-    return {decision: 'deny', reason: `request in plain text without ${names}`, text: `Your final message asks the person ("${first}"), and it does not state ${names}. If the step can be undone, decide it yourself, record the choice and how to undo it, and go on. If it cannot, or you are not sure, do not take it: park it and go on with the rest. ${go} Only if it is truly one of the five cases, ask once with ${HOW}`};
+    const names = lacks.join(', ');
+    return {decision: 'deny', reason: `request in plain text without ${names}`, text: `Your final message asks the person ("${first}"), and it has no record of its reasons with ${names}. If the step can be undone, decide it yourself, record the choice and how to undo it, and go on. If it cannot, or you are not sure, do not take it: park it and go on with the rest. ${go} Only if it is truly one of the five cases, ask once: ${HOW}`};
   }
   const kase = caseOf(fields.case);
   const ask = {text: first, step: stepOf(fields.step), case: kase, final: finalStep(kase, first, fields), undo: fields.undo || null, labels: [], kind: kindOf(kase, first + ' ' + fields.step), proposes: PROPOSES.test(fields.setup || '')};

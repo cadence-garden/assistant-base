@@ -941,7 +941,7 @@
     {
       "path": "instructions/human-questions.md",
       "owner": "@cadence-garden/assistant-base",
-      "sha256": "3d6ce253f59218fe8741aa8c54d9f0bed2514f44ef31c4ad8bc9e7f6c88048fd"
+      "sha256": "3770075a75afe1847cd44423beeb49b08e9bb80948d4d7fd68cbd6b8e75ccbe0"
     },
     {
       "path": "instructions/laws.md",

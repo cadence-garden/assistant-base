@@ -11,9 +11,23 @@ const gate = require('../hooks/owner-ask-gate.cjs');
 const wrap = (ask, labels = []) => ({tool_name: 'mcp__ccd_turn__wrap_up', tool_input: {recap: 'r', ask, actions: labels.map(label => ({label}))}});
 const askq = (question, labels) => ({tool_name: 'AskUserQuestion', tool_input: {questions: [{question, options: labels.map(label => ({label}))}]}});
 const decision = (input, delegate = null, cfg = {}) => gate.decide(input, delegate, cfg).decision;
-// The labels a question needs; a wrap-up may carry them in its recap.
-const full = (over = {}) => Object.entries({Case: 'decision', Step: 'parser-2', Looked: 'the plan and the decisions, no rule there', Recommend: 'the first option', 'Without an answer': 'I take the first option', Setup: 'no standing permission can settle a product decision', ...over}).filter(([, v]) => v !== null).map(([k, v]) => `${k}: ${v}.`).join(' ');
-const withCase = (input, over) => { const c = JSON.parse(JSON.stringify(input)); if (c.tool_input.recap) c.tool_input.recap += ' ' + full(over); else for (const q of c.tool_input.questions) q.question += ' ' + full(over); return c; };
+// The reasons a question needs. The asking chat writes them to .cadence/asks/<step>.json with the Write tool, and its
+// transcript shows that; what the person reads stays plain. full() is the old form with labels in the text.
+const BASE = {Case: 'decision', Step: 'parser-2', Looked: 'the plan and the decisions, no rule there', Recommend: 'the first option', 'Without an answer': 'I take the first option', Setup: 'no standing permission can settle a product decision'};
+const FIELD = {Case: 'case', Step: 'step', Looked: 'looked', Recommend: 'recommend', 'Without an answer': 'without', Setup: 'setup', Undo: 'undo'};
+const full = (over = {}) => Object.entries({...BASE, ...over}).filter(([, v]) => v !== null).map(([k, v]) => `${k}: ${v}.`).join(' ');
+const reasons = (over = {}) => Object.fromEntries(Object.entries({...BASE, ...over}).filter(([, v]) => v !== null).map(([k, v]) => [FIELD[k], v]));
+const note = (transcript, fields, extra = {}) => {
+  const file = path.join(path.dirname(transcript), '.cadence', 'asks', `${fields.step || 'x'}-${Math.random().toString(36).slice(2, 7)}.json`);
+  fs.mkdirSync(path.dirname(file), {recursive: true}); fs.writeFileSync(file, JSON.stringify(fields));
+  fs.appendFileSync(transcript, JSON.stringify({type: 'assistant', timestamp: new Date().toISOString(), ...extra, message: {content: [{type: 'tool_use', name: 'Write', input: {file_path: file, content: JSON.stringify(fields)}}]}}) + '\n');
+};
+const withCase = (input, over) => {
+  const c = JSON.parse(JSON.stringify(input)), t = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'ask-rec-')), 't.jsonl');
+  fs.writeFileSync(t, '');
+  for (const ask of c.tool_input.questions ? c.tool_input.questions.map(q => q.question) : [String(c.tool_input.ask)]) note(t, {ask, ...reasons(over)});
+  c.transcript_path = t; return c;
+};
 const empty = fs.mkdtempSync(path.join(os.tmpdir(), 'ask-none-'));
 process.env.CLAUDE_PROJECT_DIR = empty;
 
@@ -96,21 +110,37 @@ test('script: deny protocol, log line, fail open', () => {
 
 test('case: each of the five passes with its search; words alone do not let a question through', () => {
   for (const c of ['decision', 'fact', 'act', 'effect', 'protection', '\u0420\u0435\u0448\u0435\u043d\u0438\u0435', '\u0444\u0430\u043a\u0442']) assert.strictEqual(decision(withCase(wrap('Which colour should the door get?', ['Red', 'Blue']), {Case: c})), 'allow', c);
-  assert.strictEqual(decision({tool_name: 'mcp__ccd_turn__wrap_up', tool_input: {recap: '\u0413\u043e\u0442\u043e\u0432\u043e. \u0421\u043b\u0443\u0447\u0430\u0439: \u0444\u0430\u043a\u0442. \u0428\u0430\u0433: \u0434\u043e\u043c-1. \u0418\u0441\u043a\u0430\u043b: \u0434\u043e\u0433\u043e\u0432\u043e\u0440 \u0438 \u043f\u043e\u0447\u0442\u0430, \u0434\u0430\u0442\u044b \u043d\u0435\u0442. \u0421\u043e\u0432\u0435\u0442\u0443\u044e: \u0432\u0437\u044f\u0442\u044c \u043c\u0430\u0439. \u0411\u0435\u0437 \u043e\u0442\u0432\u0435\u0442\u0430: \u0431\u0435\u0440\u0443 \u043c\u0430\u0439. \u041d\u0430\u0441\u0442\u0440\u043e\u0439\u043a\u0430: \u0434\u0430\u0442\u0443 \u0437\u043d\u0430\u0435\u0442 \u0442\u043e\u043b\u044c\u043a\u043e \u0432\u043b\u0430\u0434\u0435\u043b\u0435\u0446.', ask: '\u041a\u043e\u0433\u0434\u0430 \u0432\u044b \u043f\u0435\u0440\u0435\u0435\u0445\u0430\u043b\u0438?'}}), 'allow', 'Russian labels');
-  assert.strictEqual(decision(wrap('Which colour should the door get? ' + full())), 'allow', 'labels in the question itself');
+  const moved = wrap('\u041a\u043e\u0433\u0434\u0430 \u0432\u044b \u043f\u0435\u0440\u0435\u0435\u0445\u0430\u043b\u0438?');
+  assert.strictEqual(decision(withCase(moved, {Case: '\u0444\u0430\u043a\u0442', Step: '\u0434\u043e\u043c-1', Looked: '\u0434\u043e\u0433\u043e\u0432\u043e\u0440 \u0438 \u043f\u043e\u0447\u0442\u0430, \u0434\u0430\u0442\u044b \u043d\u0435\u0442'})), 'allow', 'a record in Russian');
+  // Labels in what the person reads are sent back, in the question, the recap or in Russian; the record stays the place.
+  const shown = gate.decide(withCase(wrap('Which colour should the door get? ' + full())), null, {});
+  assert.strictEqual(shown.decision, 'deny'); assert.match(shown.message, /shows the labels Case, Step, Looked/); assert.match(shown.message, /short plain words/); assert.match(shown.message, /\.cadence\/asks\/<step>\.json/);
+  const recap = withCase(moved); recap.tool_input.recap = '\u0413\u043e\u0442\u043e\u0432\u043e. \u0421\u043b\u0443\u0447\u0430\u0439: \u0444\u0430\u043a\u0442. \u0418\u0441\u043a\u0430\u043b: \u0434\u043e\u0433\u043e\u0432\u043e\u0440 \u0438 \u043f\u043e\u0447\u0442\u0430.';
+  assert.match(gate.decide(recap, null, {}).message, /shows the labels/, 'Russian labels in the recap');
+  const plain = withCase(wrap('Which colour should the door get? I looked at the plan and found no rule; I recommend blue, and without an answer I take blue.'));
+  plain.tool_input.recap = 'Done. Next step: the header.';
+  assert.strictEqual(decision(plain), 'allow', 'plain words, and one word before a colon is no label');
+  // A record of another chat, or one written in a sub-agent, does not count; without the same question only one of this turn.
+  const bare = wrap('Which colour should the door get?'), t = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'ask-rec-')), 't.jsonl');
+  fs.writeFileSync(t, ''); note(t, {ask: 'Which colour should the door get?', ...reasons()}, {isSidechain: true});
+  assert.strictEqual(decision({...bare, transcript_path: t}), 'deny', 'a sub-agent wrote it');
+  note(t, reasons());
+  assert.strictEqual(decision({...bare, transcript_path: t}), 'allow', 'the newest record of this turn');
+  fs.appendFileSync(t, JSON.stringify({type: 'user', timestamp: new Date(Date.now() + 1000).toISOString(), origin: {kind: 'human'}, turnOrigin: 'human', message: {content: 'And the footer?'}}) + '\n');
+  assert.strictEqual(decision({...bare, transcript_path: t}), 'deny', 'a record before the person\'s last message, for another question');
   for (const q of ['Merge both changes now?', 'Run the suite?', 'Publish the next version?', 'Start the next part?', 'Which approach for the store?', 'Keep it whole or split it in two?', 'Delegate the review?']) {
     const d = gate.decide(wrap(q, ['Yes', 'No']), null, {});
     assert.strictEqual(d.decision, 'deny', q);
     assert.match(d.message, /If the step can be undone, decide it yourself/); assert.match(d.message, /If it cannot, or you are not sure, do not take it: park it and go on with the rest/);
     assert.ok(!d.message.includes('\n'), 'one line');
   }
-  for (const k of ['Case', 'Step', 'Looked', 'Recommend', 'Without an answer']) {
+  for (const k of ['Case', 'Step', 'Looked', 'Recommend', 'Without an answer', 'Setup']) {
     const d = gate.decide(withCase(wrap('Which colour?'), {[k]: null}), null, {});
-    assert.strictEqual(d.decision, 'deny', k); assert.match(d.reason, new RegExp(k));
+    assert.strictEqual(d.decision, 'deny', k); assert.match(d.reason, new RegExp(FIELD[k])); assert.match(d.message, /no record of its reasons/);
   }
   assert.strictEqual(decision(withCase(wrap('Which colour?'), {Case: 'urgent'})), 'deny', 'not one of the five');
   assert.strictEqual(decision(withCase(wrap('Which colour?'), {Looked: 'nowhere'})), 'deny', 'no search');
-  const two = askq('Which colour? ' + full(), ['Red', 'Blue']); two.tool_input.questions.push({question: 'Which size?', options: []});
+  const two = withCase(askq('Which colour?', ['Red', 'Blue'])); two.tool_input.questions.push({question: 'Which size?', options: []});
   assert.strictEqual(decision(two), 'deny', 'every question of a dialog');
   assert.strictEqual(decision({tool_name: 'AskUserQuestion', tool_input: {questions: null}}), 'allow', 'no questions');
 });
@@ -122,8 +152,11 @@ function garden() {
   let n = 0;
   return {project,
     types: (chat, text) => fs.appendFileSync(file(chat), JSON.stringify({timestamp: new Date().toISOString(), type: 'user', origin: {kind: 'human'}, turnOrigin: 'human', message: {content: text}}) + '\n'),
-    call: (chat, input, id = 'g' + ++n) => {
+    call: (chat, given, id = 'g' + ++n) => {
       if (!fs.existsSync(file(chat))) fs.writeFileSync(file(chat), '');
+      // The records that withCase wrote move into this chat's transcript.
+      const {transcript_path: own, ...input} = given;
+      if (own) fs.appendFileSync(file(chat), fs.readFileSync(own));
       const env = {...process.env, CLAUDE_PROJECT_DIR: project, CADENCE_DELEGATE: ''}; delete env.CLAUDE_CODE_HOST_SESSION_ID;
       const r = spawnSync(process.execPath, [path.join(__dirname, '..', 'hooks', 'owner-ask-gate.cjs')], {input: JSON.stringify({session_id: chat, hook_event_name: 'PreToolUse', tool_use_id: id, transcript_path: file(chat), ...input}), encoding: 'utf8', env});
       return r.stdout ? JSON.parse(r.stdout).hookSpecificOutput.permissionDecisionReason : 'allow';
@@ -223,8 +256,9 @@ test('a repeat is the same question in the same chat; in doubt it passes', () =>
   }
   assert.strictEqual(g.call('A', ask('Delete it?', 'bucket-1')), 'allow');
   assert.strictEqual(g.call('A', ask('Delete it?', 'bucket-2')), 'allow', 'a short text under another step may mean another object');
-  const other = withCase(askq('How many seats does the meeting room have?', ['Six', 'Ten']), {Case: 'fact', Step: 'room-1'}).tool_input.questions[0];
-  assert.match(g.call('C', {tool_name: 'AskUserQuestion', tool_input: {questions: [other, other]}}), /in this call/);
+  const twice = withCase(askq('How many seats does the meeting room have?', ['Six', 'Ten']), {Case: 'fact', Step: 'room-1'});
+  twice.tool_input.questions.push(twice.tool_input.questions[0]);
+  assert.match(g.call('C', twice), /in this call/);
 });
 
 test('a question is answered by a label or in its dialog; a call that failed asked nothing', () => {
