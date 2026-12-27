@@ -64,9 +64,17 @@ function patterns(cfg, key, now = new Date()) {
   return (Array.isArray(v) ? v : []).filter(e => !waiverProblem(e, 'list', now)).map(e => new RegExp(e.pattern, 'i'));
 }
 
+// The guard on starting model sessions (config-guard) when the project says nothing about it. The owner of
+// a garden sets claudeRunners.guard to "off" or "on" by hand in .cadence/hooks/config.json. It has no end
+// date, and no change that an assistant can propose reaches it. Anything but these two words counts as "on".
+const LAUNCH_GUARD_DEFAULT = 'on';
+const launchGuard = cfg => get(cfg || {}, 'claudeRunners.guard');
+const launchGuardOn = cfg => (launchGuard(cfg) === undefined ? LAUNCH_GUARD_DEFAULT : launchGuard(cfg)) !== 'off';
+
 // Every waiver in force: [{key, pattern?, expires, reason}].
 function activeWaivers(cfg, now = new Date()) {
   const out = [];
+  if (!launchGuardOn(cfg)) out.push({key: 'claudeRunners.guard', expires: null, reason: 'the guard is off in this project: scripts and commands may start new model sessions'});
   for (const [key, kind] of Object.entries(WAIVERS)) {
     const v = get(cfg, key);
     if (kind === 'switch') { if (switchOn(cfg, key, now)) out.push({key, expires: v.expires, reason: v.reason}); continue; }
@@ -85,6 +93,7 @@ function configProblems(cfg, now = new Date()) {
     if (!Array.isArray(v)) { out.push({key, problem: 'ignored: not a list'}); continue; }
     v.forEach((e, i) => { const p = waiverProblem(e, 'list', now); if (p) out.push({key: `${key}[${i}]`, problem: `ignored: ${p}`}); });
   }
+  if (![undefined, 'on', 'off'].includes(launchGuard(cfg))) out.push({key: 'claudeRunners.guard', problem: 'ignored: "on" or "off"; the guard stays on'});
   const win = get(cfg, 'ownerApproval.windowHours');
   if (win !== undefined && !validWindow(win)) out.push({key: 'ownerApproval.windowHours', problem: `ignored: a whole number of hours from 1 to ${APPROVAL_WINDOW.max}; ${APPROVAL_WINDOW.default} is used`});
   const roles = get(cfg, 'soleWriter.writerRoles');
@@ -326,4 +335,4 @@ function protectedLabel(target, root, {destructive = false, contents = false, en
   return null;
 }
 
-module.exports = {APPROVAL_WINDOW, approvalWindowHours, FIELDS, checkChange, changeWarnings, MAX_DAYS, WAIVERS, SETTABLE, setKey, waiverProblem, switchOn, patterns, activeWaivers, configProblems, setWriter, setWriterDirs, writerDirs, addWaiver, removeWaiver, applyChange, describe, protectedPaths, real, guardedPaths, protectedLabel, forgetPaths: () => { led.clear(); guarded.clear(); }, inside, HOOKS_DIR, TRANSCRIPTS, WRITE_ONLY};
+module.exports = {APPROVAL_WINDOW, approvalWindowHours, FIELDS, checkChange, changeWarnings, MAX_DAYS, WAIVERS, SETTABLE, setKey, waiverProblem, switchOn, patterns, activeWaivers, launchGuardOn, configProblems, setWriter, setWriterDirs, writerDirs, addWaiver, removeWaiver, applyChange, describe, protectedPaths, real, guardedPaths, protectedLabel, forgetPaths: () => { led.clear(); guarded.clear(); }, inside, HOOKS_DIR, TRANSCRIPTS, WRITE_ONLY};

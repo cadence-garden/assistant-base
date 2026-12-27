@@ -267,11 +267,12 @@ function lands(from, to, folder, root) {
 
 // Starting another model session from a tool call: the claude CLI itself, or a script that runs it.
 // A started session could carry other instructions or settings, so only runners the person
-// approved by exact content (sha256 waiver in claudeRunners.allow) may do it.
+// approved by exact content (sha256 waiver in claudeRunners.allow) may do it. The owner of a garden can
+// switch this one guard off by hand (claudeRunners.guard, config-rules.cjs).
 const CLAUDE_PROGS = new Set(['claude', 'claude-code', '$claude_code_execpath', '${claude_code_execpath}', '$env:claude_code_execpath']);
 // A whole literal that is one read-only git command starts no session, whatever its folder is called.
 const GIT_READ = /\b(exec(?:Sync)?\s*\(\s*)(['"`])git -C [\w:.\/\\-]+ (?:rev-parse|status|ls-files|rev-list)(?: [\w.\/=-]+)*\2/g;
-const startsClaude = code => CLAUDE_SPAWN.test(code.replace(GIT_READ, '$1"git"'));
+const startsClaude = code => rules.launchGuardOn(activeCfg) && CLAUDE_SPAWN.test(code.replace(GIT_READ, '$1"git"'));
 // Code that can only print or write text: a command inside one of its strings is text, not a call. Every
 // name outside the strings must be in this list or declared in the code; anything else (process, eval,
 // another module, a computed member) ends the exemption.
@@ -329,6 +330,7 @@ const SCRIPT_SHELLS = new Set(['sh', 'bash', 'zsh', 'dash', 'pwsh', 'powershell'
 const CLAUDE_INFO = new Set(['--version', '-v', '--help', '-h', 'plugin', 'plugins', 'mcp', 'doctor', 'update', 'install', 'config', 'auth', 'setup-token', 'migrate-installer', 'agents']);
 const startsSession = args => !(args.length && CLAUDE_INFO.has(args[0]) && !args.some(x => x === '-p' || x === '--print'));
 function claudeLaunch(c) {
+  if (!rules.launchGuardOn(activeCfg)) return null;
   if (/^\$[\w:]+=/.test((c.words || [])[0] || '')) return null; // a PowerShell assignment, not a program
   if (CLAUDE_PROGS.has(c.p) || c.p === require('node:path').basename(String(process.env.CLAUDE_CODE_EXECPATH || '-')).toLowerCase().replace(/\.(exe|cmd)$/, '')) return startsSession(c.args) ? `${c.p} CLI` : null;
   const pkg = c.args.findIndex(a => /@anthropic-ai\/claude-code/.test(a));
@@ -450,6 +452,7 @@ const sha256 = code => crypto.createHash('sha256').update(code).digest('hex');
 // Files of script runs that start a model session and are not approved runners. A file run by a shell
 // is a shell script whatever its name.
 function unapprovedLaunchers(files, now, given, shell = false, command = null) {
+  if (!rules.launchGuardOn(activeCfg)) return [];
   const approved = new Set(rules.patterns(activeCfg, 'claudeRunners.allow', now).map(r => r.source.toLowerCase()));
   return scriptClosure(files, given).filter(f => ((startsClaude(f.code) && !(command && /\.(?:[cm]?js|py)$/i.test(f.path) && textOnly(f.code, /\.py$/i.test(f.path) ? 'py' : 'js', command))) || ((SHELL_FILE.test(f.path || '') || (shell && files.includes(f.path))) && CLAUDE_COMMAND.test(f.code))) && !approved.has(sha256(f.code)));
 }
