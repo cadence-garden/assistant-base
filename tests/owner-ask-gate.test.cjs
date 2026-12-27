@@ -240,12 +240,21 @@ test('a question is answered by a label or in its dialog; a call that failed ask
   assert.strictEqual(g.call('D', dialog, 'd3'), 'allow', 'answered in the dialog');
 });
 
-test('the list: complete, without a time limit, for every chat, until a question is answered or settled', () => {
+test('the list: complete, without a time limit, at the end of the turn, for its own chat, until a question is answered or settled', () => {
   const g = garden();
-  const prompt = (text, chat = 'A', extra = {}) => {
+  const run = (script, input, extra) => {
     const env = {...process.env, CLAUDE_PROJECT_DIR: g.project, CADENCE_DELEGATE: '', ...extra}; delete env.CLAUDE_CODE_HOST_SESSION_ID;
-    const r = spawnSync(process.execPath, [path.join(__dirname, '..', 'hooks', 'rules-card.cjs')], {input: JSON.stringify({session_id: chat, hook_event_name: 'UserPromptSubmit', transcript_path: path.join(g.project, chat + '.jsonl'), prompt: text}), encoding: 'utf8', env});
-    return r.stdout ? JSON.parse(r.stdout).hookSpecificOutput.additionalContext : '';
+    return spawnSync(process.execPath, [path.join(__dirname, '..', 'hooks', script)], {input: JSON.stringify(input), encoding: 'utf8', env}).stdout;
+  };
+  // A turn: at the prompt nothing is shown; the host writes the message down; the assistant answers; the list comes at the end.
+  const turn = (text, chat = 'A', {extra = {}, by = null, answer = 'I look.'} = {}) => {
+    const base = {session_id: chat, transcript_path: path.join(g.project, chat + '.jsonl')};
+    const atPrompt = run('rules-card.cjs', {...base, hook_event_name: 'UserPromptSubmit', prompt: text}, extra);
+    if (!extra.CADENCE_DELEGATE) assert.strictEqual(atPrompt, '', 'nothing at the prompt');
+    if (by) label(chat, g, by(text)); else g.types(chat, text);
+    label(chat, g, {type: 'assistant', message: {content: [{type: 'text', text: answer}]}});
+    const out = run('owner-approval.cjs', {...base, hook_event_name: 'Stop', stop_hook_active: false, last_assistant_message: answer}, extra);
+    return out ? JSON.parse(out).reason : '';
   };
   const ask = (chat, q, Step) => assert.strictEqual(g.call(chat, withCase(wrap(q, ['Yes', 'No']), {Case: 'effect', Step})), 'allow', q);
   ask('A', 'Publish the quarterly report on the site?', 'report'); ask('A', 'Delete the retired staging database?', 'staging'); ask('B', 'Send the offer to the printing company?', 'offer'); ask('A', 'Order the second monitor today?', 'monitor');
@@ -256,14 +265,18 @@ test('the list: complete, without a time limit, for every chat, until a question
   const filler = Array.from({length: 3000}, (_, i) => JSON.stringify({at: '2026-01-06T10:00:00Z', session: 'Z', settled: 'x' + i, pad: 'p'.repeat(400)}));
   fs.writeFileSync(file, [JSON.stringify(lines[0]), ...filler, ...lines.slice(1).map(l => JSON.stringify(l))].join('\n') + '\n');
   g.types('A', 'Thanks, the weather is fine.');
-  const steps = t => [...t.matchAll(/^- step (\S+):/gm)].map(m => m[1]);
-  const list = prompt('What is waiting for me?');
-  assert.deepStrictEqual(steps(list), ['report', 'staging', 'offer', 'monitor']);
-  assert.match(list, /step offer: .*in chat B/); assert.match(list, /step report: .*none of its answers/);
-  assert.deepStrictEqual(steps(prompt('\u041a\u0430\u043a\u0438\u0435 \u0432\u043e\u043f\u0440\u043e\u0441\u044b \u043c\u0435\u043d\u044f \u0436\u0434\u0443\u0442?')), ['report', 'staging', 'offer', 'monitor'], 'in Russian');
-  assert.strictEqual(prompt('Go on with the report.'), '');
-  assert.strictEqual(prompt('<cross-session-message from="x">What is waiting for me?</cross-session-message>'), '', 'a relayed request');
-  assert.doesNotMatch(prompt('What is waiting for me?', 'A', {CADENCE_DELEGATE: '1'}), /step report/, 'a delegate');
+  // The questions that a list names, by words that only they have, in its order.
+  const WORDS = {report: 'quarterly report', staging: 'staging database', offer: 'printing company', monitor: 'second monitor'};
+  const steps = list => Object.keys(WORDS).filter(s => list.includes(WORDS[s])).sort((a, b) => list.indexOf(WORDS[a]) - list.indexOf(WORDS[b]));
+  const list = turn('What is waiting for me?');
+  assert.deepStrictEqual(steps(list), ['report', 'staging', 'monitor'], 'the old one too, and none of chat B');
+  assert.match(list, /1 more question waits in other chats/); assert.doesNotMatch(list, /offer|printing company|chat B/);
+  assert.deepStrictEqual(steps(turn('\u041a\u0430\u043a\u0438\u0435 \u0432\u043e\u043f\u0440\u043e\u0441\u044b \u043c\u0435\u043d\u044f \u0436\u0434\u0443\u0442?')), ['report', 'staging', 'monitor'], 'in Russian');
+  assert.deepStrictEqual(steps(turn('What is waiting for me?', 'A', {answer: 'The report and the monitor.'})), ['staging'], 'only what the answer leaves out');
+  assert.strictEqual(turn('Go on with the report.'), '');
+  assert.strictEqual(turn('What is waiting for me?', 'A', {by: peer}), '', 'a message of another session');
+  assert.strictEqual(turn('What is waiting for me?', 'A', {extra: {CADENCE_DELEGATE: '1'}}), '', 'a delegate');
+  g.types('A', 'Go on.');
   // In that turn an open question may be shown again.
   const again = withCase(wrap('Delete the retired staging database?', ['Yes', 'No']), {Case: 'effect', Step: 'staging'});
   assert.match(g.call('A', again), /open already|no answer/);
@@ -272,12 +285,14 @@ test('the list: complete, without a time limit, for every chat, until a question
   // Settled by the chat that asked, or answered by its label.
   const recap = (chat, text) => g.call(chat, {tool_name: 'mcp__ccd_turn__wrap_up', tool_input: {recap: text}});
   assert.strictEqual(recap('B', 'Done. Settled: report.'), 'allow');
-  assert.ok(steps(prompt('What is waiting for me?')).includes('report'), 'another chat cannot settle it');
+  assert.ok(steps(turn('What is waiting for me?')).includes('report'), 'another chat cannot settle it');
   recap('A', 'Done. Settled: report, monitor.');
   g.types('B', 'Yes');
-  assert.deepStrictEqual(steps(prompt('What is waiting for me?')), ['staging']);
+  const left = turn('What is waiting for me?');
+  assert.deepStrictEqual(steps(left), ['staging']);
+  assert.doesNotMatch(left, /other chats/, 'the question of chat B is answered');
   recap('A', '\u0417\u0430\u043a\u0440\u044b\u0442\u043e: staging.');
-  assert.match(prompt('What is waiting for me?'), /No question of this garden is recorded as open/);
+  assert.strictEqual(turn('What is waiting for me?'), '', 'nothing waits');
 });
 test('a waiting hook change may be shown again when the person asks, or with a new code', () => {
   const g = garden(), ap = require('../hooks/owner-approval.cjs'), change = {op: 'set', key: 'ownerApproval.windowHours', value: 48};

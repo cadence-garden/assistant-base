@@ -38,17 +38,17 @@ case. For a case that keeps coming back, propose a standing permission.
 
 ## Before asking
 
-1. **Look first** in the reachable sources: project files, the backlog, past decisions,
-   memory and previous conversations.
-2. **Ask for access, not content**, when the answer sits in a source you cannot reach.
+1. **Look first** in the reachable sources: project files, backlog, past decisions,
+   memory and earlier chats.
+2. **Ask for access, not content**, when its source is out of your reach.
 3. **Check the authority.** If a standing permission, decision or rule covers this class
-   of work, act and report. Then ask the assistant above you or the owner of the area,
-   and look for a reversible path.
+   of work, act and report. Then ask the assistant that started you; the
+   top assistant asks the one whose area it is, by Request card. Seek a reversible path.
 4. **Match the closed list.** With no match, decide, name the check that shows it is
-   right (a test, a readback, a source, a review) and continue. With no check possible, do less.
+   right (a test, a readback, a source, a review) and go on. With no check possible, do less.
 5. **An open request is work, not a question.** For "make it better", do the first
-   reversible part of the direction the evidence supports and name the alternatives in
-   the report. A request only to discuss or compare changes nothing: answer it.
+   reversible part of the direction the evidence supports and report the
+   alternatives. A request only to discuss or compare changes nothing: answer it.
 
 ## How to ask
 

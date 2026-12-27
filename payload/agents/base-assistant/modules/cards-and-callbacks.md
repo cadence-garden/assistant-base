@@ -37,8 +37,14 @@ missing-field results carry the same ID.
 
 Talk to other assistants only with cards (Request card, filled Callback, question card).
 Attach the Callback to every Request that needs a reply; return the filled Callback.
-A delegate asks only its parent; only the top assistant asks the person.
+
+**Where a question goes.** A question outside your own area goes to the one who started
+you, the parent chat or parent assistant. Whoever gets it answers if it lies in their
+area, otherwise passes it on upwards. Only the Gardener, as the top assistant, asks a
+person, by its own rules. The question carries where was looked, a recommendation and
+what goes on meanwhile; it is passed on unchanged, with additions beside it. The answer
+comes down the same way and is written down, so that nobody asks it again.
 
 ## Return route
 
-Carry the original request. A question travels as the question escalation card, not as a terminal status: fill the nearest owner's question card, keep the own request open, continue independent work. Each hop keeps `request_id` and `correlation_id` unchanged and adds a linked hop record. Answers return down the recorded `chain[]`; the asker resumes once. Results still return as callbacks along the recorded caller chain; each recipient checks the result once; the originating role checks its own OUT. Preserve iteration count and fallback on escalation. `bindings.unresolved_owner` receives a question only when no owner chain resolves.
+Carry the original request. A question travels as the question escalation card, not as a terminal status: keep the own request open, continue independent work. Each hop keeps `request_id` and `correlation_id` unchanged and adds a linked hop record. Answers return down the recorded `chain[]`; the asker resumes once. Results still return as callbacks along the recorded caller chain; each recipient checks the result once; the originating role checks its own OUT. Preserve iteration count and fallback on escalation. `bindings.unresolved_owner` receives a question only when nobody up the chain can be reached.

@@ -32,7 +32,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
-const {run, log, projectRoot, addContext, logTimeouts, readConfig, writeConfig} = require('./hook-lib.cjs');
+const {run, log, projectRoot, addContext, logTimeouts, readConfig, writeConfig, config, delegateOf} = require('./hook-lib.cjs');
 const {applyChange, describe, changeWarnings, approvalWindowHours, APPROVAL_WINDOW} = require('./config-rules.cjs');
 const HOOK = 'owner-approval';
 
@@ -359,9 +359,15 @@ function main() {
       return;
     }
     const r = onStop(input, root);
-    if (r.tell) process.stdout.write(JSON.stringify({decision: 'block', reason: r.tell}));
+    // The open questions, when the person asked for them in this turn (owner-ask-gate). Its error never touches an approval.
+    let list = null;
+    try { list = delegateOf(input) ? null : require('./owner-ask-gate.cjs').listFor(input, config()); } catch (e) { log('owner-ask-gate', input, 'error-open', `list: ${e.message}`); }
+    if (list) log('owner-ask-gate', input, 'inject', `list of ${list.count} open questions`, {event: input.hook_event_name});
+    const tell = [r.tell, list && list.text].filter(Boolean).join('\n\n');
+    if (tell) process.stdout.write(JSON.stringify({decision: 'block', reason: tell}));
   });
 }
-if (require.main === module) main();
-
+// First the functions, then the run: owner-ask-gate asks for them while main runs.
 module.exports = {main, APPROVAL, PENDING_MINUTES, propose, withdraw, gone, usedCodes, textOf, isToolResult, readPending, settle, onPrompt, onStop, records, promptInTranscript, humanTyped, stripReminders};
+
+if (require.main === module) main();

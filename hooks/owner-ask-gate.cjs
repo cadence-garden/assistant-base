@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 'use strict';
-// Hook - Owner-ask gate (PreToolUse; rules-card shows its list at a prompt). The top assistant asks the person
+// Hook - Owner-ask gate (PreToolUse; owner-approval gives its list at Stop). The top assistant asks the person
 // only what only the person can settle, and asks it once. A refusal removes the question and never
 // stops the work. A question passes when both of these hold:
 //   1. It names its case and shows the search, with these labels in the question, or in the wrap-up's
@@ -20,8 +20,8 @@
 // recognised as one that can be undone (UNDOABLE) and names nothing final (FINAL, OUTWARD). Every other step,
 // known or not, stays parked: that one step waits, the rest of the work goes on. A question stays on the list, without a time
 // limit, until it is answered or the assistant writes "Settled: <step>" in a wrap-up's recap (answered
-// in other words, or withdrawn). When the person asks what is waiting, the assistant gets the whole list
-// and may repeat open questions in that turn. A question in plain text is not seen: no tool call carries it.
+// in other words, or withdrawn). When the person asks what is waiting, the assistant gets the open
+// questions of this chat that its answer left out, and the number of those in other chats, and may repeat open questions in that turn. A question in plain text is not seen: no tool call carries it.
 // Delegates are left to parent-channel. Patterns cover English and Russian.
 // Config (.cadence/hooks/config.json, optional), waivers with expires and reason (config-rules.cjs):
 // ownerAskGate.off {expires, reason} disables the gate until it expires; ownerAskGate.ownerHeld
@@ -242,7 +242,7 @@ function repeatOf(q, me) {
   return null;
 }
 
-// Everything that still waits for the person, in every chat of the garden. A chat whose record cannot be
+// Everything that still waits for the person, in every chat of the garden; listText says what is shown. A chat whose record cannot be
 // read in time keeps its questions on the list.
 const LIST_MS = 4000;
 function waitingList(now = Date.now()) {
@@ -257,24 +257,37 @@ function waitingList(now = Date.now()) {
   }
   return out;
 }
-function listText(list, me) {
-  if (!list.length) return 'The person asks what is waiting. No question of this garden is recorded as open; say so, and add any you asked in plain text.';
-  const line = r => `- step ${r.step}: "${r.text}" (${r.case}, asked ${r.at}${sameChat(r, me) ? '' : `, in chat ${r.chat || r.session}`}${r.state === 'replied' ? '; a message came after it that is none of its answers' : ''})`;
-  return `The person asks what is waiting. These ${list.length} questions are recorded as open; show all of them, and add any you asked in plain text. If a reply settled one in other words, leave it out and write "Settled: <step>" in the wrap-up's recap of the chat that asked it. A question of another chat is answered there: name the chat.\n${list.map(line).join('\n')}`;
+// Is this question in what the assistant wrote to the person: its step as a whole word, or its words in full?
+const named = (r, said) => [r.step, r.text].some(x => flat(x) && ` ${flat(said)} `.includes(` ${flat(x)} `));
+// The words of a question are shown only in the chat that asked it: a question may be private to its chat.
+// The questions of all other chats are one number.
+function listText(list, others) {
+  const more = others ? ` ${others} more ${others === 1 ? 'question waits' : 'questions wait'} in other chats: say only this number, and that each is answered in its own chat.` : '';
+  const line = r => `- step ${r.step}: "${r.text}" (${r.case}, asked ${r.at}${r.state === 'replied' ? '; a message came after it that is none of its answers' : ''})`;
+  return `The person asked in this turn what is waiting, and your answer leaves out ${list.length === 1 ? 'this open question' : `these ${list.length} open questions`} of this chat. Add only what is missing, and do not repeat the rest. If a reply settled one in other words, write "Settled: <step>" in the wrap-up's recap instead.${more}\n${list.map(line).join('\n')}`;
 }
 
 // Did the person's own message that started this turn (or was typed during it) ask what is waiting?
 const WAITING = /\b(what|which|anything|any|list|show)\b[^.?!\n]{0,60}\b(waiting|awaiting|pending|unanswered|open questions?|questions? (are |is )?open|(need|want)(ed)? from me)\b|\b(waiting (for|on) me|open questions)\b|((\u0447\u0442\u043e|\u043a\u0430\u043a\u0438\u0435|\u0447\u0435\u0433\u043e|\u043f\u043e\u043a\u0430\u0436\u0438|\u0441\u043f\u0438\u0441\u043e\u043a|\u0435\u0441\u0442\u044c \u043b\u0438)[^.?!\n]{0,60}(\u0436\u0434[\u0443\u0435\u0451]|\u043d\u0443\u0436\u043d\u043e \u043e\u0442 \u043c\u0435\u043d\u044f|\u0442\u0440\u0435\u0431\u0443\u0435\u0442\u0441\u044f \u043e\u0442 \u043c\u0435\u043d\u044f|\u0432\u043e\u043f\u0440\u043e\u0441\p{L}* (\u043e\u0442\u043a\u0440\u044b\u0442|\u043e\u0441\u0442\u0430\u043b|\u0432\u0438\u0441\u044f\u0442)|\u043e\u0442\u043a\u0440\u044b\u0442\u044b\p{L}* \u0432\u043e\u043f\u0440\u043e\u0441|\u0431\u0435\u0437 \u043e\u0442\u0432\u0435\u0442\u0430))|\u043e\u0442\u043a\u0440\u044b\u0442\u044b\u0435 \u0432\u043e\u043f\u0440\u043e\u0441\u044b|(\u0436\u0434[\u0443\u0435\u0451]\u0442\p{L}* (\u043e\u0442 )?\u043c\u0435\u043d\u044f|\u043e\u0442 \u043c\u0435\u043d\u044f (\u043d\u0443\u0436\u043d\u043e|\u0442\u0440\u0435\u0431\u0443\u0435\u0442\u0441\u044f))/iu;
-function askedForList(input) {
-  let asked = false;
+// said: what the assistant wrote to the person in that turn, its box and dialogs included; a refused call is not shown.
+function turnOf(input) {
+  let asked = false, said = [];
+  const refused = new Set();
   for (const e of input.transcript_path ? linesFrom(input.transcript_path, 0, 8 * 1024 * 1024) : []) {
     const turn = e.type === 'user' && !e.isSidechain && !isToolResult(e) && !e.isCompactSummary && !(e.isMeta && !e.origin);
     const t = typed(e);
-    if (turn) asked = false;
+    if (turn) { asked = false; said = []; }
     if (t && WAITING.test(t)) asked = true;
+    const blocks = e.message && Array.isArray(e.message.content) ? e.message.content : [];
+    for (const b of blocks) if (b && b.type === 'tool_result' && b.is_error) refused.add(b.tool_use_id);
+    if (e.type === 'assistant' && !e.isSidechain) for (const b of blocks) {
+      if (b && b.type === 'text') said.push({text: b.text});
+      if (b && b.type === 'tool_use' && /^(AskUserQuestion|mcp__ccd_turn__wrap_up)$/.test(b.name)) { const i = b.input || {}; said.push({id: b.id, text: [i.recap, i.ask, ...(Array.isArray(i.questions) ? i.questions : []).map(q => q && q.question)].filter(Boolean).join('\n')}); }
+    }
   }
-  return asked;
+  return {asked, said: [...said.filter(x => !refused.has(x.id)).map(x => x.text), input.last_assistant_message].filter(Boolean).join('\n')};
 }
+const askedForList = input => turnOf(input).asked;
 
 // The questions of a call: {q, labels, text, fields}. A wrap-up may carry the fields in its recap.
 function questions(input) {
@@ -330,12 +343,15 @@ function decide(input, delegate, cfg = {}, now = new Date()) {
   return {decision: 'allow', reason: 'names its case and the search', asks};
 }
 
-// The list for a prompt that asks what is waiting, or null (rules-card adds it for the top assistant).
+// At the end of a turn: the open questions of this chat that the answer left out, when the person asked for them
+// in this turn; else null. Only the host's record says who typed a message, and the host writes it after the
+// prompt hook: at the prompt nobody can tell. The turn goes back once, and never a second time.
 function listFor(input, cfg = {}) {
-  const text = stripReminders(input.prompt);
-  if (switchOn(cfg, 'ownerAskGate.off', new Date()) || /<cross-session-message\b/.test(text) || !WAITING.test(text)) return null;
-  const list = waitingList();
-  return {count: list.length, text: listText(list, {session: input.session_id, chat: process.env.CLAUDE_CODE_HOST_SESSION_ID})};
+  if (input.stop_hook_active || switchOn(cfg, 'ownerAskGate.off', new Date())) return null;
+  const turn = turnOf(input), me = {session: input.session_id, chat: process.env.CLAUDE_CODE_HOST_SESSION_ID};
+  if (!turn.asked) return null;
+  const all = waitingList(), mine = all.filter(r => sameChat(r, me)), missing = mine.filter(r => !named(r, turn.said));
+  return missing.length ? {count: missing.length, text: listText(missing, all.length - mine.length)} : null;
 }
 // The steps a wrap-up's recap settles.
 const settledBy = input => input.tool_name === 'mcp__ccd_turn__wrap_up' ? String((input.tool_input || {}).recap || '').split('\n').flatMap(l => [...l.matchAll(new RegExp(`(?<![\\p{L}])(?:${EXTRA.settled})\\s*:\\s*([\\p{L}\\d._\\/#, -]+)`, 'giu'))].flatMap(m => m[1].split(',').map(x => stepOf(x.trim())))).filter(x => x.length > 1) : [];

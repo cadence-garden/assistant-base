@@ -1,6 +1,6 @@
 # Question: `<one decision, in plain language>`
 
-A question card carries one open question from the assistant that is stuck to the assistant that owns it. Each owning assistant publishes the question card it accepts ([work reaches a Skill only as a card](../patterns/02-skill-card.md)). The asker fills it; the owner answers under its own authority, or adds what it knows and passes the card one owner further up. The answer comes back down the same chain to the asker, which resumes its held step. See [a question climbs the owner chain](../patterns/20-question-climbs-the-owner-chain.md).
+A question card carries one open question from the assistant that is stuck to its owner, the assistant that started it. Each owning assistant publishes the question card it accepts ([work reaches a Skill only as a card](../patterns/02-skill-card.md)). The asker fills it; the owner answers under its own authority, or adds what it knows and passes the card one owner further up. The answer comes back down the same chain to the asker, which resumes its held step. See [a question climbs the owner chain](../patterns/20-question-climbs-the-owner-chain.md).
 
 - **Callback on by default.** The return is a [callback](callback-ticket.md), on unless the asker states a reason to turn it off, because the asker needs the answer to continue.
 - **Four outcomes.** `answered`; `passed up` (the owner names the owner it waits on and the wake event); `escalated to a person`; `returned unexecuted` when a required field is missing or "Where the asker looked" is empty, naming the missing fields.
@@ -38,7 +38,7 @@ Recommended: `<A>` because `<reason>` (or `none` with the reason, for a fact que
 ## Chain (return route)
 | Hop ID | Owner | Received | Kind |
 |---|---|---|---|
-| `<hop ID>` | `<asker's owner>` | `<time>` | up / area |
+| `<hop ID>` | `<asker's owner>` | `<time>` | up |
 
 ## Additions by level (append-only)
 | By | When | Added context and sources | Recommendation | Waiting on · wake event |

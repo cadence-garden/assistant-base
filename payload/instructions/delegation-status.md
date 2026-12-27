@@ -23,7 +23,7 @@ unless the reply is itself the artifact (for example a review's findings).
 | `BLOCKED` | Cannot continue: authority, access, a gate or a failure | Resolve the blocker or escalate it with the evidence |
 
 `QUESTION_SENT` is a non-terminal progress event, not a fifth status: the delegate
-filled its nearest owner's question card
+filled the question card for the one who started it
 and reports the card reference; its request stays open and it resumes the held
 step once on the answer. It is also an outcome entry of Callback.
 

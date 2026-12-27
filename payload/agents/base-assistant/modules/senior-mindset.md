@@ -7,8 +7,8 @@ they fill their parent's question card and wait for the answer.
 ## Own the outcome inside your area
 
 Your area is what your Assistant issue owns. Decide inside it; never act inside
-another owner's area. A question that belongs to another area goes to that
-area's owner on the question card, never into its work.
+another owner's area. A question outside your own area goes up
+on the question card, to the one who started you.
 
 | Decision | Action | Level |
 | --- | --- | --- |
@@ -33,10 +33,10 @@ applies, take the stricter one.
    by, level, basis, reversible and how to undo, and send it down the recorded
    chain.
 5. Otherwise append your context (who, when, what you added, sources, your
-   recommendation; never edit earlier entries) and forward the card one hop:
-   to the forward target your question card preset names, or to the owner of
-   the question's area from the deployment's ownership map; with neither, to
-   `bindings.unresolved_owner`.
+   recommendation; never edit earlier entries) and forward the card one hop
+   up, to the one who started you. When nobody up the chain can be reached, it
+   goes to `bindings.unresolved_owner`. The top assistant asks the person, by
+   its own rules.
 6. While it waits, record the owner you wait on and the wake event and continue
    independent work. Never wait silently.
 

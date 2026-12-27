@@ -105,12 +105,7 @@ function decide(input, delegate, cfg = {}, where = null, garden = projectRoot())
 function main() {
   run(HOOK, input => {
     const where = gardenElsewhere(), d = decide(input, delegateOf(input), config(), where);
-    if (d.decision !== 'inject') {
-      // The top assistant: when the person asks what is waiting, the whole list of open questions.
-      const list = input.hook_event_name === 'UserPromptSubmit' ? require('./owner-ask-gate.cjs').listFor(input, config()) : null;
-      if (list) { log(HOOK, input, 'inject', `list of ${list.count} open questions`, {event: input.hook_event_name}); addContext(input.hook_event_name, list.text); }
-      return;
-    }
+    if (d.decision !== 'inject') return;
     log(HOOK, input, d.decision, d.reason, {event: input.hook_event_name, ...(d.cut ? {linesCut: d.cut} : {})});
     addContext(input.hook_event_name, d.text);
     // For the hook that sends a delegate back once when it never ran this command.
