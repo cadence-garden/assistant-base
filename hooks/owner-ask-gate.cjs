@@ -184,7 +184,9 @@ const core = t => (String(t).match(/[\p{L}\d]+/gu) || []).filter((w, n) => (n &&
 const nums = t => [...new Set(String(t).match(/\d+(?:[.-]\d+)*/g) || [])].sort().join(' ');
 const sameText = (a, b) => flat(a) === flat(b) || (!!core(a) && core(a) === core(b) && nums(a) === nums(b));
 // Under another step a short text ("Delete it?") may mean another object.
-const sameAsk = (a, b) => sameText(a.text, b.text) && (a.step === b.step || core(a.text).split(' ').length >= 4);
+// The question of a hook change reads the same when the change is proposed again: there only the step tells them apart.
+const isChange = x => /^hook-change-/.test(x.step || '');
+const sameAsk = (a, b) => sameText(a.text, b.text) && (a.step === b.step || !(isChange(a) && isChange(b)) && core(a.text).split(' ').length >= 4);
 
 // ---- Open questions: one line each in .cadence/hooks/asks.jsonl.
 const asksFile = () => path.join(hooksDir(), 'asks.jsonl');
@@ -263,7 +265,7 @@ const named = (r, said) => [r.step, r.text].some(x => flat(x) && ` ${flat(said)}
 // The questions of all other chats are one number.
 function listText(list, others) {
   const more = others ? ` ${others} more ${others === 1 ? 'question waits' : 'questions wait'} in other chats: say only this number, and that each is answered in its own chat.` : '';
-  const line = r => `- step ${r.step}: "${r.text}" (${r.case}, asked ${r.at}${r.state === 'replied' ? '; a message came after it that is none of its answers' : ''})`;
+  const line = r => `- ${/^hook-change-/.test(r.step) ? 'hook change' : `step ${r.step}`}: "${r.text}" (${r.case}, asked ${r.at}${r.state === 'replied' ? '; a message came after it that is none of its answers' : ''})`;
   return `The person asked in this turn what is waiting, and your answer leaves out ${list.length === 1 ? 'this open question' : `these ${list.length} open questions`} of this chat. Add only what is missing, and do not repeat the rest. If a reply settled one in other words, write "Settled: <step>" in the wrap-up's recap instead.${more}\n${list.map(line).join('\n')}`;
 }
 

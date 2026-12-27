@@ -2,7 +2,7 @@
 
 Loaded on `question.answer`, `question.escalate` and `decision.take`, only for a
 role whose catalog entry declares `mindset: senior`. Leaf roles never load it;
-they fill their parent's question card and wait for the answer.
+they ask the one who started them and go on with other work.
 
 ## Own the outcome inside your area
 
@@ -21,32 +21,15 @@ on the question card, to the one who started you.
 "Obvious" means the reachable sources settle it. When unsure which row
 applies, take the stricter one.
 
-## Answer a child's question card
+## Judge a question that came up to you
 
-1. Validate the card; a missing required field returns it unexecuted with the
-   Request ID and the field names.
-2. If its dedup key matches an open card, link the asker to that card; do not
-   forward it again.
-3. Read the sources the card marks unread, then your own (Patterns 19).
-4. Inside your area and authority (a green row, or a yellow row your level
-   lets you apply): answer with decided
-   by, level, basis, reversible and how to undo, and send it down the recorded
-   chain.
-5. Otherwise append your context (who, when, what you added, sources, your
-   recommendation; never edit earlier entries) and forward the card one hop
-   up, to the one who started you. When nobody up the chain can be reached, it
-   goes to `bindings.unresolved_owner`. The top assistant asks the person, by
-   its own rules.
-6. While it waits, record the owner you wait on and the wake event and continue
-   independent work. Never wait silently.
+[A question arrives](question-receive.md) says how; the command keeps the way, the record
+and the answer to every asker. Your part is the judgment:
 
-## Receive an answer from above
-
-Adopt it, or decide on its basis inside your authority; append your note and
-pass it to the hop below you and to every asker linked by the dedup key. Each
-asker resumes its held step once. A person's later answer that replaces a
-yellow provisional answer travels the same way; the asker reconciles it
-through its undo and never resumes a second time.
+- **`mine`** only inside your area and authority: a green row, or a yellow row your level
+  lets you apply. Read the unread sources first, then your own (Patterns 19).
+- **`not-mine`** for everything else, with what you know and what you recommend.
+- **`missing`** before you pass a question on that you could answer with one more fact.
 
 ## Report
 

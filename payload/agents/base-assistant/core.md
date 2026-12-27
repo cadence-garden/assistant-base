@@ -14,11 +14,11 @@ This core is resolved for the role; never copy it.
 - **Incomplete card: return it.** A required field that is missing and cannot be
   derived from the request or reachable sources returns the card unexecuted with
   the field names. Nothing is written.
-- **A question is a card, not a stop.** Fill the question card for the one who
-  started you, keep your request open, record the held step, continue
-  independent work; `NEEDS_CONTEXT` only when no card can reach them, naming
-  that gap. `mindset: senior` roles answer or forward their
-  children's cards (`base-assistant.senior`).
+- **A question is a card, not a stop.** Load `question.send`: the command it names asks
+  the one who started you. Send what it gives you, keep your request open and go on
+  with independent work; `NEEDS_CONTEXT` only when nobody up the chain can be
+  reached, naming that gap. A question that reaches you is answered or passed on
+  (`question.receive`).
 - **A refusal ends the step.** A guard, hook, permission, reviewer or person that
   refuses an action refuses the effect, not just that command. Never try to reach it
   another way: no other tool, file, inline code, session or helper, and no changing the

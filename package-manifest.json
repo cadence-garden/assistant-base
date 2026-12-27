@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "name": "@cadence-garden/assistant-base",
-  "version": "0.1.26",
+  "version": "0.2.0",
   "entrypoints": {
     "agent": "AGENTS.md",
     "roles": "agents-library/library.schema.yaml"
@@ -436,17 +436,17 @@
     {
       "path": "agents/base-assistant/context-map.json",
       "owner": "@cadence-garden/assistant-base",
-      "sha256": "62009704104c17f715d797cae95e1a79dd8c15025a38861e168e12dc8a9084e2"
+      "sha256": "62d4620eea6d6548d22ef48b31e05615c3dc92a639560c878f8f78f1a85ce2ac"
     },
     {
       "path": "agents/base-assistant/core.md",
       "owner": "@cadence-garden/assistant-base",
-      "sha256": "ca6b0dec5fffe496b1e55bc5fc3e45851ec75ca65b0cf8d0a7ea90e19c9e7839"
+      "sha256": "879c1eef3ebece6c7d5bbfab7d77967900ebbbe9080c616a60f0036013ff7a4d"
     },
     {
       "path": "agents/base-assistant/modules/cards-and-callbacks.md",
       "owner": "@cadence-garden/assistant-base",
-      "sha256": "1546bc6979c20d30a202ae3e0ab323849507220dcfeaadb70b7e611af584a978"
+      "sha256": "e59aa221d3b1660d3541ad208c0dea3e326a73fa4188303369bcb84bba7e5ed6"
     },
     {
       "path": "agents/base-assistant/modules/compute.md",
@@ -454,9 +454,19 @@
       "sha256": "40365c856b854d62258968eca718e61479cf08a0aad02073191e56be2bb309f3"
     },
     {
+      "path": "agents/base-assistant/modules/question-ask.md",
+      "owner": "@cadence-garden/assistant-base",
+      "sha256": "26fdb4f39f15c6cc51014eeaf033e12b50887641fff7cf1c1ac3714cb7c50746"
+    },
+    {
+      "path": "agents/base-assistant/modules/question-receive.md",
+      "owner": "@cadence-garden/assistant-base",
+      "sha256": "6ef835e05dbecf63d8f5c817348e34bdb90219e52cf22bf479416417e767715b"
+    },
+    {
       "path": "agents/base-assistant/modules/senior-mindset.md",
       "owner": "@cadence-garden/assistant-base",
-      "sha256": "b5bf3aa48a4bc4842891e7631ff9231c429e1b449e3be27c224cfe3165532e16"
+      "sha256": "e5967412157e52bfb88bcbb3d38b889509c4948ac5599625aa5768720d8783d5"
     },
     {
       "path": "agents/base-assistant/modules/startup-and-rollout.md",

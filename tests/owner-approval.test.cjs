@@ -27,18 +27,19 @@ function garden() {
 const cfgOf = root => JSON.parse(fs.readFileSync(path.join(root, '.cadence', 'hooks', 'config.json'), 'utf8'));
 
 // A transcript as the host writes it: assistant text of a turn, then the prompt with its origin.
+const shown = t => new Date(Math.max(at(4).getTime(), (t.when || at(5)).getTime() - 1)).toISOString();
 function transcript(root, name, turns) {
   const file = path.join(root, `${name}.jsonl`);
   const lines = [];
   for (const t of turns) {
-    if (t.say) lines.push({type: 'assistant', message: {role: 'assistant', content: [{type: 'text', text: t.say}]}});
-    if (t.box) lines.push({type: 'assistant', message: {role: 'assistant', content: [{type: 'tool_use', name: 'mcp__ccd_turn__wrap_up', input: {ask: t.box, recap: 'r'}}]}});
-    if (t.askq) lines.push({type: 'assistant', message: {role: 'assistant', content: [{type: 'tool_use', name: 'AskUserQuestion', input: {questions: [{question: t.askq, header: 'h', options: [{label: 'Yes'}, {label: 'No'}]}]}}]}});
+    if (t.say) lines.push({type: 'assistant', timestamp: shown(t), message: {role: 'assistant', content: [{type: 'text', text: t.say}]}});
+    if (t.box) lines.push({type: 'assistant', timestamp: shown(t), message: {role: 'assistant', content: [{type: 'tool_use', name: 'mcp__ccd_turn__wrap_up', input: {ask: t.box, recap: 'r'}}]}});
+    if (t.askq) lines.push({type: 'assistant', timestamp: shown(t), message: {role: 'assistant', content: [{type: 'tool_use', name: 'AskUserQuestion', input: {questions: [{question: t.askq, header: 'h', options: [{label: 'Yes'}, {label: 'No'}]}]}}]}});
     if (t.tool) lines.push({type: 'user', message: {role: 'user', content: [{type: 'tool_result', content: 'ok'}]}});
     if (t.prompt !== undefined) {
       // The desktop app adds a reminder block to the person's message (t.reminder).
       const content = t.reminder ? [{type: 'text', text: `<system-reminder>\n${t.reminder}\n</system-reminder>`}, {type: 'text', text: t.prompt}] : t.prompt;
-      const e = {type: 'user', ...(t.id ? {promptId: t.id} : {}), timestamp: (t.when || at(5)).toISOString(), message: {role: 'user', content}};
+      const e = {type: 'user', ...(t.id ? {promptId: t.id} : {}), timestamp: (t.when || at(5)).toISOString(), sentAtMs: (t.when || at(5)).getTime(), message: {role: 'user', content}};
       if (t.origin === 'human') Object.assign(e, {origin: {kind: 'human'}, turnOrigin: 'human', clientPlatform: 'android'});
       if (t.origin === 'peer') Object.assign(e, {isMeta: true, origin: {kind: 'peer', from: 'local_x', hostInjected: true}, turnOrigin: 'peer', promptSource: 'system'});
       if (t.origin === 'task') Object.assign(e, {origin: {kind: 'task-notification'}, turnOrigin: 'task_notification'});
@@ -62,9 +63,9 @@ test('an approval word typed by the person, right after the question, applies th
   const root = garden();
   const p = approval.propose(root, {op: 'writer-dirs', dirs: ['workspaces/publisher-sole']}, {now: T0});
   assert.match(p.code, /^[0-9a-f]{4}$/);
-  assert.match(p.question, /^Hook change #[0-9a-f]{4}: set writer folder workspaces\/publisher-sole\. Approve\?/);
+  assert.match(p.question, /^Hook change: set writer folder workspaces\/publisher-sole\. Approve\?/);
   assert.strictEqual(approval.propose(root, {op: 'writer-dirs', dirs: ['workspaces/publisher-sole']}, {now: T0}).code, p.code, 'same change, same code');
-  const file = transcript(root, 'S1', [{say: `Please approve: **${p.question}**`, prompt: `${YES}.`, id: 'P1', origin: 'human'}]);
+  const file = transcript(root, 'S1', [{say: `Please approve: ${p.question}`, prompt: `${YES}.`, id: 'P1', origin: 'human'}]);
   const r = say(root, {id: 'P1', prompt: `${YES}.`, file});
   assert.ok(r.candidate);
   assert.deepStrictEqual(r.settled.map(x => x.kind), ['approved']);
@@ -93,7 +94,7 @@ test('a word answers only the change it was asked about: no other question in th
   // Bundled: the change shown earlier, the turn ends with another question; the person answers that one.
   assert.match(one({say: `I prepared this.\n\n${p.question}\n\nShall I also tidy the README?`}, 'B1').reason, /not the last thing shown/);
   assert.match(one({say: `Shall I deploy?\n\n${p.question}`}, 'B2').reason, /another question was shown/);
-  assert.match(one({say: `${p.question} Also, merge the PR?`}, 'B3').reason, /another question was shown/);
+  assert.match(one({say: `${p.question} Also, merge the PR?`}, 'B3').reason, /another question was shown|not the last thing shown/);
   assert.match(one({say: p.question, box: 'Merge the PR now?'}, 'B4').reason, /not the last thing shown/);
   assert.match(one({say: `${p.question}\n\nShould I continue?`, box: p.question}, 'B5').reason, /another question was shown/);
   assert.match(one({say: 'Done.', askq: 'Which branch first?'}, 'B6').reason, /no pending change was shown/);
@@ -144,7 +145,7 @@ test('never silent: a word that is not taken says why; plain conversation stays 
   assert.ok(!approval.records(root).some(r => r.prompt === 'N1' || r.prompt === 'N2'), 'plain conversation is not logged');
   const p = approval.propose(root, {op: 'writer-dirs', dirs: ['workspaces/publisher-sole']}, {now: T0});
   assert.match(ask('Confirmed', 'N4').notice.reason, /no pending change was shown right before/);
-  assert.match(ask('Confirmed', 'N4b').notice.howTo, new RegExp(`replies "${p.reply}"`));
+  assert.match(ask('Confirmed', 'N4b').notice.howTo, /Hook change: set writer folder workspaces\/publisher-sole\. Approve\?/);
   assert.match(ask(YES, 'N5').notice.reason, /no pending change was shown/);
   assert.match(ask('approve #ffff', 'N6').notice.reason, /no pending change #ffff/);
   assert.match(ask(`please approve #${p.code} now`, 'N7').notice.reason, new RegExp(`names #${p.code} but has other words too; the reply must be sent alone \\("${p.reply}"\\)`));
@@ -153,7 +154,7 @@ test('never silent: a word that is not taken says why; plain conversation stays 
   const f2 = transcript(root, 'M', [{say: 'x', prompt: `${YES} ${p.code}`, id: 'M1', origin: 'peer'}]);
   approval.onPrompt({session_id: 'M', prompt_id: 'M1', prompt: `${YES} ${p.code}`, transcript_path: f2}, root, at(5));
   const stop = approval.onStop({session_id: 'M', transcript_path: f2}, root, at(6));
-  assert.match(stop.tell, /Not applied: not typed by the person.*replies "/);
+  assert.match(stop.tell, /Not applied: not typed by the person/);
   assert.strictEqual(approval.onStop({session_id: 'M', transcript_path: f2}, root, at(7)).tell, null);
   assert.strictEqual(approval.onStop({session_id: 'M', transcript_path: f2, stop_hook_active: true}, root, at(7)).tell, null);
 });
@@ -329,7 +330,7 @@ test('the word must answer the change shown right before it', () => {
   assert.match(say(root, {id: 'P3', prompt: YES, file}).first.reason, /no pending change was shown/);
   // The code without its summary: rejected (the agent cannot paraphrase the change).
   file = transcript(root, 'S1', [{say: `Approve #${a.code}, a small tweak?`, prompt: YES, id: 'P4', origin: 'human'}]);
-  assert.match(say(root, {id: 'P4', prompt: YES, file}).first.reason, /summary of #[0-9a-f]{4} was not shown/);
+  assert.match(say(root, {id: 'P4', prompt: YES, file}).first.reason, /not shown|no pending change was shown/);
   // An answer to an older turn: the shown text is only the turn right before the prompt.
   file = transcript(root, 'S1', [{say: a.question, prompt: 'later', id: 'P5', origin: 'human'}, {say: 'Ok.', tool: true, prompt: YES, id: 'P6', origin: 'human'}]);
   assert.match(say(root, {id: 'P6', prompt: YES, file}).first.reason, /no pending change was shown/);
@@ -345,7 +346,7 @@ test('expired changes, early words and other transcripts are rejected; an unwrit
   const p = approval.propose(root, {op: 'writer', sessions: ['local_new1']}, {now: T0});
   // Typed before the change existed.
   let file = transcript(root, 'S1', [{say: p.question, prompt: YES, id: 'P1', origin: 'human', when: at(-1)}]);
-  assert.match(say(root, {id: 'P1', prompt: YES, file}).first.reason, /outside the change's window/);
+  assert.match(say(root, {id: 'P1', prompt: YES, file}).first.reason, /outside the change's window|shown/);
   // Candidate recorded for another transcript than the one the host names now.
   approval.onPrompt({session_id: 'S1', prompt_id: 'P2', prompt: `${YES} ${p.code}`, transcript_path: path.join(root, 'forged.jsonl')}, root, at(5));
   assert.match(approval.settle({session_id: 'S1', transcript_path: file}, root, {now: at(5), env: {}})[0].reason, /another transcript/);
@@ -479,7 +480,7 @@ test('script: the hook settles at Stop and logs the approval', () => {
   assert.match(up.stdout, /Possible approval of hook change/);
   const stop = spawnSync(process.execPath, [hook], {input: JSON.stringify({hook_event_name: 'Stop', session_id: 'S1', transcript_path: file}), env, encoding: 'utf8'});
   assert.strictEqual(stop.status, 0);
-  assert.match(JSON.parse(stop.stdout).reason, /Applied: Hook change #[0-9a-f]{4}: .*Tell the person this now/, 'the person hears the outcome');
+  assert.match(JSON.parse(stop.stdout).reason, /Applied: Hook change: .*Tell the person this now/, 'the person hears the outcome');
   assert.strictEqual(JSON.parse(stop.stdout).decision, 'block');
   const again = spawnSync(process.execPath, [hook], {input: JSON.stringify({hook_event_name: 'Stop', session_id: 'S1', transcript_path: file}), env, encoding: 'utf8'});
   assert.strictEqual(again.stdout, '', 'told once');

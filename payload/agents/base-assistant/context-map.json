@@ -30,6 +30,31 @@
       "requires": []
     },
     {
+      "id": "base-assistant.question-ask",
+      "triggers": [
+        "question.send",
+        "question.receive",
+        "question.answer",
+        "question.escalate"
+      ],
+      "resources": [
+        "agents/base-assistant/modules/question-ask.md"
+      ],
+      "requires": []
+    },
+    {
+      "id": "base-assistant.question-receive",
+      "triggers": [
+        "question.receive",
+        "question.answer",
+        "question.escalate"
+      ],
+      "resources": [
+        "agents/base-assistant/modules/question-receive.md"
+      ],
+      "requires": []
+    },
+    {
       "id": "base-assistant.compute",
       "triggers": [
         "compute.resolve"
@@ -54,6 +79,7 @@
     {
       "id": "base-assistant.senior",
       "triggers": [
+        "question.receive",
         "question.answer",
         "question.escalate",
         "decision.take"
@@ -148,7 +174,7 @@
       {
         "layer": "public",
         "owner": "@cadence-garden/assistant-base",
-        "version": "0.1.26",
+        "version": "0.2.0",
         "sources": [
           "cadence-garden/assistant-base"
         ],
