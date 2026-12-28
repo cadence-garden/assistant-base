@@ -1,6 +1,6 @@
 {
   "name": "@cadence-garden/assistant-base",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Shared runtime for Cadence assistants: role loader, Base Assistant, general assistant conduct and shared tool roles.",
   "license": "Apache-2.0",
   "engines": {
@@ -43,6 +43,7 @@
   ],
   "scripts": {
     "build": "node scripts/rehash.cjs",
-    "test": "node --test \"tests/*.test.cjs\""
+    "test": "node --test \"tests/*.test.cjs\"",
+    "test:sets": "node scripts/sets.cjs"
   }
 }

@@ -50,6 +50,9 @@ jobs:
       # One test needs Python with PyYAML; the Windows image has no PyYAML.
       - run: python -m pip install --disable-pip-version-check pyyaml==6.0.3
       - run: npm test
+      # Tests written from the cards, apart from the program. They have run on one Windows computer only.
+      - name: Test sets
+        run: npm run test:sets
 
   composition:
     # Needs the four public repos; runs once they are public.

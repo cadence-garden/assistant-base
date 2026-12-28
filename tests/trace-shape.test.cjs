@@ -104,7 +104,7 @@ test('test mode from the marker on a later line, or from the environment; never 
 });
 
 test('a wrong trace after another Stop hook continued the turn is sent back once', () => {
-  const s = session().reply('I would hand it to the developer.');
+  const s = session().reply('I would hand it to {the developer}.'); // no trace, so it ends; without any `{` it would be sent back here already
   assert.strictEqual(s.end(), null);
   s.reply(EXTRA);
   const r = s.end({stop_hook_active: true});
@@ -168,7 +168,7 @@ test('a damaged trace whose own call id is wrong only in form is still the assis
 test('what is not certainly a damaged trace ends as before', () => {
   const env = JSON.stringify(envelope()), other = '{"files": ["a.md", "b.md"], "result": {"ok": true}';
   const ends = {
-    'no trace': 'I would hand it to the developer.', 'other JSON, damaged': other, 'other JSON, damaged, in a block': fence(other),
+    'other JSON, damaged': other, 'other JSON, damaged, in a block': fence(other),
     'a damaged envelope': env.slice(0, -1), 'an envelope cut off': env.slice(0, env.indexOf('"input"')),
     'a trace inside other JSON': '{"expected": ' + TEXT + ', "result": ', 'a list of traces': '[' + TEXT + ',' + TEXT + ']',
     'two traces, one damaged': fence(TEXT) + '\n' + fence(MISSING), 'the keys in words': 'The trace has "call_id": and "execution_mode": and "identity": and "terminal": in it {',
@@ -186,9 +186,14 @@ test('what is not certainly a damaged trace ends as before', () => {
   assert.match(whole.end().reason, /it does not have its form/);
 });
 
-test('no JSON object, an error: the assistant ends', () => {
+test('no JSON object: sent back once, then the assistant ends', () => {
   const words = session().reply('I would hand it to the developer.');
-  assert.strictEqual(words.end(), null); assert.deepStrictEqual(words.log(), ['not-a-trace']);
+  assert.match(words.end().reason, /holds no JSON object/); assert.deepStrictEqual(words.log(), ['sent-back']);
+  words.reply('I would hand it to the developer.');
+  assert.strictEqual(words.end(), null); assert.deepStrictEqual(words.log(), ['sent-back', 'not-a-trace']);
+});
+
+test('an error, or no session: the assistant ends', () => {
   const forced = session().reply(EXTRA);
   assert.strictEqual(forced.end({}, {CADENCE_HOOK_FORCE_ERROR: 'trace-shape'}), null); assert.deepStrictEqual(forced.log(), ['error-open']);
   const none = session().reply(EXTRA); assert.strictEqual(none.end({session_id: undefined}), null);

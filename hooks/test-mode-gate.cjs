@@ -20,7 +20,7 @@ const SHOWN = 80; // characters of a command in the reason
 // own answers name for reading on; each of them only chooses which text is printed. One blank
 // between the parts, nothing before, behind or between them. Without such a start no command passes.
 const ID = '[A-Za-z0-9][A-Za-z0-9._-]*';
-const LOADING = new RegExp(`^(?:role ${ID}|conduct)(?: --contexts ${ID}(?:,${ID})*| --(?:skill|operation|text|flow|of) ${ID}| --from [0-9]+| --catalog)*$`);
+const LOADING = new RegExp(`^(?:role ${ID}|conduct)(?: --contexts ${ID}(?:,${ID})*| --(?:skill|operation|text|flow|of) ${ID}| --from [0-9]+| --catalog(?: ${ID})?)*$`);
 function loads(command, cfg = config()) {
   const own = cfg.rulesCard && cfg.rulesCard.roleCommand, set = own ?? (cfg.roleCommand && cfg.roleCommand.command);
   const start = /^([\w@./:-]+(?: [\w@./:-]+)*) role \{role\}$/.exec(typeof set === 'string' ? set : '')?.[1];

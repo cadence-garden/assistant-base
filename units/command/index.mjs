@@ -1,29 +1,36 @@
 #!/usr/bin/env node
-// Usage: <unit> <operation> [<file>] [--station <address>], in the folder of the project. One JSON comes out.
+// Usage: <unit> <operation> [<file.json>] [--station <address>] [--sender <address>] [--order <requestId>], in the folder of
+// the project. One JSON comes out. New in `question`: the operations `permission` and `permission-entry`.
 import { question } from './question.mjs';
+import { release } from './release.mjs';
 import { need } from './station.mjs';
+import { NAMES, call, optionsOf } from './units.mjs';
 
-const UNITS = { question };
+const UNITS = ['question', 'release', ...NAMES];
+const OPTIONS = ['station', 'sender', 'order'];
 
 function read(words) {
-  const plain = [];
-  let station = null;
+  const plain = [], given = {};
   for (let i = 0; i < words.length; i += 1) {
-    if (words[i] === '--station') {
-      need(station === null && words[i + 1], '--station: one address is needed');
-      station = words[i += 1];
-    } else { need(!words[i].startsWith('--'), `unknown option ${words[i]}`); plain.push(words[i]); }
+    if (!words[i].startsWith('--')) { plain.push(words[i]); continue; }
+    const name = words[i].slice(2), value = words[i + 1];
+    need(OPTIONS.includes(name), `unknown option ${words[i]}`);
+    need(value && !value.startsWith('--') && !Object.hasOwn(given, name), `${words[i]}: one value is needed`);
+    given[name] = value;
+    i += 1;
   }
   const [unit, operation = null, file = null, ...more] = plain;
-  need(Object.hasOwn(UNITS, unit ?? ''), `unknown unit ${unit ?? '(none)'}; use one of ${Object.keys(UNITS).join(', ')}`);
+  need(UNITS.includes(unit), `unknown unit ${unit ?? '(none)'}; use one of ${UNITS.join(', ')}`);
   need(!more.length, 'only one file can be given');
-  return { unit, operation, file, station };
+  const { station = null, ...options } = given;
+  for (const name of Object.keys(options)) need(optionsOf(unit, operation).includes(name), `--${name}: ${unit} ${operation ?? ''} does not have this option`);
+  return { unit, operation, file, station, options };
 }
 
 let out;
 try {
-  const { unit, ...call } = read(process.argv.slice(2));
-  out = await UNITS[unit]({ root: process.cwd(), ...call });
+  const { unit, options, ...rest } = read(process.argv.slice(2)), root = process.cwd();
+  out = unit === 'question' ? await question({ root, ...rest }) : unit === 'release' ? await release({ root, ...rest }) : await call({ root, unit, options, ...rest });
 } catch (error) {
   out = { ok: false, error: error.message };
   process.exitCode = 1;

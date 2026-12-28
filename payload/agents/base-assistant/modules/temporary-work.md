@@ -40,9 +40,10 @@ not block the authorized Flow.
 
 1. **Load, not link.** The temporary agent fetches, reads and loads its own canonical
    Assistant instructions and required Skills before executing. URLs alone are not
-   enough. Keep the exact revision or UTF-8 content hash and a read receipt. Reload
-   changed sources or context lost after interruption or compaction before
-   dependent work. This claims no provider caching or cross-session persistence.
+   enough. Keep the exact revision or UTF-8 content hash and a read receipt. Before
+   dependent work, reload what an interruption or compaction lost, at the recorded
+   revision. If a source has changed since, name it to the one who gave the work; do
+   not switch by yourself. This claims no provider caching or cross-session persistence.
 2. **Freeze before dispatch.** Freeze the role and Skill revisions or hashes. Give the
    executor bounded inputs, outputs, authority, mode, permitted tools and effects, a
    finite budget, retries and the return route. Supply an immutable resource root or

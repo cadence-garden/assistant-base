@@ -1,4 +1,5 @@
-// A question goes out, its answer comes back. Card: card-question.md, version 7.
+// A question goes out, its answer comes back. Cards: card-question.md, version 7, and card.md: a permission that a person has
+// recorded may answer a red question. The caller brings the settings and the text of the file; this program decides about them.
 // The pattern is a call stack with return addresses. This program decides and saves; the chat sends the messages.
 //
 // Saving: each call of `step` that changes something writes one event into the folder of the question it is about. The event
@@ -17,6 +18,10 @@ const LIVE = ['asked', 'needs-judgment', 'passed-on', 'waiting', 'ask-person', '
 const DEPTH = 8, NESTED = 3;
 const QUESTION = ['requestId', 'correlationId', 'upstreamRequestId', 'question', 'kind', 'item', 'area', 'options', 'recommendation', 'holding', 'sourcesChecked', 'redReason'];
 const CARD = ['question', 'callback', 'chain', 'additions', 'about', 'skipped', 'limit', 'answer', 'withdrawn', 'otherAnswers', 'correction'];
+
+// A permission is possible only for these reasons, and only when nothing of TOUCHES is touched.
+const PERMITTED = ['merge', 'release', 'external', 'authority'];
+const TOUCHES = ['protection', 'deletionForGood', 'money', 'access', 'privateToPublic'];
 
 const need = (ok, why) => { if (!ok) throw new Error(why); };
 const text = v => typeof v === 'string' && v.trim() !== '';
@@ -57,9 +62,42 @@ function checkQuestion(q) {
   need(!choice || options.some(one => one.option === recommendation.answer), 'recommendation: its answer is not one of the options');
 }
 
-function checkAnswer(answer, redReason) {
-  need(record(answer) && text(answer.text) && text(answer.by) && isTime(answer.at) && ['assistant', 'person'].includes(answer.decidedBy), 'answer: text, by, decidedBy and at are needed');
-  need(!redReason || answer.decidedBy === 'person', 'answer: this question belongs to a person');
+// `counts`: false for an answer that is only kept beside the one that counts.
+function checkAnswer(answer, redReason, counts = true) {
+  need(record(answer) && text(answer.text) && text(answer.by) && isTime(answer.at) && ['assistant', 'person', 'permission'].includes(answer.decidedBy), 'answer: text, by, decidedBy and at are needed');
+  if (answer.decidedBy === 'permission') { checkPermitted(answer, redReason); return; }
+  need(!Object.hasOwn(answer, 'permission'), 'answer: it names a permission, but says that somebody else decided');
+  need(!counts || !redReason || answer.decidedBy === 'person', 'answer: this question belongs to a person');
+}
+
+function checkPermitted(answer, redReason) {
+  const { permission, touches } = answer;
+  checkReason(redReason);
+  checkGiven(answer);
+  form(permission, ['id', 'file', 'words', 'wordsSha256', 'notCovered'], 'permission');
+  need(text(permission.id) && text(permission.file) && text(permission.words) && permission.wordsSha256 === sha(plain(permission.words)), 'permission: id, file, and words with their sum are needed');
+  form(permission.notCovered, ['text', 'applies'], 'notCovered');
+  need(text(permission.notCovered.text) && permission.notCovered.applies === false, 'notCovered: its text, and that nothing of it applies, are needed');
+  checkTouches(touches);
+}
+
+function checkReason(redReason) {
+  need(redReason, 'a permission answers only a question with a redReason; this one is answered by judge with the route mine');
+  need(PERMITTED.includes(redReason), `redReason ${redReason}: no permission is possible, only a person answers this question`);
+}
+
+function checkTouches(touches) {
+  form(touches, TOUCHES, 'touches');
+  for (const name of TOUCHES) {
+    need(typeof touches[name] === 'boolean', `touches: ${name} is neither true nor false`);
+    need(!touches[name], `touches: a permission never covers ${name}; the question stays with the person`);
+  }
+}
+
+// What an assistant has to say with an answer.
+function checkGiven(answer) {
+  need(text(answer.text) && text(answer.basis), 'answer: text and basis are needed');
+  need(typeof answer.reversible === 'boolean' && typeof answer.undo === 'string' && (!answer.reversible || text(answer.undo)), 'answer: say whether it can be undone, and how');
 }
 
 function checkCard(card) {
@@ -70,8 +108,107 @@ function checkCard(card) {
   need(card.chain.every(one => text(one.address) && text(one.to)), 'card: an entry of chain has no address');
   need([null, 'depth', 'nested'].includes(card.limit), 'card: limit is unknown');
   if (card.answer !== null) checkAnswer(card.answer, card.question.redReason);
-  for (const one of card.otherAnswers) checkAnswer(one, null);
+  for (const one of card.otherAnswers) checkAnswer(one, card.question.redReason, false);
   if (card.about !== null) checkCard(card.about);
+}
+
+const permittedIn = card => card.answer?.decidedBy === 'permission' || (card.about !== null && permittedIn(card.about));
+
+// ---- a permission in its file ----
+
+const HEADING = /^ {0,3}(#{1,6})[ \t]+(.*)$/;
+const ITEM = /^[\s>]*(?:[-*+]|\d+[.)])\s/;
+const SIGNS = '^(?:[\\s>]|[-*+]\\s|\\d+[.)]\\s)*';
+const LABELS = { words: '**Words of the person:**', notCovered: '**Not covered:**' };
+const ENDED = new RegExp(`${SIGNS}(\\*\\*|__)\\s*ended\\s*(?::|\\1)`, 'i');
+const CLOSING = { '"': ['"'], '“': ['”'], '„': ['“', '”'], '«': ['»'] };
+
+const isBlank = line => /^[\s>]*$/.test(line);
+const labelled = (line, label) => line.replace(new RegExp(SIGNS), '').startsWith(label);
+const isNewPart = line => HEADING.test(line) || ENDED.test(line) || Object.values(LABELS).some(label => labelled(line, label));
+
+// The one form in which words are compared and summed. A sign at the very beginning stays: there it belongs to the words.
+const plain = words => words.replace(/[\r\n]\s*(?:>\s*)+/g, ' ').replace(/\s+/g, ' ').trim();
+
+// From the first quotation mark to the last one that closes it; null without such a pair.
+function insideMarks(words) {
+  const first = words.search(/["“„«]/), last = first < 0 ? -1 : Math.max(...CLOSING[words[first]].map(mark => words.lastIndexOf(mark)));
+  return last > first ? words.slice(first + 1, last) : null;
+}
+
+// Handed in with or without the outer quotation marks, but whole and with nothing around them.
+function isWhole(given, words) {
+  const all = plain(given), inner = insideMarks(all);
+  return all === words || (inner !== null && inner.length === all.length - 2 && plain(inner) === words);
+}
+
+// `SP-1` is neither `SP-10` nor `SP-1.2` nor `SP-1-b`.
+const beginsWith = (title, id) => title.startsWith(id) && !/^(?:[\p{L}\p{N}_]|[-./][\p{L}\p{N}_])/u.test(title.slice(id.length));
+
+function sectionOf(content, id) {
+  // What stands in a comment of the file is not to be seen, so it is not in force.
+  const lines = content.replace(/<!--[^]*?(?:-->|$)/g, hidden => hidden.replace(/[^\r\n]/g, '')).split(/\r\n?|\n/);
+  const heads = lines.flatMap((line, at) => { const [, signs, title] = HEADING.exec(line) ?? []; return signs ? [{ at, level: signs.length, title }] : []; });
+  const [head, ...more] = heads.filter(one => beginsWith(one.title, id));
+  need(head, `${id}: the file has no section with this number`);
+  need(!more.length, `${id}: the file has more than one section with this number`);
+  return lines.slice(head.at + 1, heads.find(one => one.at > head.at && one.level <= head.level)?.at);
+}
+
+// The line with this label: the text behind it, the rest of its paragraph, and what stands below.
+function labelOf(lines, label, id) {
+  const [at, ...more] = lines.flatMap((line, i) => (labelled(line, label) ? [i] : []));
+  need(at !== undefined && lines[at].trimStart().startsWith(label), `${id}: the line ${label} is missing in its section`);
+  need(!more.length, `${id}: the line ${label} stands more than once in its section`);
+  const below = lines.slice(at + 1), end = below.findIndex(line => isBlank(line) || isNewPart(line)), size = end < 0 ? below.length : end;
+  return { paragraph: [lines[at].trimStart().slice(label.length), ...below.slice(0, size)], below: below.slice(size) };
+}
+
+function notCoveredOf(lines, id) {
+  const { paragraph, below } = labelOf(lines, LABELS.notCovered, id), all = [...paragraph], behind = all.join('\n').trim();
+  let taken = 0;
+  // The list may begin after an empty line, and have empty lines between its entries.
+  if (behind === '' || behind.endsWith(':') || paragraph.some(line => ITEM.test(line))) {
+    for (const [i, line] of below.entries()) {
+      if (isNewPart(line)) break;
+      if (!isBlank(line) && !ITEM.test(line) && isBlank(below[i - 1] ?? '') && !(/^\s{2}|^\t/.test(line) && all.some(one => ITEM.test(one)))) break;
+      all.push(line);
+      taken = i + 1;
+    }
+  }
+  const found = all.join('\n').trim();
+  need(found, `${id}: the line ${LABELS.notCovered} says nothing in its section; it says none if nothing is left out`);
+  // A list up to the next label, or the end of the section, is either taken or an error: an exclusion never drops out silently.
+  const rest = below.slice(taken), end = rest.findIndex(line => Object.values(LABELS).some(label => labelled(line, label)));
+  need(!rest.slice(0, end < 0 ? rest.length : end).some(line => ITEM.test(line)), `${id}: a list stands further down behind ${LABELS.notCovered}, and it is not clear whether it is left out too. If it is, put it directly below that line and end the text there with a colon; if not, put it above that line`);
+  return found;
+}
+
+// What the section of a permission says. The same for the entry in the settings and for the check of an answer.
+function readPermission({ file, id }, read) {
+  need(text(id) && id === id.trim() && !/[\r\n]/.test(id), 'id: not the number of a permission');
+  need(text(file), `${id}: no file is named`);
+  const { inside, content } = read(file);
+  need(inside !== false, `${file}: this file lies outside the project`);
+  need(typeof content === 'string', `${file}: this file is not there or cannot be read`);
+  const lines = sectionOf(content, id);
+  need(!lines.some(line => ENDED.test(line)), `${id}: this permission has ended`);
+  const words = plain(insideMarks(labelOf(lines, LABELS.words, id).paragraph.join('\n')) ?? '');
+  need(words, `${id}: behind ${LABELS.words} stands no whole quotation`);
+  return { words, wordsSha256: sha(words), notCovered: notCoveredOf(lines, id) };
+}
+
+// The entry that the settings have for this number.
+function entryOf(settings, id) {
+  need(record(settings), 'the settings are missing or cannot be read, so no permission is in force');
+  const list = settings.standingPermissions;
+  need(Object.hasOwn(settings, 'standingPermissions') && Array.isArray(list), 'the settings have no list standingPermissions, so no permission is in force');
+  const [entry, ...more] = list.filter(one => record(one) && one.id === id);
+  need(entry, `${id}: the settings have no permission with this number`);
+  need(!more.length, `${id}: the settings have this number more than once`);
+  form(entry, ['id', 'file', 'wordsSha256'], `${id}: its entry in the settings`); // a limit written there is not understood, so it may not be passed over
+  need(typeof entry.wordsSha256 === 'string' && /^[0-9a-f]{64}$/.test(entry.wordsSha256), `${id}: its entry in the settings has no sum of the words`);
+  return entry;
 }
 
 // ---- the way ----
@@ -98,9 +235,9 @@ function load(dir) {
 }
 
 class Station {
-  constructor({ dir, me, up, down, now }) {
+  constructor({ dir, me, up, down, now, permissions = null }) {
     const { count, questions } = load(dir);
-    Object.assign(this, { dir, me, up, down, now, count, questions, before: structuredClone(questions) });
+    Object.assign(this, { dir, me, up, down, now, permissions, count, questions, before: structuredClone(questions) });
   }
 
   get(id) { need(isId(id), 'requestId: not an ID'); const q = this.questions.get(id); need(q, `${id}: this station does not have this question`); return q; }
@@ -160,7 +297,9 @@ class Station {
   twin(q) {
     const before = idsBefore(q.card);
     const others = [...this.questions.values()].filter(one => one !== q && !before.includes(one.id) && sameQuestion(one.card.question, q.card.question));
-    const known = others.filter(one => one.card.answer).sort((a, b) => (b.card.answer.decidedBy === 'person') - (a.card.answer.decidedBy === 'person') || (a.card.answer.at < b.card.answer.at ? 1 : -1))[0];
+    // The one above takes no answer by a permission from here, so a call from there is judged for itself.
+    const fromAbove = q.from !== null && q.from === this.up;
+    const known = others.filter(one => one.card.answer && !(fromAbove && one.card.answer.decidedBy === 'permission')).sort((a, b) => (b.card.answer.decidedBy === 'person') - (a.card.answer.decidedBy === 'person') || (a.card.answer.at < b.card.answer.at ? 1 : -1))[0];
     if (known) return known;
     const lead = others.filter(one => LIVE.includes(one.state)).map(one => this.questions.get(one.group)).find(one => !before.includes(one.id) && !this.waitsFor(one, q));
     return lead ?? null;
@@ -230,14 +369,14 @@ class Station {
   take(q, answer, back = true) {
     const { card } = q, now = card.answer, person = answer.decidedBy === 'person';
     if (same(now, answer) || card.otherAnswers.some(one => same(one, answer))) return;
-    if (LIVE.includes(q.state) || (q.state === 'returned-not-mine' && person)) {
+    if (LIVE.includes(q.state) || (q.state === 'returned-not-mine' && (person || (q.own && answer.decidedBy === 'permission')))) {
       Object.assign(card, { answer, correction: false });
       Object.assign(q, { state: 'answered', linkedTo: null });
       this.sendBack(q);
       if (q.first) this.wake(this.questions.get(q.first), q);
       return;
     }
-    const later = person && now && (now.decidedBy === 'assistant' || (now.by === answer.by && now.at < answer.at));
+    const later = person && now && (now.decidedBy !== 'person' || (now.by === answer.by && now.at < answer.at));
     if (!later) {
       card.otherAnswers.push(answer);
       if (person && now?.decidedBy === 'person' && now.by !== answer.by && now.text !== answer.text) q.conflict = true;
@@ -385,6 +524,12 @@ class Station {
     need(way.length && q.called.includes(way[0].address) && way.every((one, i) => isSkipped(card, one.address) && (i === last || one.to === way[i + 1].address)), `${from} was not called for ${q.id}`);
   }
 
+  // Whether a return comes from above: from the one above, its successor, or somebody further up when the stations between are gone.
+  isAbove(from, id) {
+    if (this.up === null || from === this.up) return this.up !== null;
+    return !!this.questions.get(id)?.called.includes(this.up) && !this.down.some(one => one.address === from);
+  }
+
   // What the stations beyond wrote on the card.
   learn(q, card) {
     const at = this.position(q);
@@ -430,6 +575,7 @@ const OPERATIONS = {
     need(text(from), 'from: not an address');
     need(['call', 'return', 'cancel'].includes(kind), `unknown kind of message: ${kind}`);
     checkCard(card);
+    need(!permittedIn(card) || (kind === 'return' && s.isAbove(from, card.question.requestId)), 'an answer by a permission counts only as a return from above');
     const old = s.questions.get(card.question.requestId);
     need(!old || same(old.card.question, card.question), `${card.question.requestId}: this ID stands for another question`);
     return { call: () => s.receiveCall(from, card), return: () => s.receiveReturn(from, card), cancel: () => s.receiveCancel(from, card) }[kind]();
@@ -459,6 +605,37 @@ const OPERATIONS = {
     const said = [q.card.answer, ...q.card.otherAnswers].filter(one => one?.decidedBy === 'person' && one.by === by).sort((a, b) => (a.at < b.at ? 1 : -1))[0];
     if (said?.text === words) return q.id;
     s.settle(q, { text: words, basis: null, reversible: null, undo: null, sources: [], by, decidedBy: 'person', at: s.now });
+    return q.id;
+  },
+
+  permission(s, input) {
+    form(input, ['requestId', 'answer', 'permission', 'touches'], 'input', ['notCovered']);
+    const q = s.get(input.requestId), { answer, permission, touches, notCovered } = input;
+    if (same(q.permitted, input)) return q.id;
+    need(s.up === null, 'permission: only the station at the top answers by a permission');
+    checkReason(q.card.question.redReason);
+    // An own question of the top is out at a chat below, or came back from there with "not mine".
+    need([...(q.own ? ['asked', 'returned-not-mine'] : []), 'needs-judgment', 'ask-person'].includes(q.state), `${q.id}: ${q.state}, no answer by a permission is due`);
+    form(answer, ['text', 'basis', 'reversible', 'undo'], 'answer');
+    checkGiven(answer);
+    checkTouches(touches);
+    form(permission, ['id', 'words'], 'permission');
+    need(text(permission.words), 'permission: the words of the person are missing');
+    need(record(s.permissions), 'permission: the settings were not handed over');
+    const { id } = permission, entry = entryOf(s.permissions.settings, id), found = readPermission(entry, s.permissions.read);
+    need(found.wordsSha256 === entry.wordsSha256, `not in force: the words of ${id} were changed`);
+    need(isWhole(permission.words, found.words), `permission: these are not the whole words of the person in ${id}`);
+    const shown = `${id} does not cover: ${found.notCovered}`;
+    need(record(notCovered) && typeof notCovered.text === 'string' && plain(notCovered.text) === plain(found.notCovered), `notCovered: its text is missing or another one. ${shown}`);
+    form(notCovered, ['text', 'applies'], 'notCovered');
+    need(notCovered.applies === false, `notCovered: a permission answers only when nothing of it applies. ${shown}`);
+    s.settle(q, {
+      ...answer, sources: [], by: s.me.address, decidedBy: 'permission', at: s.now,
+      permission: { id, file: entry.file, words: found.words, wordsSha256: found.wordsSha256, notCovered: { text: found.notCovered, applies: false } }, touches,
+    });
+    // Whoever still works on it below is told to stop, without the answer: a permission counts only from above, as a return.
+    s.closeBeyond(s.questions.get(q.group), { withdrawn: { reason: 'the one who asked has an answer by a permission', by: s.me.address, at: s.now } });
+    q.permitted = input;
     return q.id;
   },
 
@@ -501,8 +678,7 @@ const newCard = (s, question, about) => ({ question, callback: { owner: s.me.own
 
 function judgedMine(s, q, { answer, sources }, { unread }) {
   form(answer, ['text', 'basis', 'reversible', 'undo'], 'answer');
-  need(text(answer.text) && text(answer.basis), 'answer: text and basis are needed');
-  need(typeof answer.reversible === 'boolean' && typeof answer.undo === 'string' && (!answer.reversible || text(answer.undo)), 'answer: say whether it can be undone, and how');
+  checkGiven(answer);
   need(Array.isArray(sources), 'sources: not a list');
   for (const one of sources) form(one, ['source', 'state', 'finding'], 'sources');
   for (const source of unread) need(sources.some(one => one.source === source), `sources: no word on the unread source ${source}`);
@@ -529,7 +705,16 @@ function judgedMissing(s, q, { question, to }, { targets }) {
   s.begin(child);
 }
 
-export async function step({ dir, me, up, down, op, input, now } = {}) {
+// The finished entry for the settings, with what the person has to see before it comes into force. Nothing is written.
+// `read(file)` gives { inside, content }: whether the file lies in the project, and its text or null.
+export function permissionEntry(input, read) {
+  form(input, ['file', 'id'], 'input');
+  const { words, wordsSha256, notCovered } = readPermission(input, read);
+  return { entry: { id: input.id, file: input.file, wordsSha256 }, words, notCovered };
+}
+
+// `permissions`, only for the operation `permission`: { settings, read }, the settings of the project and `read` as above.
+export async function step({ dir, me, up, down, op, input, now, permissions } = {}) {
   need(typeof dir === 'string' && path.isAbsolute(dir), 'dir: not an absolute folder');
   need(record(me) && text(me.owner) && text(me.address), 'me: owner and address are needed');
   need(up === null || (text(up) && up !== me.address), 'up: neither another address nor null');
@@ -538,7 +723,7 @@ export async function step({ dir, me, up, down, op, input, now } = {}) {
   need(op === 'status' || (typeof op === 'string' && Object.hasOwn(OPERATIONS, op)), `unknown operation: ${op}`);
   need(record(input), 'input: not a record');
   return alone(path.join(dir, 'question.lock'), () => {
-    const s = new Station({ dir, me, up, down, now });
+    const s = new Station({ dir, me, up, down, now, permissions });
     if (op === 'status') {
       if (!Object.keys(input).length) return [...s.questions.values()].filter(q => LIVE.includes(q.state)).map(({ id, state, linkedTo }) => ({ requestId: id, state, linkedTo }));
       form(input, ['requestId'], 'input');

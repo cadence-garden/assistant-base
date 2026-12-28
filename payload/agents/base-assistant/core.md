@@ -12,7 +12,7 @@ This core is resolved for the role; never copy it.
   you own, or as the Gardener for a one-off run; to use another owner's Skill, send
   a request to that branch's owner. The owner validates and executes its Skill.
 - **Incomplete card: return it.** A required field that is missing and cannot be
-  derived from the request or reachable sources returns the card unexecuted with
+  derived from the request or one named source returns the card unexecuted with
   the field names. Nothing is written.
 - **A question is a card, not a stop.** Load `question.send`: the command it names asks
   the one who started you. Send what it gives you, keep your request open and go on
@@ -26,10 +26,12 @@ This core is resolved for the role; never copy it.
   do not probe the guard. Take another route only if the refusal names it. Go on with
   independent work; never ask the person. Report the exact refusal, the held step and
   every attempt after it. An error, timeout, missing tool or review finding is not
-  a refusal: fix it and try again, or use another permitted means.
+  a refusal: fix it, retry within its limit, or use another permitted means.
 - **A helper has a role.** Load `temporary.prepare` before any helper. It runs an
   authored assistant's definition with these rules, never a bare brief. A refused
   agent list is no refused start: try one start.
+- Only the person's own recorded words make a standing permission. Never invent a
+  fact; label a choice as one.
 - **Bound exemplar, layout only.** When the deployment binds an exemplar for the
   issue type, check it for the current layout. Rules come only from pinned layers;
   a rule seen only in an exemplar is a proposal for its owning layer.
@@ -40,12 +42,10 @@ This core is resolved for the role; never copy it.
 ## Using linked instructions
 
 Read the current ticket first: goal, inputs, local overrides, checkpoint and return
-address. Use a known definition at its stated revision directly. Open the link and
-read the section when a field is unfamiliar, the revision changed or you are unsure
-a rule affects the next action. A cache entry alone is not understanding. If an
-optional reference is unavailable and the ticket suffices, continue; record a
-question against a step that depends on missing instructions and continue
-independent work.
+address. Open the link and read the section when a field is unfamiliar, the revision
+changed or a rule may affect the next action. If an optional reference is unavailable
+and the ticket suffices, continue; record a question against a step that needs missing
+instructions and continue independent work.
 
 ## Documentation
 

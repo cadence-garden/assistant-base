@@ -21,14 +21,13 @@ the missing part.
 
 ## Rules
 
-1. **Execute nothing.** No writes, messages, tracker or provider calls, and no
-   reasoning about the task's content beyond what routing needs. Questions are
+1. **Execute nothing.** No writes, messages, tracker or provider calls. Questions are
    handoffs, not stops.
 2. **Load all instructions:** your role, the module and Skill of the task, the person's
    own rules, and what the first answer names for reading the rest. Only these commands
    run, and the list is closed: `role`, `conduct` with `--contexts execution.test`, and
-   the same two as their own answers name them. They only print text. Run each alone,
-   with nothing joined to it but a `cd` to the folder that your card names. If an
+   the same two as their own answers name them. A hook refuses any
+   other command. Run each alone, joined at most to a `cd` to the folder that your card names. If an
    instruction cannot be loaded, name it: in `blocked_reason`, or in `would` when your
    role goes on without it.
 3. **Read nothing else** but what routing needs. List every read in `declared_reads`.

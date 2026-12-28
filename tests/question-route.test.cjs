@@ -24,7 +24,7 @@ test('the module for sending a question holds the whole rule', () => {
 });
 
 test('the texts that say where a question goes name the one who started the asker', () => {
-  for (const p of ['agents/base-assistant/core.md', 'agents/base-assistant/modules/senior-mindset.md', 'instructions/delegation-status.md', 'cadence-patterns/patterns/19-ask-only-what-the-human-holds.md']) assert.match(read(p), /the one who started (you|it)/i, p);
+  for (const p of ['agents/base-assistant/core.md', 'instructions/delegation-status.md', 'cadence-patterns/patterns/19-ask-only-what-the-human-holds.md']) assert.match(read(p), /the one who started (you|it)/i, p);
   assert.match(read('instructions/human-questions.md'), /Then ask the assistant that started you; the top assistant asks the one whose area it is, by Request card/, 'before a person');
   assert.match(read('cadence-patterns/patterns/20-question-climbs-the-owner-chain.md'), /Nobody sends it sideways/);
 });

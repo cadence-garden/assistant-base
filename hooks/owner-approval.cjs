@@ -239,6 +239,17 @@ function waitedAt(es, i) {
   return silent;
 }
 
+// What entered the queue after the words of the prompt at entry i were typed, by the clock: the entry of the prompt says when
+// that was. So a "stop" is found also when another delivery lies between it and the words. Their own enqueue is no such one.
+function typedBehind(es, i) {
+  const at = es[i].sentAtMs;
+  if (!(at > 0)) return [];
+  const wordsOf = c => norm(stripReminders(textOf(c))), words = wordsOf(es[i].message && es[i].message.content);
+  const later = es.slice(0, i).filter(e => e.type === 'queue-operation' && e.operation === 'enqueue' && Date.parse(e.timestamp) >= at);
+  const own = later.find(e => wordsOf(e.content) === words) || later.find(e => !wordsOf(e.content));
+  return later.filter(e => e !== own);
+}
+
 // One prompt in the transcript: by its prompt id, or (no id from the host) the latest user entry
 // of that text written at or after the candidate. Meta entries too (peer messages are meta), so
 // they are rejected at once. Null while the host has not written it yet.
@@ -261,7 +272,7 @@ function promptInTranscript(file, promptId, {text = null, after = null} = {}) {
   // When they were typed: the entry says it itself; where it does not, the queue. Null: nobody says it.
   const typed = es[i].sentAtMs > 0 ? es[i].sentAtMs : own === null ? null : Date.parse(es[own].timestamp);
   const between = es.slice(own === null ? shown : own + 1, i).filter(e => e.type === 'queue-operation');
-  return {entry: es[i], typed, held: heldBy(between, -1) || heldBy(es, i), unreadable: es.slice(i + 1).includes(UNREADABLE), ...turnBefore(es, i)};
+  return {entry: es[i], typed, held: heldBy(between, -1) || heldBy(typedBehind(es, i), -1) || heldBy(es, i), unreadable: es.slice(i + 1).includes(UNREADABLE), ...turnBefore(es, i)};
 }
 
 // The waiting changes whose questions were the last thing shown, in their order: {questions: [{text, changes}]} or

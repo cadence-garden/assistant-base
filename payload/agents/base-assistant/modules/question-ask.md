@@ -36,7 +36,9 @@ by its own rules, without this call.
 - `recommendation`: `{"answer", "reason", "reversible"}`, `null` only for a fact. Where there
   are options, `answer` is one of them word for word.
 - `state` of a source: `read`, `absent`, `inaccessible` or `unread`.
-- `redReason`: a word such as `money` or `release` when only a person may decide.
+- `redReason`: one word when only a person may decide. `merge`, `release`, `external` and
+  `authority` can also be answered by a permission that a person has recorded; `protection`,
+  `security`, `deletion`, `irreversible` and `money` never.
 
 ## After every call
 

@@ -1,12 +1,14 @@
-// The command that calls the unit `question`. Card: card-question-command.md. It decides nothing about questions: it
-// brings what the unit wants with every call, and lays each message where the next chat finds it.
+// The command that calls the unit `question`. Cards: card-question-command.md, and card.md for a permission. It decides
+// nothing: it brings what the unit wants with every call, for a permission also the settings and the text of the file, and
+// lays each message where the next chat finds it.
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { step } from '../question/index.mjs';
+import { permissionEntry, step } from '../question/index.mjs';
 import { PLACE, findStation, need, readInput, record, saveStation, sha, write } from './station.mjs';
 
-const OPERATIONS = ['ask', 'receive', 'judge', 'person', 'cancel', 'gone', 'status'];
+const OPERATIONS = ['ask', 'receive', 'judge', 'permission', 'person', 'cancel', 'gone', 'status'];
+const SETTINGS = '.cadence/hooks/config.json';
 
 // The line for the chat is a card in the short form that the hook `ticket-channel` lets through: a question card for a
 // question, a filled callback for all that comes back or takes a question back.
@@ -32,6 +34,17 @@ function collect(root, place, me) {
   return { from: message.from, kind: message.kind, card: message.card };
 }
 
+// The text of a file, and whether it lies in the project after every link is followed. Outside, nothing is read.
+const readerOf = root => (file) => {
+  try {
+    const real = fs.realpathSync.native(path.resolve(root, file)), way = path.relative(fs.realpathSync.native(root), real);
+    if (way === '..' || way.startsWith(`..${path.sep}`) || path.isAbsolute(way)) return { inside: false, content: null };
+    return { inside: true, content: new TextDecoder('utf-8', { fatal: true }).decode(fs.readFileSync(real)) };
+  } catch { return { inside: null, content: null }; }
+};
+
+function settingsOf(root) { try { return readInput(root, SETTINGS); } catch { return null; } }
+
 // The saved questions may hold private words, so they do not belong into the repository.
 function warnWhenNotIgnored(root) {
   const { status } = spawnSync('git', ['check-ignore', '--quiet', `${PLACE}/messages/x.json`], { cwd: root, windowsHide: true, timeout: 10_000 });
@@ -45,11 +58,16 @@ export async function question({ root, operation, file, station: address }) {
     warnWhenNotIgnored(root);
     return saved;
   }
-  need(OPERATIONS.includes(operation), `question: unknown operation ${operation ?? '(none)'}; use station, ${OPERATIONS.join(', ')}`);
+  if (operation === 'permission-entry') {
+    need(file !== null, 'permission-entry: a file with file and id is needed');
+    return permissionEntry(readInput(root, file), readerOf(root));
+  }
+  need(OPERATIONS.includes(operation), `question: unknown operation ${operation ?? '(none)'}; use station, permission-entry, ${OPERATIONS.join(', ')}`);
   const { folder, owner, address: own, up, down } = findStation(root, address);
   need(file !== null || operation === 'status', `${operation}: a file is needed`);
   const input = operation === 'receive' ? collect(root, file, own) : file === null ? {} : readInput(root, file);
-  const answer = await step({ dir: path.join(folder, 'questions'), me: { owner, address: own }, up, down: down.map(one => ({ address: one })), op: operation, input, now: new Date().toISOString() });
+  const permissions = operation === 'permission' ? { settings: settingsOf(root), read: readerOf(root) } : null;
+  const answer = await step({ dir: path.join(folder, 'questions'), me: { owner, address: own }, up, down: down.map(one => ({ address: one })), op: operation, input, now: new Date().toISOString(), permissions });
   if (operation !== 'status') warnWhenNotIgnored(root);
   if (Array.isArray(answer)) return answer;
   return { ...answer, messages: answer.messages.map(message => ({ ...message, send: post(root, own, message) })) };

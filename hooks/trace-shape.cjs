@@ -7,7 +7,9 @@
 // - Test mode: a line of the session's first prompt is the test marker (`Cadence test: run=... call=...`),
 //   or the environment says CADENCE_EXECUTION_MODE=test.
 // - Only a final message that holds one JSON object is checked: the whole message, its one fenced block, or
-//   the text from its first `{` to its last `}`. Anything else ends as before: the caller judges it.
+//   the text from its first `{` to its last `}`.
+// - A final message without any object, so without a single `{`, is sent back too: a run without a result may
+//   not pass for one with a result. Any other text with a `{` that holds no trace ends: the caller judges it.
 // - A trace that cannot be read as JSON (a brace missing, the message cut off) is sent back in the same way,
 //   with the place where reading stopped; only when exactly one block is certainly meant as a trace.
 // - Once for each session; after that the assistant ends with what it gives. Every doubt lets it end.
@@ -135,6 +137,7 @@ function hint(problem, named = new Set()) {
 }
 const GIVE = 'Give the trace again now, as your whole final message: one JSON object with exactly the keys that the test-mode module names, none added, not even an empty one or a note, and nothing else. Do not run or repeat anything else. You are not sent back a second time.';
 const unreadable = place => `Your final message is the trace of the test mode, and it cannot be read as JSON: ${place}. ${GIVE}`;
+const NONE = `Your final message holds no JSON object, but in the test mode it is the trace, and nothing else counts as your result. ${GIVE.replace('Give the trace again now', 'Give the trace now')}`;
 const message = problems => `Your final message is the trace of the test mode, and it does not have its form: ${problems.slice(0, SHOWN).map((p, i, all, named = all.named || (all.named = new Set())) => hint(p, named)).join('; ')}${problems.length > SHOWN ? `; and ${problems.length - SHOWN} more` : ''}. ${GIVE}`;
 
 // The record of role-return, which may be written by that hook at this moment.
@@ -157,6 +160,8 @@ function roleFirst(input) {
   } catch { return false; }
 }
 
+const ROLE_FIRST = {decision: 'role-first', reason: 'role-return sends it back at this end; the trace is checked at the next one'};
+
 // {decision, reason, text?}: what happens at this end of a turn; null when there is nothing to do.
 function decide(input, env = process.env) {
   if (!input.session_id) return null;
@@ -165,11 +170,16 @@ function decide(input, env = process.env) {
   const mode = testMode(firstPrompt(input.transcript_path) ?? '', env);
   if (!mode) return null;
   const reply = lastReply(input), trace = traceOf(reply), place = trace ? null : damaged(reply, mode.envelope);
-  if (!trace && !place) return sent ? null : {decision: 'not-a-trace', reason: 'the final message holds no JSON object'};
+  if (!trace && !place) {
+    const none = typeof reply === 'string' && !reply.includes('{');
+    if (sent || !none) return {decision: 'not-a-trace', reason: none ? 'the final message holds no JSON object' : 'the final message holds no trace'};
+    if (roleFirst(input)) return ROLE_FIRST;
+    return {decision: 'sent-back', reason: 'the final message holds no JSON object', text: NONE};
+  }
   const problems = trace ? traceProblems(trace, mode.envelope) : [`it cannot be read as JSON: ${place}`];
   if (!problems.length) return {decision: 'valid', reason: sent ? 'after it was sent back' : 'the trace has the form of the test mode'};
   if (sent) return {decision: 'still-wrong', reason: problems.slice(0, SHOWN).join('; ')};
-  if (roleFirst(input)) return {decision: 'role-first', reason: 'role-return sends it back at this end; the trace is checked at the next one'};
+  if (roleFirst(input)) return ROLE_FIRST;
   return {decision: 'sent-back', reason: problems.slice(0, SHOWN).join('; '), text: trace ? message(problems) : unreadable(place)};
 }
 

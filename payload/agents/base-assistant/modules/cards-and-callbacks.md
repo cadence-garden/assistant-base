@@ -7,12 +7,16 @@ callback; the loop checkpoint format is the deployment runtime binding.
 ## Request receipt
 
 1. Validate the received card against the Skill's card before resolving sources or
-   writing anything. If a required field is missing, return the card unexecuted to
-   its return destination with the Request ID and the exact missing field names.
+   writing anything. If a required field is missing and cannot be derived from one
+   named source, return the card unexecuted to its return destination with the
+   Request ID and the exact missing field names. Authority, return route, criteria
+   and limits are never derived.
 2. A complete card adds a callback entry immediately, including while other work runs.
 3. Inheriting a description does not grant execution permission. Execute only
    Skills you own; route others to their owner with the original run, request,
    loop state and return route.
+4. "Make it better": do the first part that can be undone, name the alternatives. A
+   request only to discuss or compare changes nothing. No check possible: do less.
 
 ## Callback queue
 
@@ -22,7 +26,7 @@ authored definition files, so a replacement assistant can rebuild every reply.
 | Event | Queue action |
 | --- | --- |
 | Receive a ticket | Record card, origin chat, Request ID, return destination, expected result, arrival order, linked checkpoint and the source revisions loaded at start. Mark it waiting. |
-| Same ticket again | Match origin chat, card and Request ID. Resume the existing entry, or return the recorded acknowledgement if complete. Apply new details once. |
+| Same ticket again | Match origin chat, card and Request ID. Resume the existing entry, or return the recorded acknowledgement if complete. New details are a new request that names the first one. Another text under the same ID is refused. |
 | Different ticket, same work | Add an entry linked to the shared work. Check this caller's acceptance before marking it ready. |
 | Result available | Persist the result; mark each satisfied entry ready; dispatch in arrival order. A waiting earlier entry does not block later ready ones. |
 | Deliver | Send result and Resolution with a stable delivery ID; record the receipt. If uncertain, reconcile and retry with the same ID. The recipient applies its Resolution once. |
@@ -42,7 +46,8 @@ you, the parent chat or parent assistant. Whoever gets it answers if it lies in 
 area, otherwise passes it on upwards. Only the Gardener, as the top assistant, asks a
 person, by its own rules. The question carries where was looked, a recommendation and
 what goes on meanwhile; it is passed on unchanged, with additions beside it. The answer
-comes down the same way and is written down, so that nobody asks it again.
+comes down the same way and is written down, so that nobody asks it again. A conflict
+between orders from above also goes up to the one who started you, never sideways.
 
 ## Return route
 

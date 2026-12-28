@@ -63,4 +63,6 @@ Edited skills declare `compute` in Metadata; public shims match it. Publisher
 uses `execution: delegated-native-profile`: its registry overrides class defaults
 with standard/low and no automatic escalation, subject to explicit consumer overrides.
 Registered narrow capabilities inherit that active Publisher; no public shim or
-second dispatch. Undeclared classes otherwise inherit the session model.
+second dispatch. A class nobody declared is named by the one who starts the
+helper, in the order, by the kind of work (when in doubt the higher one). Without a
+class no helper starts. See [compute](../agents/base-assistant/modules/compute.md).

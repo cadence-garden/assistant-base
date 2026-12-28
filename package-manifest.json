@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "name": "@cadence-garden/assistant-base",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "entrypoints": {
     "agent": "AGENTS.md",
     "roles": "agents-library/library.schema.yaml"
@@ -436,17 +436,17 @@
     {
       "path": "agents/base-assistant/context-map.json",
       "owner": "@cadence-garden/assistant-base",
-      "sha256": "62d4620eea6d6548d22ef48b31e05615c3dc92a639560c878f8f78f1a85ce2ac"
+      "sha256": "994f54222621edfcbadd1f3a8da1ca6d536b9e54f2053242600f3d84d730a03c"
     },
     {
       "path": "agents/base-assistant/core.md",
       "owner": "@cadence-garden/assistant-base",
-      "sha256": "879c1eef3ebece6c7d5bbfab7d77967900ebbbe9080c616a60f0036013ff7a4d"
+      "sha256": "6c6a83ec940531a0e7374ce52651fb29bdd085e8114ee880134cb772f422c069"
     },
     {
       "path": "agents/base-assistant/modules/cards-and-callbacks.md",
       "owner": "@cadence-garden/assistant-base",
-      "sha256": "e59aa221d3b1660d3541ad208c0dea3e326a73fa4188303369bcb84bba7e5ed6"
+      "sha256": "731651ac220e0998c927aee07cf7b95856d480f19bc5e66a7f5f0c64df3e3283"
     },
     {
       "path": "agents/base-assistant/modules/compute.md",
@@ -456,32 +456,32 @@
     {
       "path": "agents/base-assistant/modules/question-ask.md",
       "owner": "@cadence-garden/assistant-base",
-      "sha256": "26fdb4f39f15c6cc51014eeaf033e12b50887641fff7cf1c1ac3714cb7c50746"
+      "sha256": "179f04ef3050c11fd8f4457780b9d24e1de4fde8a920ca6847c1c1f8b5a89d70"
     },
     {
       "path": "agents/base-assistant/modules/question-receive.md",
       "owner": "@cadence-garden/assistant-base",
-      "sha256": "6ef835e05dbecf63d8f5c817348e34bdb90219e52cf22bf479416417e767715b"
+      "sha256": "b3b5b6efc2a00c3c692218ee1ed9db6a1b149744c87a5cdc312468dca09e6a2c"
     },
     {
       "path": "agents/base-assistant/modules/senior-mindset.md",
       "owner": "@cadence-garden/assistant-base",
-      "sha256": "e5967412157e52bfb88bcbb3d38b889509c4948ac5599625aa5768720d8783d5"
+      "sha256": "8e4d1a6b0b4bc7e384ff63b45fca29958c49c459ed258f7953ed4668c7adb263"
     },
     {
       "path": "agents/base-assistant/modules/startup-and-rollout.md",
       "owner": "@cadence-garden/assistant-base",
-      "sha256": "0fc542b5ef7ccf854d83cfa1803a5df11af5d0ce5c5609185b249cb5c1efaa87"
+      "sha256": "59e05900eee09f5f85604120a5ed11a329ecdc2b5085099a8f9a8b6d572f96d1"
     },
     {
       "path": "agents/base-assistant/modules/temporary-work.md",
       "owner": "@cadence-garden/assistant-base",
-      "sha256": "18446c1176eb36be94ef0bd074242bc802ee2e2bae066f6172b45d5483af6c58"
+      "sha256": "d045cca732e03067304324be38a66a3d0c1c14997d01e86d821591f6fe110adb"
     },
     {
       "path": "agents/base-assistant/modules/test-mode.md",
       "owner": "@cadence-garden/assistant-base",
-      "sha256": "7d534bdeff2c88b199f85a56c15328c6afcb6df208b4aab615a104ea198353e9"
+      "sha256": "90e7a77d2808c056d3c9952f7c954a20d272d0d16da5cedc9cf0bca48525a660"
     },
     {
       "path": "cadence-patterns/concepts/assistant.md",
@@ -656,7 +656,7 @@
     {
       "path": "cadence-patterns/templates/question-card.md",
       "owner": "@cadence-garden/assistant-base",
-      "sha256": "d9ca706fb667bc4f782479e6e20dc2f49620f5cfa5627f499c310e89df6ec19b"
+      "sha256": "776aaba47559c8783ddb07968bb4df3530de1fd7e94de8f1a54af1f638a8cbf7"
     },
     {
       "path": "cadence-patterns/templates/request-card.md",
@@ -676,7 +676,7 @@
     {
       "path": "cards/question-card.md",
       "owner": "@cadence-garden/assistant-base",
-      "sha256": "66fda6be71b639b548f466fd8fea6c93d049428d3073ae0b8724f2ae08401fbd"
+      "sha256": "3e4cdff84167eb74011097bd2023ea8f9aa4ba14c8b921e23e5b7977cf5dee7c"
     },
     {
       "path": "docs/gardener-entry.md",
@@ -881,7 +881,7 @@
     {
       "path": "docs/process/standards/agent-communication.md",
       "owner": "@cadence-garden/assistant-base",
-      "sha256": "224281bf2e443c235c89ee32078ed4452b729138839bdefbe4aaa088673ec25b"
+      "sha256": "7deb17139eddb488a73530fc3140c4815434e3e006d82c7d3878411e4f9aea13"
     },
     {
       "path": "docs/process/standards/issue-standard.md",
@@ -921,7 +921,7 @@
     {
       "path": "instructions/compute-budget.md",
       "owner": "@cadence-garden/assistant-base",
-      "sha256": "503579cbbe99ee3645e3b48c7e0bc3fdb50bbce756016b1288a5aa33af5481b8"
+      "sha256": "6aa94e3121990c1869468ed132d8d6b95de68609fec0ce64201efc05b4927b6e"
     },
     {
       "path": "instructions/core.md",
@@ -931,7 +931,7 @@
     {
       "path": "instructions/delegation-status.md",
       "owner": "@cadence-garden/assistant-base",
-      "sha256": "b912ef037cd1c2d919dd46e459c22d7e2d219d5026574073b9a3e649aee33deb"
+      "sha256": "d9b52f5163926df8da5557eec273e470522d72b96614155edf94113ee5ad8bd2"
     },
     {
       "path": "instructions/deployment-bindings.md",
@@ -1006,7 +1006,7 @@
     {
       "path": "instructions/working-loop.md",
       "owner": "@cadence-garden/assistant-base",
-      "sha256": "fdea6dc9d8162f456b7a5636ae2084f20878a35cd0c715ca73d3e0eaa39882d2"
+      "sha256": "4afa2b0832394c66d485f103d725cdf641fdc7eb25b8bdc0ad75fa6a81cd7c44"
     },
     {
       "path": "schemas/contextual-conduct.schema.json",

@@ -13,8 +13,8 @@ Loaded after a failed attempt (`attempt.fail`), on review or stakeholder feedbac
 
 1. **Root cause first.** Reproduce the failure before fixing it. Change one thing
    at a time and rerun the same check after each change.
-2. **Three strikes.** After three failed attempts at the same problem, stop. Do not
-   start a fourth. Report what was tried and what each attempt showed, then question
+2. **Stop at the limit** of the card, by default after 3 rounds of correction on the same
+   problem ([limit](../docs/process/standards/agent-communication.md#request-card)). Report what was tried and what each attempt showed, then question
    the approach itself: name the assumption that may be wrong and the next
    observation that would test it. Continue only on a reframed approach.
 

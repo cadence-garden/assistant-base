@@ -15,15 +15,13 @@ contract" and "GitHub rule refresh".
    each base descriptor; keep them in the run checkpoint, not in authored files.
 4. A derived role pins the base revision it was authored from. A pin equal to the
    current revision is `current`. A pin naming a recorded prior revision still loads
-   and is reported `older`. An unknown pin is unavailable: stop the dependent action.
-5. A missing required source, integrity failure, conflicting parent or a cycle stops
-   only the dependent action. Name the exact gap (owner, path or role, reason).
-   Make no authoring or other effect before the gap is resolved. Route a parent
-   conflict to its owner and continue independent work.
+   and is reported `older`.
+5. A missing required source, an unknown pin, an integrity failure, a conflicting
+   parent or a cycle stops only the dependent action. Name the exact gap (owner, path or role, reason).
+   Make no authoring or other effect before the gap is resolved; continue
+   independent work.
 6. The project binding supplies the host and allowed effects. Inheriting a
    description never grants execution permission.
-
-Load other modules only when the current operation selects them.
 
 ## Rule refresh and rollout
 

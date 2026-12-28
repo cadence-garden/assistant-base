@@ -19,7 +19,7 @@ unless the reply is itself the artifact (for example a review's findings).
 | --- | --- | --- |
 | `DONE` | Finished and checked by the delegate | Check the artifact yourself, then accept |
 | `DONE_WITH_CONCERNS` | Finished; concerns are named | Review each concern, then accept, rework or escalate |
-| `NEEDS_CONTEXT` | No question card route is reachable: cannot continue without named input; names the missing route | Supply the input; `bindings.unresolved_owner` receives the question |
+| `NEEDS_CONTEXT` | Only when nobody up the chain can be reached: cannot continue without named input; names the missing route | Supply the input; `bindings.unresolved_owner` receives the question |
 | `BLOCKED` | Cannot continue: authority, access, a gate or a failure | Resolve the blocker or escalate it with the evidence |
 
 `QUESTION_SENT` is a non-terminal progress event, not a fifth status: the delegate
@@ -33,15 +33,26 @@ step once on the answer. It is also an outcome entry of Callback.
 
 The status fills the **Outcome** field of Callback;
 it does not add a second vocabulary. Machine envelopes map as: `complete` →
-`DONE` or `DONE_WITH_CONCERNS`; `incomplete` or missing fields → `NEEDS_CONTEXT` (a question with a reachable
-owner card is `QUESTION_SENT` instead);
-`blocked` or `failed` → `BLOCKED`. A result without a status is treated as
-`NEEDS_CONTEXT` and returned for one.
+`DONE` or `DONE_WITH_CONCERNS`; `incomplete` → `QUESTION_SENT`, or `NEEDS_CONTEXT` when nobody up the chain can be reached;
+`blocked` or `failed` → `BLOCKED`. A card with missing fields is returned
+unexecuted with their names; that is no status. For a result without a status, ask for
+one and give it none yourself.
+
+The unit `inbox` closes a request with words of its own. Neither side changes its words:
+
+| `outcome` of `inbox` | Status here |
+| --- | --- |
+| `done` | `DONE`; with entries in `uncertainties`, `DONE_WITH_CONCERNS` |
+| `partial` | `BLOCKED`, with what is finished and what is missing; never `DONE` |
+| `blocked` | `BLOCKED`; `NEEDS_CONTEXT` when only an input is missing and nobody up the chain can be reached |
+| `limit` | `BLOCKED`, naming the limit and the tries |
+| `returned` | none: the card came back unexecuted, with the names of the missing fields |
 
 ## Loop limit
 
-1. A review and fix loop has a round limit; the default is **3**, unless the
-   card's `bounds.attempts` sets another finite value.
+1. A review and fix loop has a round limit: the default under `Limit` on the
+   [Request card](../docs/process/standards/agent-communication.md#request-card), unless
+   the card's `bounds.attempts` sets another finite value.
 2. Each round leaves one ledger line in the ticket or run record:
    `round N · found · changed · remains`.
 3. At the limit, do not start another round. Escalate to the caller or the

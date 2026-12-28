@@ -18,7 +18,7 @@ Validate with `cadence-assistant-base ticket-check <card.json> cards/question-ca
 | kind | yes | decision, preference, fact or access |
 | area | yes | Area the question belongs to |
 | holding | yes | blocked_step, checkpoint_ref, wake_event, continues_meanwhile, optional answer_by (ISO 8601 time) |
-| sources_checked | yes | Non-empty list of source, state (read, absent, inaccessible), finding |
+| sources_checked | yes | Non-empty list of source, state (read, absent, inaccessible, unread), finding |
 | options | when kind is decision or preference | Two or more options with consequences, optional hybrid; none for fact or access |
 | preset | yes | Receiving owner, preset reference and revision |
 | recommendation | yes | Recommended answer and reason, or `none` with the reason for a pure fact question |

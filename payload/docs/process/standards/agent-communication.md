@@ -11,27 +11,23 @@ distinct request IDs and a shared parent run ID.
 
 ## Communication contract
 
-1. An assistant talks to another assistant only with cards: a Request card, a filled
-   Callback or a question card.
-2. Work goes down as a Request card; when a reply is required, the Callback is attached.
-3. The receiver returns the filled Callback.
-4. A question goes up to the assistant that gave the work, as a Request card or question
-   card carrying `sources_checked`.
-5. An assistant asks only its parent, never the person, unless it is the top assistant,
-   whose parent is the person.
-6. The top assistant asks the person only for the closed list in
+Which cards assistants use with each other, and where a question goes, stands once: in the
+module [cards and callbacks](../../../agents/base-assistant/modules/cards-and-callbacks.md#channel).
+
+1. The receiver returns the filled Callback.
+2. The top assistant asks the person only for the closed list in
    `instructions/human-questions.md`: a decision that no recorded rule settles and that
    cannot be undone cheaply; a fact in no reachable source; an act only the person can do
    (a sign-in, a payment, a physical action); an irreversible or outside effect that no
    standing permission covers; a change to the protections. Everything else it decides, records and
    reports. It asks once, parks only the step that needs the answer and continues the rest.
-   It answers a delegate's question itself.
-7. When the project names a sole writer, only that session makes outward writes (pushes,
+3. When the project names a sole writer, only that session makes outward writes (pushes,
    pull requests, issues, releases, boards, registry publishes). Every other assistant sends
    it a Request card with the exact change, its target and its intent.
-8. No assistant changes the hooks that govern it (their config, records and the host
+4. No assistant changes the hooks that govern it (their config, records and the host
    settings that register them). An assistant proposes such a change with the installing
-   layer's command and asks the person the exact question it prints; the person approves it
+   layer's command and sends the exact question it prints up; the top assistant asks the
+   person, who approves it
    with one word in chat, or makes the change from their own terminal. Any waiver that turns
    a hook off or lets something through carries an expiry date and a reason.
 
@@ -55,7 +51,7 @@ message that breaks it to the right card; they never drop the work.
 | From → to | Calling role, receiving role or skill, and return destination |
 | Request | Specific question or action; input issues, references, scope |
 | Reply required | Yes or no; if yes, specify required fields and acceptance criteria |
-| Limit | Optional: the attempts, rounds of review, time or cost that the receiver may use. Without it: one attempt for each step, and at most 3 rounds of review and correction. A smaller limit of the project wins |
+| Limit | Optional: the attempts, rounds of review, time or cost that the receiver may use. Without it: one attempt for each step, one more if the first certainly had no effect, and at most 3 rounds of review and correction. A smaller limit of the project wins |
 | Callback | See [Callback](#callback) |
 
 **Receiver returns**

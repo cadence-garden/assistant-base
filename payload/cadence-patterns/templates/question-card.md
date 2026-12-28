@@ -26,7 +26,7 @@ A question card carries one open question from the assistant that is stuck to it
 ## Where the asker looked
 | Source | State | Finding |
 |---|---|---|
-| `<source>` | `read / absent / inaccessible` | `<what it showed>` |
+| `<source>` | `read / absent / inaccessible / unread` | `<what it showed>` |
 
 ## Options and recommendation
 | Option | Consequence |
